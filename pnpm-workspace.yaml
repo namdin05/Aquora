@@ -1,0 +1,7 @@
+packages:
+  - 'packages/*'
+  - 'apps/*'
+  - 'libs/shared/*'
+onlyBuiltDependencies:
+  - '@swc/core'
+  - 'nx'
