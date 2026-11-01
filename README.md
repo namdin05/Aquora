@@ -4,12 +4,12 @@ Intelligent Assessment Platform (IAP) — nền tảng tạo và tổ chức qui
 
 ## Cấu trúc
 
-| Thư mục | Nội dung |
-| --- | --- |
-| `apps/api` | Backend NestJS (mặc định `http://localhost:3333/api`) |
-| `apps/api-e2e` | Test e2e cho API |
-| `libs/shared/contracts` | `@aquora/contracts` — kiểu, hằng số dùng chung FE/BE |
-| `docs` | BRD, ADR và tài liệu khác |
+| Thư mục                 | Nội dung                                              |
+| ----------------------- | ----------------------------------------------------- |
+| `apps/api`              | Backend NestJS (mặc định `http://localhost:3333/api`) |
+| `apps/api-e2e`          | Test e2e cho API                                      |
+| `libs/shared/contracts` | `@aquora/contracts` — kiểu, hằng số dùng chung FE/BE  |
+| `docs`                  | BRD, ADR và tài liệu khác                             |
 
 ## Bắt đầu
 
