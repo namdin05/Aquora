@@ -49,3 +49,13 @@ Thumbs.db
 .nx/self-healing
 .nx/migrate-runs
 test-output
+
+# env (chứa secret, không commit)
+.env
+.env.*
+!.env.example
+
+# docs site: nội dung sinh từ docs/ bởi apps/docs/scripts/sync-docs.mjs
+apps/docs/src/content/docs/*
+!apps/docs/src/content/docs/index.mdx
+apps/docs/.astro

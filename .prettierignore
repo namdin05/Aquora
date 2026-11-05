@@ -8,3 +8,7 @@ pnpm-lock.yaml
 docs/brd
 # Skill vendor nguyên văn từ anthropics/skills, không format lại
 .claude/skills/frontend-design/SKILL.md
+apps/docs/src/content/docs/*
+!apps/docs/src/content/docs/index.mdx
+apps/docs/.astro
+apps/docs/dist
