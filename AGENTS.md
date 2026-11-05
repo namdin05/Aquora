@@ -21,3 +21,7 @@
 - The `nx-generate` skill handles generator discovery internally - don't call nx_docs just to look up generator syntax
 
 <!-- nx configuration end-->
+
+# Git workflow
+
+Tuân thủ quy ước git/PR trong `docs/git-workflow.md` (chỉ owner merge vào `main`; agent không push `main`, không merge PR).
