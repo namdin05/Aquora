@@ -43,6 +43,18 @@ const ROUTES = [
     title: 'Cấu hình GitHub',
     order: 2,
   },
+  {
+    src: 'docs/bug-workflow.md',
+    dest: 'process/bug-workflow.md',
+    title: 'Quy trình xử lý lỗi',
+    order: 3,
+  },
+  {
+    src: 'docs/docker.md',
+    dest: 'process/docker.md',
+    title: 'Chạy bằng Docker',
+    order: 4,
+  },
 ];
 
 // Thư mục con của docs/ được chép nguyên cấu trúc. README.md → trang index của mục.
@@ -52,17 +64,19 @@ const DOC_DIRS = [
   'features',
   'architecture',
   'patterns',
+  'backend',
   'adr',
   'design',
 ];
 
 // Ghi đè tiêu đề/thứ tự cho file không có H1 phù hợp.
 const OVERRIDES = {
-  'docs/brd/IAP_BRD_MVP_v0.4.md': {
-    title: 'BRD MVP v0.4 (hiện hành)',
+  'docs/brd/IAP_BRD_MVP_v0.5.md': {
+    title: 'BRD MVP v0.5 (hiện hành)',
     order: 1,
   },
-  'docs/brd/IAP_BRD_MVP_v0.3.md': { title: 'BRD MVP v0.3 (lưu trữ)', order: 2 },
+  'docs/brd/IAP_BRD_MVP_v0.4.md': { title: 'BRD MVP v0.4 (lưu trữ)', order: 2 },
+  'docs/brd/IAP_BRD_MVP_v0.3.md': { title: 'BRD MVP v0.3 (lưu trữ)', order: 3 },
 };
 
 const toPosix = (p) => p.split('\\').join('/');

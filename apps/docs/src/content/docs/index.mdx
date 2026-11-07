@@ -11,7 +11,7 @@ hero:
     alt: Minh hoạ màn hình host của phiên live với PIN, timer và bốn lựa chọn A–D
   actions:
     - text: Đọc BRD
-      link: /Aquora/brd/iap-brd-mvp-v0-4/
+      link: /Aquora/brd/iap-brd-mvp-v0-5/
       icon: right-arrow
     - text: Kiến trúc hệ thống
       link: /Aquora/architecture/
@@ -36,8 +36,8 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
     <span>nhóm yêu cầu nghiệp vụ (BR)</span>
   </div>
   <div>
-    <strong>34</strong>
-    <span>màn hình trong Figma Design v2</span>
+    <strong>79</strong>
+    <span>endpoint REST trong backend NestJS</span>
   </div>
 </div>
 
@@ -69,7 +69,7 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
   <LinkCard
     title="Yêu cầu nghiệp vụ (BRD)"
     description="Phạm vi MVP, yêu cầu BR, quy tắc RB, dữ liệu DR, NFR và tiêu chí nghiệm thu."
-    href="/Aquora/brd/iap-brd-mvp-v0-4/"
+    href="/Aquora/brd/iap-brd-mvp-v0-5/"
   />
   <LinkCard
     title="Đặc tả phần mềm (SRS)"
@@ -83,8 +83,13 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
   />
   <LinkCard
     title="Kiến trúc"
-    description="Monorepo Nx, backend NestJS, thư viện contracts dùng chung, hạ tầng."
+    description="Monorepo Nx, frontend Next.js, backend NestJS, Supabase, realtime Socket.IO."
     href="/Aquora/architecture/"
+  />
+  <LinkCard
+    title="Backend"
+    description="Quy ước REST, danh sách endpoint và cách kết nối Supabase."
+    href="/Aquora/backend/rest-api/"
   />
   <LinkCard
     title="Design pattern"
@@ -98,8 +103,13 @@ import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
   />
   <LinkCard
     title="Design"
-    description="DESIGN.md foundations, kế hoạch tái cấu trúc, đối chiếu và bản dựng Figma v2."
+    description="DESIGN.md foundations, bản dựng Design v2 trên canvas Claude Design và hướng dẫn AI sinh màn hình."
     href="/Aquora/design/"
+  />
+  <LinkCard
+    title="Quy trình"
+    description="Git workflow, xử lý lỗi với Jira và GitHub, chạy dự án bằng Docker."
+    href="/Aquora/process/bug-workflow/"
   />
   <LinkCard
     title="Bắt đầu phát triển"

@@ -7,6 +7,12 @@ out-tsc
 
 # dependencies
 node_modules
+.pnpm-store
+
+# biến môi trường (chỉ commit tệp mẫu .env.example)
+.env
+.env.*
+!.env.example
 
 # IDEs and editors
 /.idea
@@ -50,10 +56,11 @@ Thumbs.db
 .nx/migrate-runs
 test-output
 
-# env (chứa secret, không commit)
-.env
-.env.*
-!.env.example
+vite.config.*.timestamp*
+
+# Next.js
+.next
+out
 
 # docs site: nội dung sinh từ docs/ bởi apps/docs/scripts/sync-docs.mjs
 apps/docs/src/content/docs/*

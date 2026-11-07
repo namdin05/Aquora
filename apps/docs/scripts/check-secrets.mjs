@@ -34,8 +34,11 @@ const PATTERNS = [
     /\b[A-Z0-9_]*(?:SECRET|SERVICE_ROLE|PASSWORD|PRIVATE_KEY|API_KEY|ACCESS_TOKEN)[A-Z0-9_]*\s*=\s*['"]?([^\s'"<]{8,})/,
   ],
 ];
-// Giá trị mẫu trong tài liệu (vd. SUPABASE_SERVICE_ROLE_KEY=your-key) không tính.
-const PLACEHOLDER = /your|example|changeme|placeholder|xxx|\.\.\.|<|\*\*\*/i;
+// Giá trị mẫu trong tài liệu không tính: SUPABASE_SERVICE_ROLE_KEY=your-key, sb_secret_…,
+// postgresql://postgres.{project-ref}:{db-password}@…, và mật khẩu mặc định `postgres` của
+// Supabase chạy trên máy (postgresql://postgres:postgres@127.0.0.1).
+const PLACEHOLDER =
+  /your|example|changeme|placeholder|xxx|\.\.\.|…|<|\{|\*\*\*|:\/\/postgres:postgres@/i;
 
 function walk(dir) {
   return readdirSync(dir).flatMap((name) => {

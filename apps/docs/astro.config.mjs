@@ -54,6 +54,7 @@ export default defineConfig({
         ...group('Kỹ thuật', [
           dir('Kiến trúc', 'architecture'),
           dir('Design pattern', 'patterns'),
+          dir('Backend', 'backend'),
           dir('ADR', 'adr', true),
         ]),
         ...group('Thiết kế', [dir('Design', 'design')]),
