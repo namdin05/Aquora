@@ -1,13 +1,13 @@
 // Domain event giữa các mô-đun (@nestjs/event-emitter). Mô-đun phát sự kiện không gọi trực tiếp mô-đun nghe.
 // Phát: this.events.emit(EVENTS.invitationCreated, payload). Nghe: @OnEvent(EVENTS.invitationCreated) trong service.
-import type { Id, OrgRole } from '@aquora/contracts';
+import type { Id, LiveSignalReason, OrgRole } from '@aquora/contracts';
 
 export const EVENTS = {
   /** organizations phát; notifications tạo thông báo, organizations gửi email. */
   invitationCreated: 'invitation.created',
   /** assignments phát khi đóng bài; notifications báo kết quả cho người học. */
   assignmentClosed: 'assignment.closed',
-  /** live phát mỗi khi trạng thái phiên đổi; Gateway (thêm sau, SCRUM-94) đẩy cho trình duyệt. */
+  /** live phát mỗi khi trạng thái phiên đổi; Gateway Socket.IO (SCRUM-94, ADR-0003) đẩy tín hiệu cho trình duyệt. */
   liveChanged: 'live.changed',
 } as const;
 
@@ -32,13 +32,8 @@ export interface AssignmentClosedEvent {
 
 export interface LiveChangedEvent {
   sessionId: Id;
-  reason:
-    | 'participant.joined'
-    | 'participant.updated'
-    | 'participant.left'
-    | 'answer.received'
-    | 'session.started'
-    | 'question.opened'
-    | 'question.locked'
-    | 'session.ended';
+  /** Danh sách và người nhận từng lý do: LIVE_SIGNAL_REASONS ở @aquora/contracts, bảng ở ADR-0003. */
+  reason: LiveSignalReason;
+  /** Chỉ có ở participant.left khi chủ phiên loại một người: Gateway báo riêng người đó rồi ngắt kết nối (RB-41). */
+  participantId?: Id;
 }

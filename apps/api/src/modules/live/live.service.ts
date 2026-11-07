@@ -173,8 +173,9 @@ export function uniqueName(existing: readonly string[], name: string): string {
  * kickParticipant, setHideAvatars, startLive, nextQuestion, endLive, answerLive, tickLive ở
  * apps/web/src/mock/store.ts và các hàm ở apps/web/src/mock/live.ts.
  *
- * - REST là nguồn sự thật. Mỗi thay đổi trạng thái gọi emitChanged sau khi ghi xong để Gateway (thêm sau)
- *   báo trình duyệt gọi lại REST. Sự kiện question.locked khi hết giờ do Gateway hẹn giờ phát.
+ * - REST là nguồn sự thật. Mỗi thay đổi trạng thái gọi emitChanged sau khi ghi xong để Gateway Socket.IO
+ *   báo trình duyệt gọi lại REST (ADR-0003). Hết giờ không phát tín hiệu và máy chủ không hẹn giờ: máy khách đã
+ *   có questionEndsAt nên tự khoá giao diện và gọi lại REST đúng mốc; đúng sai vẫn do máy chủ quyết định.
  * - Không có tiến trình nền thay cho tickLive của mock: hết giờ và tiến độ chế độ tự động tính lười theo
  *   clock.now() mỗi lần đọc hoặc ghi. Không bao giờ dùng giờ máy khách (NFR-09).
  * - Chế độ tự động: trước khi đọc hay ghi, bù tiến độ từng người (repo.moveParticipant theo
@@ -237,7 +238,8 @@ export class LiveService {
   /**
    * PATCH /live-sessions/{id} — ẩn hoặc hiện nhân vật trên màn chiếu (T-05, RB-42).
    * Quy tắc: chủ phiên; đổi được ở mọi trạng thái (sảnh chờ và bảng xếp hạng cuối phiên); chỉ đổi cờ
-   * hideAvatars, không đổi dữ liệu nhân vật, không ảnh hưởng điện thoại người chơi. Trả như getHostView.
+   * hideAvatars, không đổi dữ liệu nhân vật, không ảnh hưởng điện thoại người chơi. emitChanged 'session.updated'
+   * (chủ phiên mở màn chiếu ở tab khác cũng cập nhật). Trả như getHostView.
    */
   async update(
     user: AuthUser,
@@ -329,7 +331,7 @@ export class LiveService {
    * - Người phải thuộc phiên (repo.findParticipant, PARTICIPANT_NOT_FOUND); đã bị loại thì thôi (idempotent).
    * - repo.kickParticipant(id, clock.now()): ghi kickedAt, không xoá dòng. Người bị loại thấy kicked = true ở
    *   GET me và vào lại được bằng tên khác.
-   * - emitChanged 'participant.left'.
+   * - emitChanged 'participant.left' kèm participantId: Gateway báo riêng người bị loại rồi ngắt kết nối của họ.
    */
   async kick(
     user: AuthUser,
@@ -404,7 +406,7 @@ export class LiveService {
    * - findMe; policy.assertNotKicked (PARTICIPANT_KICKED, RB-41).
    * - Chỉ khi WAITING (RB-36): RUNNING thì LIVE_ALREADY_STARTED, ENDED thì LIVE_ENDED.
    * - Nhân vật từ danh mục cố định (RB-35); không lưu vào hồ sơ tài khoản (RB-36).
-   * - emitChanged 'participant.joined' để sảnh tải lại (events.ts chưa có lý do riêng cho đổi nhân vật).
+   * - emitChanged 'participant.updated' để sảnh của chủ phiên tải lại.
    * - Trả như getMyState.
    */
   async updateMyAvatar(
@@ -432,6 +434,7 @@ export class LiveService {
    * - repo.insertAnswerIfAbsent; created = false (gửi đồng thời) thì trả DUPLICATE với bản đã lưu.
    * - Ghi lần đầu: strategy.afterAnswer. ADVANCE thì repo.moveParticipant; chế độ tự động mà mọi người đã xong
    *   (repo.countUnfinished = 0) thì repo.endSession(endedEarly false) và emitChanged 'session.ended' (RB-39).
+   *   Không thì emitChanged 'answer.received' (chỉ chủ phiên nhận: số người đã trả lời, tiến độ). DUPLICATE không phát.
    * - Không trả đúng sai (RB-16). answeredAt là ISO của bản đã lưu.
    */
   async answer(
@@ -474,14 +477,18 @@ export class LiveService {
   }
 
   /**
-   * Mẫu đã làm: báo có thay đổi để Gateway (thêm sau, SCRUM-94) đẩy cho trình duyệt. Gọi sau khi ghi xong.
+   * Mẫu đã làm: báo có thay đổi để Gateway (SCRUM-94, ADR-0003) đẩy tín hiệu cho trình duyệt. Gọi sau khi ghi xong.
+   * participantId chỉ truyền khi loại người tham gia (participant.left).
    * Để protected (không private) vì khi các hàm gọi nó còn TODO, noUnusedLocals sẽ báo lỗi; đổi lại private khi đã dùng.
    */
   protected emitChanged(
     sessionId: string,
     reason: LiveChangedEvent['reason'],
+    participantId?: string,
   ): void {
-    const event: LiveChangedEvent = { sessionId, reason };
+    const event: LiveChangedEvent = participantId
+      ? { sessionId, reason, participantId }
+      : { sessionId, reason };
     this.events.emit(EVENTS.liveChanged, event);
   }
 }

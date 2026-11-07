@@ -210,7 +210,7 @@ Cột **Quyền**: Mở (không cần đăng nhập), Đăng nhập (mọi tài 
 | PATCH       | `/live-sessions/{sessionId}/participants/me`                         | Khách                                         | Đổi nhân vật khi phòng còn CHỜ                                                                          | G-02; RB-36                           |
 | PUT         | `/live-sessions/{sessionId}/participants/me/answers/{questionIndex}` | Khách                                         | Trả lời một câu (idempotent)                                                                            | G-03, G-04; RB-09, RB-10, RB-26       |
 
-Sự kiện realtime (WebSocket, thêm sau, SCRUM-94): `participant.joined`, `participant.left`, `session.started`, `question.opened`, `question.locked`, `session.ended`, `leaderboard.ready`. Mỗi sự kiện chỉ báo "có thay đổi"; frontend gọi lại endpoint REST tương ứng để lấy trạng thái đúng.
+Realtime (Socket.IO, SCRUM-94, ADR-0003): máy chủ phát một sự kiện `live.changed` với `reason` là `participant.joined`, `participant.updated`, `participant.left`, `answer.received`, `session.updated`, `session.started`, `question.opened` hoặc `session.ended`. Tín hiệu chỉ báo "có thay đổi"; frontend gọi lại endpoint REST tương ứng. Người nhận và endpoint cần gọi của từng `reason` xem ADR-0003 mục 4. Hết giờ không có tín hiệu: máy khách tự khoá theo `questionEndsAt` và gọi lại REST.
 
 ### Reports (E7, SCRUM-95)
 

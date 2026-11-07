@@ -1,4 +1,4 @@
-// Nhóm live (SCRUM-94). REST là nguồn sự thật; WebSocket (thêm sau) chỉ báo có thay đổi.
+// Nhóm live (SCRUM-94). REST là nguồn sự thật; Socket.IO chỉ báo có thay đổi (docs/adr/0003-realtime-live.md).
 import type { Id, IsoDate, QuestionForPlayer, WithServerTime } from './http.js';
 import type {
   LiveAdvanceMode,
@@ -131,4 +131,50 @@ export interface LiveAnswerResponse {
   outcome: 'ACCEPTED' | 'DUPLICATE';
   choice: number;
   answeredAt: IsoDate;
+}
+
+// ---------- Realtime (ADR-0003) ----------
+
+/**
+ * Kết nối Socket.IO: `io(API_ORIGIN + LIVE_SOCKET.namespace, { path: LIVE_SOCKET.path, auth })`.
+ * Máy khách chỉ nghe sự kiện `LIVE_SOCKET.event`, không emit gì: mọi thao tác đi qua REST.
+ */
+export const LIVE_SOCKET = {
+  namespace: '/live',
+  path: '/api/socket.io',
+  event: 'live.changed',
+} as const;
+
+/**
+ * Trường `auth` khi bắt tay. Chủ phiên gửi JWT Supabase, người tham gia gửi participantToken nhận khi vào phòng.
+ * Không đặt token trên URL. Máy chủ tự cho kết nối vào phòng; máy khách không chọn phòng (RB-19).
+ */
+export type LiveSocketAuth =
+  | { sessionId: Id; token: string }
+  | { sessionId: Id; participantToken: string };
+
+/**
+ * Lý do của tín hiệu. Người nhận và endpoint cần gọi lại xem bảng ở ADR-0003.
+ * - participant.joined, participant.updated, answer.received, session.updated: chỉ chủ phiên.
+ * - participant.left: chủ phiên, và riêng người bị loại (RB-41).
+ * - session.started, question.opened, session.ended: cả phòng.
+ * Hết giờ không có tín hiệu: máy khách đã có questionEndsAt nên tự khoá và gọi lại REST đúng mốc đó.
+ */
+export const LIVE_SIGNAL_REASONS = [
+  'participant.joined',
+  'participant.updated',
+  'participant.left',
+  'answer.received',
+  'session.updated',
+  'session.started',
+  'question.opened',
+  'session.ended',
+] as const;
+export type LiveSignalReason = (typeof LIVE_SIGNAL_REASONS)[number];
+
+/** Payload của sự kiện `live.changed`. Không mang dữ liệu nghiệp vụ: nhận xong thì gọi lại REST (RISK-04). */
+export interface LiveSignal {
+  sessionId: Id;
+  reason: LiveSignalReason;
+  serverTime: IsoDate;
 }

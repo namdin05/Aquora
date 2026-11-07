@@ -159,6 +159,7 @@ describe('LiveService', () => {
     it.todo(
       'đổi hideAvatars ở mọi trạng thái, không đổi dữ liệu nhân vật (RB-42)',
     );
+    it.todo('phát live.changed session.updated');
   });
 
   describe('start', () => {
@@ -208,7 +209,7 @@ describe('LiveService', () => {
     );
     it.todo('trả PARTICIPANT_NOT_FOUND khi người không thuộc phiên');
     it.todo('loại lặp không lỗi; ghi kickedAt theo clock, không xoá dòng');
-    it.todo('phát live.changed participant.left');
+    it.todo('phát live.changed participant.left kèm participantId');
   });
 
   describe('lookupRoom', () => {
@@ -256,7 +257,7 @@ describe('LiveService', () => {
       'chỉ đổi khi phòng CHỜ, sau đó trả LIVE_ALREADY_STARTED hoặc LIVE_ENDED (RB-36)',
     );
     it.todo('người bị loại trả PARTICIPANT_KICKED (RB-41)');
-    it.todo('phát live.changed participant.joined để sảnh tải lại');
+    it.todo('phát live.changed participant.updated để sảnh tải lại');
   });
 
   describe('answer', () => {
@@ -276,6 +277,9 @@ describe('LiveService', () => {
     it.todo('chế độ giáo viên không tự chuyển câu sau khi trả lời (RB-08)');
     it.todo(
       'chế độ tự động sang câu tiếp ngay; người cuối cùng xong thì phiên kết thúc (RB-38, RB-39)',
+    );
+    it.todo(
+      'ghi lần đầu phát live.changed answer.received; DUPLICATE không phát',
     );
   });
 

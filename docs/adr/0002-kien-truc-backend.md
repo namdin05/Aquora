@@ -35,7 +35,7 @@ Nguyên tắc:
 
 - **Một nguồn sự thật:** máy chủ quyết định quyền, điểm, timer, trạng thái. Frontend không chứa quy tắc nào mà máy chủ không kiểm tra lại (NFR-02).
 - **Next.js không gọi database.** Không dùng Route Handlers, Server Actions hay Supabase client để đọc ghi bảng nghiệp vụ; Supabase client ở frontend chỉ dùng cho Auth.
-- **REST trước, realtime sau.** Mọi thao tác live có endpoint REST để khôi phục trạng thái sau refresh. WebSocket Gateway (ADR-0001, SCRUM-94) chỉ đẩy sự kiện, thêm sau khi REST chạy.
+- **REST trước, realtime sau.** Mọi thao tác live có endpoint REST để khôi phục trạng thái sau refresh. Gateway Socket.IO (ADR-0003, SCRUM-94) chỉ báo có thay đổi để máy khách gọi lại REST, thêm sau khi REST chạy.
 
 ## 2. Kiến trúc NestJS: modular monolith theo lớp
 
