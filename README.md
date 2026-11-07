@@ -10,7 +10,7 @@ Intelligent Assessment Platform (IAP) — nền tảng tạo và tổ chức qui
 | `apps/api`              | Backend NestJS, REST `http://localhost:3333/api/v1`, Swagger `/api/docs`; khung dựng sẵn, thành viên điền TODO ([hướng dẫn](apps/api/README.md)) |
 | `apps/api-e2e`          | Test e2e cho API                                                                                                                                 |
 | `libs/shared/contracts` | `@aquora/contracts` — kiểu, hằng số dùng chung FE/BE                                                                                             |
-| `docs`                  | BRD, ADR, quy ước REST và hướng dẫn Supabase (`docs/backend`)                                                                                    |
+| `docs`                  | BRD, ADR, quy ước REST, hướng dẫn Supabase (`docs/backend`), quy trình xử lý lỗi (`docs/bug-workflow.md`)                                        |
 
 ## Bắt đầu
 
