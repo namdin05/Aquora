@@ -14,7 +14,34 @@ Hoặc `docker compose up` (`docs/docker.md`). Swagger ở http://localhost:3333
 
 Chưa có `apps/api/.env` thì API vẫn chạy: `/api/v1/health` báo `database: not_configured`, route cần database trả `503`. Điền `.env` theo `docs/backend/supabase.md`.
 
-**Thử API khi frontend chưa đăng nhập được:** đặt `AUTH_DEV_BYPASS=true` trong `apps/api/.env`, trên Swagger bấm **Authorize** và điền `X-Dev-Account-Id` bằng id một dòng trong bảng `accounts` (xem bằng `pnpm nx run api:db-studio`). Chỉ dùng khi phát triển; ở production API từ chối khởi động nếu bật.
+**Thử API khi frontend chưa đăng nhập được:** dùng REST Client (mục dưới), hoặc đặt `AUTH_DEV_BYPASS=true` trong `apps/api/.env`, trên Swagger bấm **Authorize** và điền `X-Dev-Account-Id` bằng id một dòng trong bảng `accounts` (xem bằng `pnpm nx run api:db-studio`). Chỉ dùng khi phát triển; ở production API từ chối khởi động nếu bật.
+
+## Gọi thử API bằng REST Client
+
+Request mẫu cho đủ 79 endpoint nằm ở `apps/api/http/`, mỗi mô-đun một tệp (`accounts.http`, `quizzes.http`, `live.http`…). Mở bằng extension **REST Client** (`humao.rest-client`; VS Code gợi ý cài khi mở repo).
+
+1. Chạy API (`pnpm nx serve api` hoặc Docker).
+2. Mở một tệp `.http`, chọn môi trường **local** (Ctrl+Alt+E, macOS Cmd+Alt+E). Biến chung (`baseUrl`, `supabaseUrl`, `publishableKey`, `seedPassword`) ở `.vscode/settings.json`.
+3. Bấm **Send Request** trên request đăng nhập ở đầu tệp trước. Token Supabase lấy được dùng cho các request sau trong cùng tệp; hết hạn sau 1 giờ thì chạy lại.
+4. Request tạo mới (`createQuiz`, `createLive`…) có `# @name`; các request sau lấy id, version, PIN từ phản hồi của nó. Biến của REST Client chỉ có hiệu lực trong một tệp.
+
+Tài khoản mẫu do `db-seed` tạo, mật khẩu `Aquora@2026`:
+
+| Email                                                                                          | Vai trò                                                               |
+| ---------------------------------------------------------------------------------------------- | --------------------------------------------------------------------- |
+| `vinh.lq@hcmus.edu.vn`                                                                         | Tài khoản quản trị của HCMUS (RB-43)                                  |
+| `ha.nt@hcmus.edu.vn`                                                                           | Giảng viên HCMUS, chủ 4 quiz mẫu và lớp CSC10004 · Nhóm 2 (mã K7M2QX) |
+| `huy.pq@hcmus.edu.vn`                                                                          | Giảng viên HCMUS                                                      |
+| `yen.lh@csc.hcmus.edu.vn`                                                                      | Giảng viên Trung tâm Tin học                                          |
+| `minh.tran@hcmus.edu.vn`                                                                       | Người học HCMUS, trong lớp mẫu, có lời mời chờ từ Trung tâm Tin học   |
+| `trang.lt@hcmus.edu.vn`, `linh.vm@hcmus.edu.vn`, `manh.dd@hcmus.edu.vn`, `chi.hl@hcmus.edu.vn` | Người học HCMUS, trong lớp mẫu                                        |
+
+Lưu ý:
+
+- **Database dùng chung cả nhóm.** Request ghi dữ liệu (tạo, sửa, xoá, loại thành viên) thay đổi dữ liệu thật của mọi người. Đặt tên dữ liệu thử dễ nhận ra; `pnpm nx run api:db-seed` khôi phục dữ liệu mẫu nhưng không xoá dữ liệu thử đã tạo thêm.
+- Route còn TODO trả `501 NOT_IMPLEMENTED` kèm mã task.
+- Thêm hay đổi endpoint thì sửa request trong tệp `.http` của mô-đun trong cùng PR (thư mục `http/` không bị khoá cấu trúc).
+- `publishableKey` là khoá công khai, vốn nhúng trong frontend. Không đưa khoá `sb_secret_` hay mật khẩu database vào tệp `.http` hay `settings.json`.
 
 ## Cấu trúc
 
