@@ -1,23 +1,31 @@
 # Aquora
 
-Intelligent Assessment Platform (IAP) — nền tảng tạo và tổ chức quiz: quiz trực tiếp có timer/leaderboard và bài tự làm theo lớp. Đặc tả nghiệp vụ ở [docs/brd](docs/brd/IAP_BRD_MVP_v0.4.md).
+Intelligent Assessment Platform (IAP) — nền tảng tạo và tổ chức quiz: quiz trực tiếp có timer/leaderboard và bài tự làm theo lớp. Đặc tả nghiệp vụ ở [docs/brd](docs/brd/IAP_BRD_MVP_v0.5.md).
 
 ## Cấu trúc
 
-| Thư mục                 | Nội dung                                              |
-| ----------------------- | ----------------------------------------------------- |
-| `apps/api`              | Backend NestJS (mặc định `http://localhost:3333/api`) |
-| `apps/api-e2e`          | Test e2e cho API                                      |
-| `libs/shared/contracts` | `@aquora/contracts` — kiểu, hằng số dùng chung FE/BE  |
-| `docs`                  | BRD, ADR và tài liệu khác                             |
+| Thư mục                 | Nội dung                                                                                                                                         |
+| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `apps/web`              | Frontend Next.js (App Router, Tailwind), dữ liệu mẫu, chưa có API                                                                                |
+| `apps/api`              | Backend NestJS, REST `http://localhost:3333/api/v1`, Swagger `/api/docs`; khung dựng sẵn, thành viên điền TODO ([hướng dẫn](apps/api/README.md)) |
+| `apps/api-e2e`          | Test e2e cho API                                                                                                                                 |
+| `libs/shared/contracts` | `@aquora/contracts` — kiểu, hằng số dùng chung FE/BE                                                                                             |
+| `docs`                  | BRD, ADR, quy ước REST và hướng dẫn Supabase (`docs/backend`)                                                                                    |
 
 ## Bắt đầu
 
-Yêu cầu: Node 22 LTS, pnpm 10, Git.
+**Cách 1, dùng Docker (khuyên dùng khi máy mỗi người khác nhau):** chỉ cần Docker Desktop (hoặc Docker Engine trên Linux). Hướng dẫn đầy đủ ở [docs/docker.md](docs/docker.md).
+
+```sh
+docker compose up            # web http://localhost:3000, api http://localhost:3333/api/v1
+```
+
+**Cách 2, chạy trực tiếp:** cần Node 24 LTS (xem `.nvmrc`), pnpm 10, Git.
 
 ```sh
 pnpm install
 pnpm nx serve api
+pnpm nx dev @aquora/web      # frontend Next.js, http://localhost:3000
 ```
 
 ## Lệnh thường dùng
