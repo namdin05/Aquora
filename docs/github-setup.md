@@ -2,6 +2,16 @@
 
 Repo: `namdin05/Aquora` (private, tài khoản cá nhân). Quy ước làm việc: [`git-workflow.md`](./git-workflow.md).
 
+## Hiện trạng (07/11/2026)
+
+`main` đang được bảo vệ bằng **branch protection kiểu cũ** (bật bằng API): bắt buộc PR, 1 approval, review của Code Owners, CI `main` xanh; admin bỏ qua được. Cách này chưa chặn collaborator bấm merge và buộc mỗi PR của owner phải bỏ qua bằng quyền admin. Khi tạo hai ruleset ở dưới, **xoá branch protection kiểu cũ** để không chồng quy tắc:
+
+```bash
+gh api -X DELETE repos/namdin05/Aquora/branches/main/protection
+```
+
+Tài khoản `namdin05` đã bật được branch protection cho repo private, nên rulesets cũng dùng được.
+
 ## Ý tưởng
 
 Repo cá nhân không có tuỳ chọn "Restrict who can push" theo từng user như repo của Organization. Thay vào đó dùng **Rulesets** với role:

@@ -12,31 +12,34 @@ Quy ước làm việc với git/GitHub cho repo này. Áp dụng cho cả ngư�
 ## 2. Đặt tên nhánh
 
 ```
-<type>/<mo-ta-ngan-kebab-case>
+<type>/SCRUM-<số>-<mo-ta-ngan-kebab-case>
 ```
 
-| type       | Dùng khi                                | Ví dụ                      |
-| ---------- | --------------------------------------- | -------------------------- |
-| `feat`     | Tính năng mới                           | `feat/quizzes-module`      |
-| `fix`      | Sửa bug                                 | `fix/quiz-score-rounding`  |
-| `refactor` | Đổi cấu trúc code, không đổi hành vi    | `refactor/supabase-client` |
-| `docs`     | Chỉ tài liệu (BRD, ADR, design, README) | `docs/brd-0.5`             |
-| `chore`    | Cấu hình, dependency, tooling           | `chore/upgrade-nx`         |
-| `ci`       | GitHub Actions, pipeline                | `ci/cache-nx`              |
-| `test`     | Chỉ thêm/sửa test                       | `test/classes-service`     |
-| `hotfix`   | Sửa gấp lỗi đang ảnh hưởng `main`       | `hotfix/login-500`         |
+Key Jira trong tên nhánh giúp GitHub for Jira tự gắn nhánh, commit và PR vào issue (`docs/bug-workflow.md`). Việc không gắn với issue nào (cấu hình, dependency) thì bỏ phần key, ví dụ `chore/upgrade-nx`.
+
+| type       | Dùng khi                                | Ví dụ                               |
+| ---------- | --------------------------------------- | ----------------------------------- |
+| `feat`     | Tính năng mới                           | `feat/SCRUM-24-quizzes-module`      |
+| `fix`      | Sửa bug                                 | `fix/SCRUM-123-quiz-score-rounding` |
+| `refactor` | Đổi cấu trúc code, không đổi hành vi    | `refactor/supabase-client`          |
+| `docs`     | Chỉ tài liệu (BRD, ADR, design, README) | `docs/brd-0.5`                      |
+| `chore`    | Cấu hình, dependency, tooling           | `chore/upgrade-nx`                  |
+| `ci`       | GitHub Actions, pipeline                | `ci/cache-nx`                       |
+| `test`     | Chỉ thêm/sửa test                       | `test/SCRUM-92-classes-service`     |
+| `hotfix`   | Sửa gấp lỗi đang ảnh hưởng `main`       | `hotfix/SCRUM-130-login-500`        |
 
 Nhánh do AI agent tự tạo (ví dụ `claude/...`) được chấp nhận, nhưng nên đổi tên theo bảng trên trước khi mở PR nếu có thể.
 
 ## 3. Commit message — Conventional Commits
 
 ```
-<type>(<scope>): <tóm tắt, thì hiện tại, ≤ 72 ký tự>
+<type>(<scope>): <tóm tắt, thì hiện tại, ≤ 72 ký tự> [SCRUM-<số>]
 
 <thân bài (tuỳ chọn): vì sao thay đổi, không chỉ thay đổi gì>
 ```
 
 - `type`: như bảng ở mục 2 (thêm `style`, `perf`, `build` nếu cần).
+- Kèm key Jira ở cuối dòng tóm tắt khi thay đổi gắn với một issue.
 - `scope` (tuỳ chọn): tên project Nx hoặc module, ví dụ `api`, `contracts`, `quizzes`, `classes`.
 - Viết tiếng Việt hoặc tiếng Anh đều được, nhưng nhất quán trong một PR.
 - Thay đổi phá vỡ tương thích: thêm `!` sau type (`feat(api)!: ...`) và ghi `BREAKING CHANGE:` trong thân bài.
@@ -45,8 +48,8 @@ Nhánh do AI agent tự tạo (ví dụ `claude/...`) được chấp nhận, nh
 Ví dụ:
 
 ```
-feat(quizzes): thêm API tạo và chấm bài quiz
-fix(api): trả 404 khi class không tồn tại
+feat(quizzes): thêm API tạo và chấm bài quiz [SCRUM-24]
+fix(api): trả 404 khi class không tồn tại [SCRUM-131]
 docs: BRD v0.4 (mô hình tổ chức)
 ```
 
@@ -56,7 +59,7 @@ docs: BRD v0.4 (mô hình tổ chức)
    ```bash
    git switch main
    git pull --ff-only
-   git switch -c feat/ten-tinh-nang
+   git switch -c feat/SCRUM-24-ten-tinh-nang
    ```
 2. Code, commit nhỏ và có ý nghĩa.
 3. Kiểm tra local trước khi push (qua Nx, không gọi tool trực tiếp):
@@ -77,7 +80,7 @@ docs: BRD v0.4 (mô hình tổ chức)
 
 ## 5. Pull Request
 
-- Tiêu đề PR theo Conventional Commits (vì nó trở thành commit trên `main` khi squash).
+- Tiêu đề PR theo Conventional Commits, có key Jira (vì nó trở thành commit trên `main` khi squash).
 - Mô tả: làm gì, vì sao, cách test, ảnh chụp nếu có UI, link BRD/ADR liên quan.
 - Thay đổi DB/Supabase (migration, RLS) phải ghi rõ trong PR và có cách rollback.
 - Quyết định kỹ thuật có đánh đổi lớn → thêm ADR trong `docs/adr/`.
@@ -99,3 +102,4 @@ Phần này mô tả cách repo được bảo vệ. Hướng dẫn từng bư�
 - Ruleset `main-quality`: bắt buộc PR, CI job `main` phải xanh, nhánh phải cập nhật với `main`, cấm force-push và xoá `main`.
 - `.github/CODEOWNERS`: owner là reviewer mặc định cho mọi file.
 - Chỉ bật Squash merge; tự động xoá nhánh sau khi merge.
+- Hiện trạng (07/11/2026): `main` đang dùng branch protection kiểu cũ (cần 1 approval, review của Code Owners, CI `main` xanh). Khi tạo hai ruleset trên thì xoá branch protection kiểu cũ để không chồng quy tắc (`docs/github-setup.md`).
