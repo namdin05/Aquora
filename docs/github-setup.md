@@ -8,8 +8,9 @@ Repo: `namdin05/Aquora` (private, tài khoản cá nhân). Quy ước làm việ
 
 - Hai ruleset `main-owner-merge` và `main-quality` **đang bật từ 05/11/2026**, cấu hình đúng như `.github/rulesets/*.json`.
 - Repo chỉ cho squash merge (tiêu đề là tiêu đề PR), tự xoá nhánh sau khi merge, không bật auto-merge.
+- Không dùng branch protection kiểu cũ (Settings → Branches). Lớp này từng bật thêm ngày 07/11/2026 (1 approval, review của Code Owners) và đã xoá cùng ngày vì chồng quy tắc với `main-quality`. Đừng bật lại; muốn đổi quy tắc thì sửa ruleset.
 
-- Không dùng branch protection kiểu cũ (Settings → Branches). Lớp này từng bật thêm ngày 07/11/2026 (1 approval, review của Code Owners) và đã xoá cùng ngày, vì nó chồng lên `main-quality` và buộc PR của owner phải merge bằng quyền admin. Đừng bật lại; muốn đổi quy tắc thì sửa ruleset.
+Owner merge bằng quyền bypass của `main-owner-merge` (Restrict updates chặn mọi người, kể cả owner, nếu không bypass): trên web tích ô bypass rules cạnh nút merge; bằng CLI là `gh pr merge <số> --squash --admin`. Bypass này không bỏ qua được `main-quality`.
 
 Lưu ý khi merge: `main-quality` bắt nhánh phải cập nhật theo `main` (Require branches to be up to date) và không ai bỏ qua được, kể cả admin. PR bị tụt sau `main` thì cập nhật nhánh (nút **Update branch** hoặc merge `main` vào nhánh), chờ CI `main` xanh lại rồi mới merge.
 
