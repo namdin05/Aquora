@@ -36,3 +36,11 @@ pnpm nx affected -t lint test build typecheck   # chỉ project bị ảnh hư�
 pnpm nx e2e api-e2e                             # test e2e API
 pnpm nx graph                                   # xem đồ thị phụ thuộc
 ```
+
+## Dùng agent AI (Claude Code, Codex, Cursor, Antigravity)
+
+Quy tắc chung cho mọi agent nằm ở một file duy nhất: [AGENTS.md](AGENTS.md). Muốn thêm hay đổi quy tắc thì sửa file này; `CLAUDE.md` chỉ import nó. Skill dùng chung ở `.agents/skills/`. Khi Nx báo cấu hình agent lỗi thời, chạy:
+
+```sh
+pnpm nx configure-ai-agents --agents claude codex cursor gemini
+```
