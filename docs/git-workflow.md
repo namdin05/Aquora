@@ -82,6 +82,7 @@ docs: BRD v0.4 (mô hình tổ chức)
 ## 5. Pull Request
 
 - Tiêu đề PR theo Conventional Commits, có key Jira (vì nó trở thành commit trên `main` khi squash).
+- Mô tả PR và commit message chỉ ghi key Jira của **chính task PR đó**. Squash commit lấy cả mô tả PR, nên key nào có trong mô tả thì Jira nối PR với task đó và rule tự động chuyển task sang Testing khi merge (`docs/bug-workflow.md` mục 7.3). Cần nhắc task khác thì ghi tên task hoặc mô-đun, không ghi key.
 - Mô tả: làm gì, vì sao, cách test, ảnh chụp nếu có UI, link BRD/ADR liên quan.
 - Thay đổi DB/Supabase (migration, RLS) phải ghi rõ trong PR và có cách rollback.
 - Quyết định kỹ thuật có đánh đổi lớn → thêm ADR trong `docs/adr/`.
