@@ -73,6 +73,8 @@ const DOC_DIRS = [
   'backend',
   'adr',
   'design',
+  'testing',
+  'operations',
 ];
 
 // Ghi đè tiêu đề/thứ tự cho file không có H1 phù hợp.
