@@ -21,13 +21,13 @@ Fixtures chặn chạy trên database không phải localhost (hay service `post
 Cần Docker. Dùng cổng 55432 để không đụng Postgres khác trên máy.
 
 ```bash
-docker run -d --name aquora-e2e-pg -e POSTGRES_USER=aquora -e POSTGRES_PASSWORD=aquora -e POSTGRES_DB=aquora_e2e -p 55432:5432 postgres:17-alpine
+docker run -d --name aquora-e2e-pg -e POSTGRES_HOST_AUTH_METHOD=trust -e POSTGRES_DB=aquora_e2e -p 55432:5432 postgres:17-alpine
 ```
 
 Mỗi terminal chạy e2e đặt biến môi trường trỏ vào container. Biến môi trường được ưu tiên hơn `apps/api/.env`, nên API và Prisma dùng database tạm thay vì Supabase dev:
 
 ```bash
-export DATABASE_URL=postgresql://aquora:aquora@localhost:55432/aquora_e2e DIRECT_URL=postgresql://aquora:aquora@localhost:55432/aquora_e2e AUTH_DEV_BYPASS=true
+export DATABASE_URL=postgresql://postgres@localhost:55432/aquora_e2e DIRECT_URL=postgresql://postgres@localhost:55432/aquora_e2e AUTH_DEV_BYPASS=true
 ```
 
 Lần đầu (và mỗi khi có migration mới):

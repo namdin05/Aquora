@@ -18,13 +18,13 @@ jobs:
       postgres:
         image: postgres:17-alpine
         env:
-          POSTGRES_USER: aquora
-          POSTGRES_PASSWORD: aquora
+          # Chỉ nhận kết nối trong job, không cần mật khẩu.
+          POSTGRES_HOST_AUTH_METHOD: trust
           POSTGRES_DB: aquora_e2e
         ports:
           - 5432:5432
         options: >-
-          --health-cmd "pg_isready -U aquora"
+          --health-cmd "pg_isready -U postgres"
           --health-interval 5s
           --health-timeout 5s
           --health-retries 10
@@ -55,8 +55,8 @@ jobs:
       # e2e chỉ chạy khi api hoặc api-e2e bị ảnh hưởng. API đăng nhập bằng X-Dev-Account-Id trên database tạm.
       - name: e2e
         env:
-          DATABASE_URL: postgresql://aquora:aquora@localhost:5432/aquora_e2e
-          DIRECT_URL: postgresql://aquora:aquora@localhost:5432/aquora_e2e
+          DATABASE_URL: postgresql://postgres@localhost:5432/aquora_e2e
+          DIRECT_URL: postgresql://postgres@localhost:5432/aquora_e2e
           AUTH_DEV_BYPASS: 'true'
         run: |
           if pnpm nx show projects --affected -t e2e | grep -q api-e2e; then
