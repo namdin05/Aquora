@@ -8,6 +8,7 @@ import { useDemo } from '../../mock/demo';
 import { useMe, useStore } from '../../mock/store';
 import { P } from '../../routes';
 import { Frame, StatusIcon, safeReturnTo } from './Frame';
+import { auth } from '../live/api';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_FORMAT = 'Email chưa đúng định dạng, ví dụ ban@truong.edu.vn.';
@@ -20,13 +21,13 @@ export function LoginPage() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const returnTo = safeReturnTo(sp.get('returnTo'));
-  const login = useStore((s) => s.login);
+  const loginFromAuth = useStore((s) => s.loginFromAuth);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [emailError, setEmailError] = useState('');
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setEmailError('');
     setError('');
@@ -34,12 +35,24 @@ export function LoginPage() {
       setEmailError(EMAIL_FORMAT);
       return;
     }
-    if (login(email, password) === 'invalid') {
-      setError(
-        'Email hoặc mật khẩu không đúng. Thử lại hoặc đặt lại mật khẩu.',
-      );
+    if (!auth) {
+      setError('Chưa cấu hình Supabase Auth cho web.');
       return;
     }
+    const { data, error: authError } = await auth.auth.signInWithPassword({
+      email: email.trim(),
+      password,
+    });
+    if (authError) {
+      setError('Email hoặc mật khẩu không đúng, hoặc chưa xác minh tài khoản.');
+      return;
+    }
+    if (!data.user) return;
+    loginFromAuth(
+      data.user.id,
+      data.user.email ?? email.trim(),
+      String(data.user.user_metadata?.name ?? ''),
+    );
     nav(returnTo ?? home(), { replace: true });
   };
 
@@ -90,9 +103,7 @@ export function LoginPage() {
           Đăng nhập
         </Button>
         <p className="cap muted">
-          Tài khoản dùng thử: <b>ha.nt@hcmus.edu.vn</b> (Giáo viên),{' '}
-          <b>vinh.lq@hcmus.edu.vn</b> (Quản trị) hoặc{' '}
-          <b>minh.tran@hcmus.edu.vn</b> (Người học). Mật khẩu bất kỳ từ 8 ký tự.
+          Đăng nhập bằng tài khoản Supabase dev của bạn.
         </p>
       </form>
     </Frame>
