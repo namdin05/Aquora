@@ -16,6 +16,7 @@ export default function RealHostLive() {
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [clockOffset, setClockOffset] = useState(0);
+  const latestServerTime = useRef(0);
   const [accessError, setAccessError] = useState<number | null>(null);
   const stopPolling = useRef(false);
 
@@ -36,7 +37,6 @@ export default function RealHostLive() {
     );
   }, []);
 
-  const latestServerTime = useRef(0);
   const refresh = useCallback(async () => {
     if (stopPolling.current) return;
     const sentAt = performance.now();
