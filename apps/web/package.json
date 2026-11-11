@@ -15,11 +15,15 @@
         "inputs": [
           "default",
           "^default"
+        ],
+        "dependsOn": [
+          "^typecheck"
         ]
       }
     }
   },
   "dependencies": {
+    "@aquora/contracts": "workspace:*",
     "next": "~16.1.6",
     "react": "^19.0.0",
     "react-dom": "^19.0.0"
