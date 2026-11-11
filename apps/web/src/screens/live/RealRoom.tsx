@@ -67,7 +67,6 @@ export default function RealRoom() {
 
   const saveAvatar = async () => {
     if (!token || !draft || busy) return;
-    if (state?.kicked || state?.status !== 'WAITING') return;
     setBusy(true);
     try {
       const next = await liveApi.avatar(sid, token, { avatar: draft });

@@ -348,7 +348,7 @@ export default function RealHostLive() {
                   <Button
                     variant="dark"
                     size="sm"
-                    disabled={busy}
+                    disabled={busy || !!error}
                     onClick={() => setKickCandidate(person)}
                   >
                     Loại
