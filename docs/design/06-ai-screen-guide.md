@@ -85,6 +85,8 @@ export default function Classes() {
 
 Quy tắc cho store (zustand v5): **không** viết bộ chọn trả về mảng/đối tượng mới như `useStore((s) => s.x.filter(...))`; chọn `s.x` rồi lọc bằng `useMemo` ở component. Làm sai sẽ gặp lỗi "getSnapshot should be cached" và trang trắng.
 
+Màn hình mẫu dựng trước khi có §7, nên có thể còn chỗ chưa đạt (ví dụ T-12 ghi nhãn "Người học · 28" có dấu "·"). Chép bố cục từ mẫu, nhưng chữ và thành phần thì đối chiếu §7, không chép nguyên.
+
 ## 4. Chọn khung, mẫu và thành phần
 
 | Loại màn hình                                | Khung                              | Màn hình mẫu                                    |
@@ -128,7 +130,25 @@ Mỗi màn hình có dữ liệu máy chủ có đủ: **rỗng** (lời mời h
 
 ## 8. Sau khi có màn hình mới
 
-1. Chụp màn hình ở 360px và 1280px đính vào PR; người phụ trách frontend review theo §7.
-2. Thêm mã màn hình vào bản đồ `docs/design/02` §4.
-3. Nếu màn hình đáng giữ làm mẫu: thêm artboard lên canvas (nhờ Claude Design), cập nhật số artboard ở `DESIGN.md` và `docs/design/05`.
-4. Nếu cần endpoint mới ở NestJS: mở task API theo epic tương ứng và cập nhật hợp đồng API (xem `docs/adr/0001-stack-do-an.md`).
+Làm tiếp theo quy trình "Thêm một màn hình mới" ở [`docs/design/README.md`](README.md): thêm artboard lên canvas, cập nhật số liệu ở `DESIGN.md`, `02` và `05`, mở PR có ảnh 360px và 1280px để chủ sản phẩm hoặc người phụ trách design review theo §7.
+
+## 9. Kết quả dùng thử
+
+Không bắt buộc: ngày 10/11/2026 chủ sản phẩm bỏ tiêu chí hai thành viên thử, gói hướng dẫn được coi là xong khi có `DESIGN.md` §10 và tài liệu này. Bảng dưới để ghi lần thử khi có, giúp phát hiện chỗ gói còn thiếu. Một kết quả tốt là đạt §7 với **không quá 3 chỗ sửa tay**.
+
+Cách thử:
+
+1. Chủ dự án chọn một màn hình chưa có trong `02` §4 nhưng nằm trong BRD §5.1, viết yêu cầu một đoạn (mục đích, dữ liệu, trạng thái cần có) và gửi giống hệt cho hai người.
+2. Mỗi người làm riêng trên nhánh của mình: đưa ngữ cảnh theo §1, dùng prompt §2, không xem kết quả của người kia.
+3. Đếm **chỗ sửa tay**: mỗi lần tự sửa code AI sinh ra để đạt một mục của §7 tính là một chỗ (đổi thành phần, sửa thuật ngữ, thêm trạng thái thiếu, bỏ màu cứng…). Lần nhờ AI sửa tiếp bằng prompt không tính.
+4. Người review chấm từng mục §7 trên bản cuối, chụp 360px và 1280px.
+5. Mục nào hay bị sửa tay thì bổ sung vào §1, §2 hoặc §7, rồi ghi ở cột cuối.
+
+Yêu cầu màn hình dùng để thử (chủ dự án chọn ngày 10/11/2026):
+
+> **T-13 Chi tiết người học trong lớp** (Giáo viên, `TeacherShell`). Mở từ tên người học trong roster của T-12. Hiện: tên, lớp, ngày vào lớp; số liệu tổng (bài được giao, lượt đã chốt, độ chính xác trung bình của các bài đã đóng, số phiên trực tiếp đã tham gia); bảng bài được giao cho người này (trạng thái bài, trạng thái lượt làm, điểm và độ chính xác chỉ khi bài đã đóng, RB-16); bảng phiên trực tiếp của lớp (đã tham gia hay không, điểm khi phiên đã kết thúc). Đủ trạng thái rỗng, đang tải, lỗi, không có quyền (không phải chủ lớp hoặc người không thuộc lớp, RB-19). Dữ liệu lấy từ store, không thêm hành động mới. Căn cứ: BR-CLS-02, BR-06.
+
+| Ngày       | Người thử                         | Công cụ AI                        | Số lần nhờ AI sửa | Chỗ sửa tay (số, liệt kê)                                                                                  | Mục §7 chưa đạt | PR hoặc nhánh                                                                            | Đạt (≤ 3 chỗ, đủ §7) | Đã bổ sung vào gói                                                       |
+| ---------- | --------------------------------- | --------------------------------- | ----------------- | ---------------------------------------------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------- | -------------------- | ------------------------------------------------------------------------ |
+| 10/11/2026 | Claude Code (agent AI, lần thử 1) | Claude Opus 5.5 trong Claude Code | 0                 | 2: hai nhãn số đếm dùng dấu "·" ("Bài được giao · 4") theo mẫu T-12, sai §7; đổi thành "Bài được giao (4)" | Không           | Nhánh `docs/SCRUM-1-SCRUM-73-SCRUM-98-chot-tai-lieu`, `screens/teacher/ClassLearner.tsx` | Đạt (2 chỗ, đủ §7)   | §3 thêm lưu ý: màn mẫu có thể chưa đạt §7, đối chiếu §7 thay vì chép mẫu |
+|            |                                   |                                   |                   |                                                                                                            |                 |                                                                                          |                      |                                                                          |
