@@ -4,7 +4,8 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveHostView, ParticipantView } from '@aquora/contracts';
 import { useParams } from '@/lib/router';
 import { HostShell } from '../../shells';
-import { AvatarFace, Button, Dialog, StatusBadge, toast } from '../../ui';
+import { AvatarFace, Button, StatusBadge, toast } from '../../ui';
+import { Dialog } from '../../ui';
 import { P } from '../../routes';
 import { LiveApiError, liveApi } from './api';
 
@@ -12,6 +13,9 @@ export default function RealHostLive() {
   const { sid = '' } = useParams();
   const [session, setSession] = useState<LiveHostView | null>(null);
   const [people, setPeople] = useState<ParticipantView[]>([]);
+  const [kickCandidate, setKickCandidate] = useState<ParticipantView | null>(
+    null,
+  );
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
@@ -36,9 +40,6 @@ export default function RealHostLive() {
     );
   }, []);
 
-  const [kickCandidate, setKickCandidate] = useState<ParticipantView | null>(
-    null,
-  );
   const refresh = useCallback(async () => {
     if (stopPolling.current) return;
     const [nextSession, nextPeople] = await Promise.all([
