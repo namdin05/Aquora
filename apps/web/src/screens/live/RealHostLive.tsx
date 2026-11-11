@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveHostView, ParticipantView } from '@aquora/contracts';
 import { useParams } from '@/lib/router';
 import { HostShell } from '../../shells';
-import { AvatarFace, Button, StatusBadge, toast } from '../../ui';
+import { AvatarFace, Button, Dialog, StatusBadge, toast } from '../../ui';
 import { P } from '../../routes';
 import { LiveApiError, liveApi } from './api';
 
@@ -36,6 +36,9 @@ export default function RealHostLive() {
     );
   }, []);
 
+  const [kickCandidate, setKickCandidate] = useState<ParticipantView | null>(
+    null,
+  );
   const refresh = useCallback(async () => {
     if (stopPolling.current) return;
     const [nextSession, nextPeople] = await Promise.all([
@@ -285,6 +288,39 @@ export default function RealHostLive() {
         <section className="card-host" style={{ padding: 24 }}>
           <h2>Người tham gia</h2>
           {people.length === 0 && <p>Chưa có ai vào phòng.</p>}
+          {kickCandidate && session.status === 'WAITING' && (
+            <div style={{ color: 'var(--ink)' }}>
+              <Dialog
+                title="Loại người tham gia?"
+                onClose={busy ? undefined : () => setKickCandidate(null)}
+                actions={
+                  <>
+                    <Button
+                      variant="ghost"
+                      disabled={busy}
+                      onClick={() => setKickCandidate(null)}
+                    >
+                      Hủy
+                    </Button>
+                    <Button
+                      variant="danger"
+                      disabled={busy || !!error}
+                      onClick={() => {
+                        const person = kickCandidate;
+                        setKickCandidate(null);
+                        void act(() => liveApi.kick(sid, person.id));
+                      }}
+                    >
+                      Loại khỏi phòng
+                    </Button>
+                  </>
+                }
+              >
+                {kickCandidate.name} sẽ bị loại khỏi sảnh chờ. Người này có thể
+                vào lại bằng tên khác.
+              </Dialog>
+            </div>
+          )}
           <ul style={{ listStyle: 'none', padding: 0 }}>
             {people.map((person) => (
               <li
@@ -312,7 +348,7 @@ export default function RealHostLive() {
                     variant="dark"
                     size="sm"
                     disabled={busy}
-                    onClick={() => void act(() => liveApi.kick(sid, person.id))}
+                    onClick={() => setKickCandidate(person)}
                   >
                     Loại
                   </Button>
