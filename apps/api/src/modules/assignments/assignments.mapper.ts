@@ -181,9 +181,13 @@ export function toAssignmentDetail(
 export function toMyAssignmentView(item: MyAssignmentItem): MyAssignmentView {
   const attempt = item.attempts[0];
   const snapshot = readSnapshot(item.questions);
-  const answers = attempt ? toAnswerArray(snapshot.length, attempt.answers) : [];
+  const answers = attempt
+    ? toAnswerArray(snapshot.length, attempt.answers)
+    : [];
   const score =
-    item.status === 'CLOSED' && attempt ? scoreAnswers(snapshot, answers) : null;
+    item.status === 'CLOSED' && attempt
+      ? scoreAnswers(snapshot, answers)
+      : null;
   return {
     id: item.id,
     title: item.title,

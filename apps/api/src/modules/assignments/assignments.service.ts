@@ -14,10 +14,7 @@ import type {
 import type { AuthUser } from '../../common/auth/auth-user';
 import { AppError } from '../../common/errors/app-error';
 import { EVENTS } from '../../common/events';
-import {
-  assertTransition,
-  type Transitions,
-} from '../../common/state-machine';
+import { assertTransition, type Transitions } from '../../common/state-machine';
 import { paginate, toOrderBy, toSkipTake } from '../../common/http/paginated';
 import { ClockService } from '../../infrastructure/clock/clock.service';
 import type {
@@ -115,9 +112,9 @@ export class AssignmentsService {
 
     const recipients = classroom
       ? classroom.members.map((member) => ({
-        accountId: member.accountId,
-        name: member.account.name,
-      }))
+          accountId: member.accountId,
+          name: member.account.name,
+        }))
       : [];
 
     const assignment = await this.repo.create({
@@ -274,8 +271,7 @@ export class AssignmentsService {
     this.policy.assertCanStart(user, assignment, recipient);
 
     const existing = await this.repo.findAttemptOf(assignmentId, user.id);
-    if (existing)
-      return toAttemptView({ ...existing, assignment });
+    if (existing) return toAttemptView({ ...existing, assignment });
 
     const attempt = await this.repo.startAttempt({
       assignmentId,
@@ -284,8 +280,7 @@ export class AssignmentsService {
       addRecipient: assignment.classId === null,
       startedAt: this.clock.now(),
     });
-    if (!attempt)
-      throw new AppError('ASSIGNMENT_CLOSED', 'Bài giao đã đóng.');
+    if (!attempt) throw new AppError('ASSIGNMENT_CLOSED', 'Bài giao đã đóng.');
     return toAttemptView({ ...attempt, assignment });
   }
 
@@ -325,7 +320,10 @@ export class AssignmentsService {
     if (!attempt)
       throw new AppError('ATTEMPT_NOT_FOUND', 'Không tìm thấy lượt làm bài.');
     this.policy.assertAttemptOwner(user, attempt);
-    this.assertQuestionIndex(questionIndex, readSnapshot(attempt.assignment.questions).length);
+    this.assertQuestionIndex(
+      questionIndex,
+      readSnapshot(attempt.assignment.questions).length,
+    );
     this.assertCanChangeAttempt(attempt);
 
     const saved = await this.repo.saveAnswerIfVersion(
@@ -444,7 +442,10 @@ export class AssignmentsService {
     attempt: Awaited<ReturnType<AssignmentsRepository['findAttemptById']>> &
       object,
   ): void {
-    if (attempt.assignment.status === 'CLOSED' || attempt.status === 'AUTO_CLOSED')
+    if (
+      attempt.assignment.status === 'CLOSED' ||
+      attempt.status === 'AUTO_CLOSED'
+    )
       throw new AppError('ASSIGNMENT_CLOSED', 'Bài giao đã đóng.');
     if (attempt.status === 'SUBMITTED')
       throw new AppError('ATTEMPT_SUBMITTED', 'Lượt làm bài đã được nộp.');
@@ -460,7 +461,10 @@ export class AssignmentsService {
     attempt: Awaited<ReturnType<AssignmentsRepository['findAttemptById']>> &
       object,
   ): void {
-    if (attempt.assignment.status === 'CLOSED' || attempt.status === 'AUTO_CLOSED')
+    if (
+      attempt.assignment.status === 'CLOSED' ||
+      attempt.status === 'AUTO_CLOSED'
+    )
       throw new AppError('ASSIGNMENT_CLOSED', 'Bài giao đã đóng.');
     if (attempt.status === 'SUBMITTED')
       throw new AppError('ATTEMPT_SUBMITTED', 'Lượt làm bài đã được nộp.');

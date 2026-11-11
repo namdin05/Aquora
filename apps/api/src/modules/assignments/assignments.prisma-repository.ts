@@ -143,7 +143,11 @@ export class AssignmentsPrismaRepository implements AssignmentsRepository {
       if (updated.count === 0) return null;
       await tx.attempt.updateMany({
         where: { assignmentId, status: 'IN_PROGRESS' },
-        data: { status: 'AUTO_CLOSED', closedAt: at, version: { increment: 1 } },
+        data: {
+          status: 'AUTO_CLOSED',
+          closedAt: at,
+          version: { increment: 1 },
+        },
       });
       return tx.assignment.findUnique({
         where: { id: assignmentId },
