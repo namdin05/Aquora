@@ -194,6 +194,8 @@ Cột **Quyền**: Mở (không cần đăng nhập), Đăng nhập (mọi tài 
 
 ### Live (E6, SCRUM-94)
 
+Tạo phiên: nếu không gửi `advanceMode` thì dùng `TEACHER`; nếu không gửi `questionDuration` thì dùng 30 giây (RB-25).
+
 | Phương thức | Đường dẫn                                                            | Quyền                                         | Việc                                                                                                    | Màn, quy tắc                          |
 | ----------- | -------------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------- | ------------------------------------- |
 | GET         | `/live-avatars`                                                      | Mở                                            | Danh mục con vật, màu và phụ kiện từ cấu hình API                                                       | G-01, G-02; RB-35                     |
