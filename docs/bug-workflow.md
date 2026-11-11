@@ -16,18 +16,23 @@ Bug mới tạo nằm ở **Idea**. Chủ dự án phân loại xong (mục 4) t
 
 ## 2. Lỗi được phát hiện ở đâu
 
-| Nguồn                                  | Ai xử lý                  | Làm gì                                                                                                           |
-| -------------------------------------- | ------------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| CI của PR đỏ                           | Người mở PR               | Sửa ngay trong PR đó, không tạo Bug.                                                                             |
-| CI của `main` đỏ                       | Tự động, rồi chủ dự án    | Jira tự tạo Bug nhãn `ci-main` (mục 7.3). Chủ dự án gán người sửa; không merge thêm vào `main` tới khi xanh lại. |
-| Review PR thấy lỗi ngoài phạm vi PR    | Reviewer                  | Tạo Bug riêng, không sửa lẫn vào PR đang review.                                                                 |
-| Kiểm thử theo tiêu chí nghiệm thu, e2e | thlam23 và chủ mô-đun     | Tạo Bug nhãn `qa`.                                                                                               |
-| Staging: log API, log Supabase         | Bảo Nguyễn Quốc (staging) | Lỗi 500 được ghi log với `code: INTERNAL_ERROR`. Tạo Bug nhãn `staging`.                                         |
-| Buổi thử với người dùng (SCRUM-58)     | Chủ dự án                 | Ghi lại trong buổi, sau đó tạo Bug nhãn `pilot`.                                                                 |
+| Nguồn                                                    | Ai xử lý               | Làm gì                                                                                                                                  |
+| -------------------------------------------------------- | ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
+| CI của PR đỏ (lint, test, e2e)                           | Người mở PR            | Sửa ngay trong PR đó, không tạo Bug. Bộ e2e (`docs/testing/e2e.md`) đỏ ở đây khi endpoint vừa cài sai quy tắc phân quyền hay nghiệp vụ. |
+| CI của `main` đỏ                                         | Tự động, rồi chủ dự án | Jira tự tạo Bug nhãn `ci-main` (mục 7.3). Chủ dự án gán người sửa; không merge thêm vào `main` tới khi xanh lại.                        |
+| Review PR thấy lỗi ngoài phạm vi PR                      | Reviewer               | Tạo Bug riêng, không sửa lẫn vào PR đang review.                                                                                        |
+| Kiểm lại task ở Testing không đạt                        | Người kiểm             | Không tạo Bug: chuyển task về In Progress, bình luận phần còn sai (mục 6).                                                              |
+| Lỗi xuất hiện sau khi task đã Done                       | Người phát hiện        | Cùng nguyên nhân: mở lại task cũ. Khác nguyên nhân: tạo Bug mới, liên kết **Relates** tới task cũ (mục 6).                              |
+| Kiểm thử theo tiêu chí nghiệm thu, biên bản thủ công     | NamDinh và chủ mô-đun  | Tạo Bug nhãn `qa`.                                                                                                                      |
+| Staging: log API, log Supabase                           | NamDinh (staging)      | Lỗi 500 được ghi log với `code: INTERNAL_ERROR`. Tạo Bug nhãn `staging`.                                                                |
+| Buổi thử với người dùng, pilot, người dùng báo trực tiếp | Chủ dự án              | Ghi lại lời người dùng và thời điểm, sau đó tạo Bug nhãn `pilot`.                                                                       |
 
 ## 3. Ghi Bug trên Jira
 
-Bấm **Create** trên [board SCRUM](https://project-datn.atlassian.net/jira/software/projects/SCRUM/boards/1).
+Hai cách tạo, cách nào cũng phải điền đủ mẫu mô tả bên dưới:
+
+- **Create** ở thanh trên cùng, chọn loại **Bug**: có đủ ô (mô tả, priority, labels…).
+- **+ Create** ngay trong một cột của [board SCRUM](https://project-datn.atlassian.net/jira/software/projects/SCRUM/boards/1): chọn loại Bug, gõ tiêu đề, Enter. Cách này chỉ lưu tiêu đề và Bug nằm ở cột đó. Tạo ở cột **Idea** để chủ dự án phân loại, rồi mở Bug vừa tạo để điền các trường và mẫu mô tả.
 
 | Trường   | Cách điền                                                                                                 |
 | -------- | --------------------------------------------------------------------------------------------------------- |
@@ -40,26 +45,50 @@ Bấm **Create** trên [board SCRUM](https://project-datn.atlassian.net/jira/sof
 | Labels   | `bug` và nguồn: `ci-main`, `qa`, `staging` hoặc `pilot`.                                                  |
 | Liên kết | **Relates** tới task tính năng gốc nếu biết. Trùng với Bug đã có thì đặt **Duplicates** rồi đóng Bug mới. |
 
-Mẫu mô tả (chép vào ô Description):
+**Mẫu mô tả.** Chép nguyên khối dưới vào ô Description; ô mô tả của Jira hiểu Markdown khi dán hoặc gõ (`##` thành tiêu đề, `-` thành danh sách). Mục nào không có thì ghi "Không có", đừng xoá.
 
 ```markdown
-**Môi trường:** local / Docker / staging · commit <sha> · trình duyệt <tên, phiên bản> · tài khoản mẫu <email @hcmus.edu.vn>
+## Môi trường
 
-**Bước tái hiện:**
+- Nơi chạy: local / Docker / staging / pilot
+- Commit: <sha> (trang Actions hoặc GET /api/v1/health)
+- Thiết bị, trình duyệt: <ví dụ MacBook Chrome 142, iPhone Safari 26>
+- Tài khoản: <email mẫu @hcmus.edu.vn và vai trò: Giảng viên / Người học / Quản trị / Khách>
+
+## Bước tái hiện
 
 1. …
 2. …
+3. …
 
-**Mong đợi:** … (mã BR, RB hoặc AC liên quan trong BRD v0.5)
+Tần suất: luôn luôn / thỉnh thoảng (ước lượng x/10 lần) / một lần
 
-**Thực tế:** …
+## Mong đợi
 
-**Bằng chứng:** ảnh hoặc video; request (method, URL); phản hồi `application/problem+json` (`status`, `code`, `detail`); dòng log máy chủ
+… (mã BR, RB hoặc AC trong BRD v0.6)
 
-**Mức độ:** S1 / S2 / S3 / S4
+## Thực tế
+
+…
+
+## Bằng chứng
+
+- Ảnh hoặc video:
+- Request: <method> <URL>
+- Phản hồi lỗi: status, code, detail (application/problem+json)
+- Log máy chủ (Render, Supabase), thời điểm:
+
+## Mức độ
+
+S1 / S2 / S3 / S4 (bảng mức độ ở docs/bug-workflow.md mục 3)
 ```
 
-Không dán token, mật khẩu hay khoá Supabase vào issue (NFR-06). Dữ liệu minh hoạ chỉ dùng dữ liệu mẫu HCMUS.
+Không dán token, mật khẩu, khoá Supabase hay header `Authorization`, `X-Participant-Token` vào issue (NFR-06). Dữ liệu minh hoạ chỉ dùng dữ liệu mẫu HCMUS; ảnh có email người thật thì che trước khi đính kèm.
+
+**Cho mẫu tự hiện khi tạo Bug** (chủ dự án làm một lần; connector Jira của agent không đặt được cấu hình này):
+
+1. Thử trước ở **Space settings → Work types → Bug**: bấm vào trường **Description**, nếu có ô giá trị mặc định (default value) thì dán mẫu trên vào đó. Không tốn lượt Automation.
+2. Không có ô đó thì dùng Automation: **Space settings → Automation → Create rule**, trigger **Work item created**, condition **Work type = Bug** và **Description is empty**, action **Edit work item fields → Description** = mẫu trên. Mỗi Bug tạo ra tốn một lượt trong hạn mức 100 lượt mỗi tháng của gói Free (mục 7.3), nên chỉ bật khi lượt dùng còn nhiều.
 
 ### Mức độ và thời hạn sửa
 
@@ -74,13 +103,15 @@ Không dán token, mật khẩu hay khoá Supabase vào issue (NFR-06). Dữ li�
 
 Mỗi sáng lúc 9:00 (15 phút), chủ dự án duyệt các Bug ở trạng thái Idea: xác nhận mức độ, gộp Bug trùng, chuyển sang To Do; đưa S1, S2 vào sprint đang chạy, để S3, S4 ở backlog. Gặp S1 thì báo ngay trong nhóm chat, không chờ đến sáng hôm sau.
 
-| Mô-đun, phần việc                                          | Epic                                       | Người nhận        |
-| ---------------------------------------------------------- | ------------------------------------------ | ----------------- |
-| `accounts`, `notifications`, `organizations`, phân quyền   | E2 (SCRUM-7), E9 (SCRUM-59)                | Duy Nguyễn Trường |
-| `quizzes`, `public-quizzes`, `reports` (điểm, leaderboard) | E3 (SCRUM-8), E7 (SCRUM-12)                | Hộp Nguyễn Văn    |
-| `classes`, `assignments`, seed, e2e                        | E4 (SCRUM-9), E5 (SCRUM-10), E8 (SCRUM-13) | thlam23           |
-| `live` (REST), staging                                     | E6 (SCRUM-11)                              | Bảo Nguyễn Quốc   |
-| Realtime (Socket.IO), frontend `apps/web`, chưa rõ mô-đun  | E6 (SCRUM-11), E1 (SCRUM-6)                | NamDinh           |
+| Mô-đun, phần việc                                           | Epic                        | Người nhận        |
+| ----------------------------------------------------------- | --------------------------- | ----------------- |
+| `accounts`, `notifications`, `organizations`, phân quyền    | E2 (SCRUM-7), E9 (SCRUM-59) | Duy Nguyễn Trường |
+| `quizzes`, `public-quizzes`, `reports` (điểm, leaderboard)  | E3 (SCRUM-8), E7 (SCRUM-12) | Hộp Nguyễn Văn    |
+| Realtime: gateway Socket.IO, hook `live.changed` ở frontend | E6 (SCRUM-11)               | Hộp Nguyễn Văn    |
+| `classes`, `assignments`, seed dữ liệu                      | E4 (SCRUM-9), E5 (SCRUM-10) | thlam23           |
+| `live` (REST)                                               | E6 (SCRUM-11)               | Bảo Nguyễn Quốc   |
+| Staging, kiểm thử nghiệm thu và e2e, tải, sao lưu           | E1 (SCRUM-6), E8 (SCRUM-13) | NamDinh           |
+| Frontend `apps/web` (trừ hook realtime), chưa rõ mô-đun     | E1 (SCRUM-6)                | NamDinh           |
 
 ## 5. Sửa lỗi
 
@@ -103,7 +134,7 @@ Khi đã bật smart commits (mục 7.2), commit có thể ghi bình luận th�
 
 ## 6. Kiểm chứng và đóng
 
-- Người báo lỗi (hoặc thlam23) kiểm lại theo đúng bước tái hiện, trên staging. Chưa có staging thì chạy Docker local từ `main`.
+- Người báo lỗi (hoặc NamDinh, người phụ trách kiểm thử) kiểm lại theo đúng bước tái hiện, trên staging. Chưa có staging thì chạy Docker local từ `main`.
 - Đạt: chuyển **Done**, bình luận "Đã kiểm trên <môi trường>, commit <sha>".
 - Không đạt: chuyển về **In Progress**, bình luận phần còn sai.
 - Lỗi tái phát sau khi đã Done: cùng nguyên nhân thì mở lại issue cũ; khác nguyên nhân thì tạo Bug mới và đặt Relates tới issue cũ.
