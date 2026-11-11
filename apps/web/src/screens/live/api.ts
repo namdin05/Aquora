@@ -1,4 +1,4 @@
-import { createClient } from '@supabase/supabase-js';
+import { getSupabase } from '@/lib/supabase';
 import type {
   CreateLiveRequest,
   CreateLiveResponse,
@@ -17,12 +17,6 @@ import type {
 
 const apiUrl =
   process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3333/api/v1';
-const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL;
-const supabaseKey = process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
-
-export const auth =
-  supabaseUrl && supabaseKey ? createClient(supabaseUrl, supabaseKey) : null;
-
 export class LiveApiError extends Error {
   constructor(
     public status: number,
@@ -41,7 +35,7 @@ async function request<T>(
   const headers = new Headers(init.headers);
   if (init.body) headers.set('Content-Type', 'application/json');
   if (credentials === 'host') {
-    const { data } = (await auth?.auth.getSession()) ?? {
+    const { data } = (await getSupabase()?.auth.getSession()) ?? {
       data: { session: null },
     };
     if (!data.session)

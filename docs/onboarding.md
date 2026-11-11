@@ -14,16 +14,16 @@ Tệp này đăng công khai trên site tài liệu: không ghi secret, mật kh
 
 Cập nhật bảng này khi xong một mốc.
 
-| Phần                         | Trạng thái                                                                                                                                                                                                                 |
-| ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Frontend `apps/web`          | Đủ màn hình dựng từ canvas Design v2, chạy bằng dữ liệu mẫu (`src/mock`, lưu ở localStorage). **Chưa gọi API, chưa nối Supabase Auth.** Do chủ dự án làm.                                                                  |
-| Backend `apps/api`           | Khung đủ 10 mô-đun, 79 endpoint đã khai báo trên Swagger. `health` xong; `quizzes.list` và `quizzes.get` làm trọn để làm mẫu. Các route còn lại trả `501 NOT_IMPLEMENTED` kèm mã task, thân hàm đánh dấu `TODO(SCRUM-xx)`. |
-| Hợp đồng `@aquora/contracts` | Đủ kiểu request/response cho 79 endpoint, mã lỗi, trạng thái nghiệp vụ, hằng số Socket.IO (`LIVE_SOCKET`).                                                                                                                 |
-| Database                     | Supabase dev **dùng chung cả nhóm**: đã áp mọi migration, đã seed dữ liệu mẫu HCMUS (tài khoản, tổ chức, 6 quiz, lớp CSC10004 · Nhóm 2).                                                                                   |
-| Realtime cho live            | Đã chốt (ADR-0003): Socket.IO trong NestJS chỉ báo hiệu `live.changed`, máy khách gọi lại REST. Gateway phía backend đã có (`live.gateway.ts`, SCRUM-99); frontend chưa nối.                                               |
-| Gọi thử API                  | Request mẫu cho đủ 79 endpoint ở `apps/api/http/*.http` (extension REST Client).                                                                                                                                           |
-| CI và quy trình              | CI chạy format, kiểm tra cấu trúc backend, `nx affected -t lint test build typecheck e2e`. `main` chỉ nhận PR qua squash, CI xanh. Jira tự chuyển task sang Testing khi PR merge, tự tạo Bug khi CI `main` đỏ.             |
-| Site tài liệu                | https://namdin05.github.io/Aquora/, build từ `docs/` mỗi khi `main` đổi (ADR-0004).                                                                                                                                        |
+| Phần                         | Trạng thái                                                                                                                                                                                                                                |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Frontend `apps/web`          | Đủ màn hình dựng từ canvas Design v2, chạy bằng dữ liệu mẫu (`src/mock`, lưu ở localStorage). **Chưa gọi API, chưa nối Supabase Auth.** Do chủ dự án làm.                                                                                 |
+| Backend `apps/api`           | Khung đủ 10 mô-đun, 79 endpoint đã khai báo trên Swagger. `health` xong; `quizzes.list` và `quizzes.get` làm trọn để làm mẫu. Các route còn lại trả `501 NOT_IMPLEMENTED` kèm mã task, thân hàm đánh dấu `TODO(SCRUM-xx)`.                |
+| Hợp đồng `@aquora/contracts` | Đủ kiểu request/response cho 79 endpoint, mã lỗi, trạng thái nghiệp vụ, hằng số Socket.IO (`LIVE_SOCKET`).                                                                                                                                |
+| Database                     | Supabase dev **dùng chung cả nhóm**: đã áp mọi migration, đã seed dữ liệu mẫu HCMUS (tài khoản, tổ chức, 6 quiz, lớp CSC10004 · Nhóm 2).                                                                                                  |
+| Realtime cho live            | Đã chốt (ADR-0003): Socket.IO trong NestJS chỉ báo hiệu `live.changed`, máy khách gọi lại REST. Gateway phía backend đã có (`live.gateway.ts`, SCRUM-99); frontend chưa nối.                                                              |
+| Gọi thử API                  | Request mẫu cho đủ 79 endpoint ở `apps/api/http/*.http` (extension REST Client).                                                                                                                                                          |
+| CI và quy trình              | CI chạy format, kiểm tra cấu trúc backend, `nx affected -t lint test build typecheck e2e`. `main` chỉ nhận PR qua squash, CI xanh. Khi PR merge, task có key trong tiêu đề PR được chuyển sang Testing; CI `main` đỏ thì Jira tự tạo Bug. |
+| Site tài liệu                | https://namdin05.github.io/Aquora/, build từ `docs/` mỗi khi `main` đổi (ADR-0004).                                                                                                                                                       |
 
 Việc backend còn lại, theo task Jira (người nhận xem trên Jira):
 
@@ -123,7 +123,7 @@ Cần thống nhất trước: cách chấm điểm có ở hai nơi, `scoreAnsw
    pnpm nx format:check && pnpm nx run api:check-structure
    ```
 
-6. Mở PR, tiêu đề có key, điền mẫu PR. CI phải xanh và nhánh phải theo kịp `main`; chủ dự án duyệt và merge (squash). Khi merge, Jira tự chuyển task sang **Testing**; người review thử lại trên `main` rồi chuyển **Done** theo Definition of Done (`docs/git-workflow.md` mục 6).
+6. Mở PR, tiêu đề có key, điền mẫu PR. Chỉ key trong tiêu đề quyết định task; mô tả và commit không ghi key task khác (`docs/git-workflow.md` mục 5). CI phải xanh và nhánh phải theo kịp `main`; chủ dự án duyệt và merge (squash). Khi merge, task theo key trong tiêu đề được chuyển sang **Testing**; người review thử lại trên `main` rồi chuyển **Done** theo Definition of Done (`docs/git-workflow.md` mục 6).
 7. Gặp lỗi: ghi Bug và sửa theo `docs/bug-workflow.md` (sửa lỗi phải có test tái hiện).
 
 Những điều dễ sai:
@@ -144,12 +144,15 @@ Những điều dễ sai:
 | Danh sách endpoint, quy ước REST, định dạng lỗi      | `docs/backend/rest-api.md`, `libs/shared/contracts/src/lib/*.ts`                      |
 | Live và realtime                                     | `docs/adr/0003-realtime-live.md`, `libs/shared/contracts/src/lib/live.ts`             |
 | Database, biến môi trường, Supabase                  | `docs/backend/supabase.md`, `apps/api/prisma/schema.prisma`                           |
+| Ba database dev, staging, production                 | `docs/backend/databases.md`                                                           |
 | Tổng quan kiến trúc                                  | `docs/architecture/README.md`                                                         |
 | Giao diện, token, thêm màn hình mới                  | `DESIGN.md`, `docs/design/06-ai-screen-guide.md`, `apps/web/README.md`                |
 | Nhánh, commit, PR, quy tắc cho agent                 | `docs/git-workflow.md`, `AGENTS.md`                                                   |
 | Bảo vệ nhánh `main`, cách owner merge                | `docs/github-setup.md`                                                                |
 | Ghi và sửa lỗi, Jira và GitHub                       | `docs/bug-workflow.md`                                                                |
 | Chạy bằng Docker, Dev Container                      | `docs/docker.md`                                                                      |
+| Kiểm thử e2e, bảng đối chiếu AC                      | `docs/testing/e2e.md`, `apps/api-e2e`                                                 |
+| Vận hành, xem log, sự cố, chính sách dữ liệu pilot   | `docs/operations/runbook.md`, `docs/operations/data-policy.md`                        |
 | Site tài liệu                                        | `docs/adr/0004-docs-site-github-pages.md`, `apps/docs`                                |
 
 ## 6. Dùng agent AI
