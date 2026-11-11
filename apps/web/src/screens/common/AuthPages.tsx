@@ -2,13 +2,21 @@
 
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from '@/lib/router';
+import {
+  isMockMode,
+  isSupabaseConfigured,
+  resendVerificationEmail,
+  resetPasswordForEmail,
+  signInWithPassword,
+  signUpWithPassword,
+  updatePassword,
+} from '@/lib/supabase';
 import { Mail, MailX, RefreshCw } from 'lucide-react';
 import { Button, Ic, Notice, TextField, toast } from '../../ui';
 import { useDemo } from '../../mock/demo';
 import { useMe, useStore } from '../../mock/store';
 import { P } from '../../routes';
 import { Frame, StatusIcon, safeReturnTo } from './Frame';
-import { auth } from '../live/api';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const EMAIL_FORMAT = 'Email chưa đúng định dạng, ví dụ ban@truong.edu.vn.';
@@ -21,39 +29,80 @@ export function LoginPage() {
   const nav = useNavigate();
   const [sp] = useSearchParams();
   const returnTo = safeReturnTo(sp.get('returnTo'));
+  const login = useStore((s) => s.login);
   const loginFromAuth = useStore((s) => s.loginFromAuth);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
   const [emailError, setEmailError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setEmailError('');
     setError('');
-    if (!EMAIL_RE.test(email.trim())) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(cleanEmail)) {
       setEmailError(EMAIL_FORMAT);
       return;
     }
-    if (!auth) {
-      setError('Chưa cấu hình Supabase Auth cho web.');
-      return;
+
+    setSubmitting(true);
+    try {
+      if (!isMockMode() && isSupabaseConfigured()) {
+        try {
+          const { user } = await signInWithPassword(cleanEmail, password);
+          loginFromAuth(
+            user.id,
+            user.email ?? cleanEmail,
+            String(user.user_metadata?.name ?? ''),
+          );
+          nav(returnTo ?? home(), { replace: true });
+          return;
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : '';
+          if (msg.toLowerCase().includes('email not confirmed')) {
+            setError(
+              'Email chưa được xác minh. Vui lòng kiểm tra hộp thư email của bạn.',
+            );
+            return;
+          }
+          if (
+            msg.toLowerCase().includes('invalid login credentials') ||
+            msg.toLowerCase().includes('invalid_grant')
+          ) {
+            // Thử kiểm tra tài khoản demo nếu đang dùng mật khẩu thử
+            if (login(cleanEmail, password) !== 'invalid') {
+              nav(returnTo ?? home(), { replace: true });
+              return;
+            }
+            setError(
+              'Email hoặc mật khẩu không đúng. Thử lại hoặc đặt lại mật khẩu.',
+            );
+            return;
+          }
+          if (login(cleanEmail, password) !== 'invalid') {
+            nav(returnTo ?? home(), { replace: true });
+            return;
+          }
+          setError(
+            msg ||
+              'Email hoặc mật khẩu không đúng. Thử lại hoặc đặt lại mật khẩu.',
+          );
+          return;
+        }
+      }
+
+      if (login(cleanEmail, password) === 'invalid') {
+        setError(
+          'Email hoặc mật khẩu không đúng. Thử lại hoặc đặt lại mật khẩu.',
+        );
+        return;
+      }
+      nav(returnTo ?? home(), { replace: true });
+    } finally {
+      setSubmitting(false);
     }
-    const { data, error: authError } = await auth.auth.signInWithPassword({
-      email: email.trim(),
-      password,
-    });
-    if (authError) {
-      setError('Email hoặc mật khẩu không đúng, hoặc chưa xác minh tài khoản.');
-      return;
-    }
-    if (!data.user) return;
-    loginFromAuth(
-      data.user.id,
-      data.user.email ?? email.trim(),
-      String(data.user.user_metadata?.name ?? ''),
-    );
-    nav(returnTo ?? home(), { replace: true });
   };
 
   return (
@@ -99,26 +148,29 @@ export function LoginPage() {
             Quên mật khẩu?
           </Link>
         </div>
-        <Button type="submit" full>
-          Đăng nhập
+        <Button type="submit" full disabled={submitting}>
+          {submitting ? 'Đang đăng nhập…' : 'Đăng nhập'}
         </Button>
         <p className="cap muted">
-          Đăng nhập bằng tài khoản Supabase dev của bạn.
+          Tài khoản dùng thử: <b>ha.nt@hcmus.edu.vn</b> (Giáo viên),{' '}
+          <b>vinh.lq@hcmus.edu.vn</b> (Quản trị) hoặc{' '}
+          <b>minh.tran@hcmus.edu.vn</b> (Người học). Mật khẩu bất kỳ từ 8 ký tự.
         </p>
       </form>
     </Frame>
   );
 }
 
-/** C-02 Đăng ký: không chọn vai trò; một tài khoản dùng cho mọi lớp và tổ chức. */
+/** C-02 Đăng ký [SCRUM-20]: không chọn vai trò (BR-01, BR-TEA-01, Q04, RB-31); một tài khoản dùng chung cho mọi lớp và tổ chức. */
 export function RegisterPage() {
   const nav = useNavigate();
   const register = useStore((s) => s.register);
   const accounts = useStore((s) => s.accounts);
   const [f, setF] = useState({ email: '', password: '', name: '' });
   const [err, setErr] = useState({ email: '', password: '', name: '' });
+  const [submitting, setSubmitting] = useState(false);
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next = { email: '', password: '', name: '' };
     const email = f.email.trim().toLowerCase();
@@ -131,8 +183,34 @@ export function RegisterPage() {
       next.name = 'Nhập tên hiển thị, tối đa 40 ký tự.';
     setErr(next);
     if (next.email || next.password || next.name) return;
-    register(f.name, email, f.password);
-    nav(P.verifyEmail(email));
+
+    setSubmitting(true);
+    try {
+      if (!isMockMode() && isSupabaseConfigured()) {
+        try {
+          await signUpWithPassword(f.name, email, f.password);
+        } catch (supabaseErr: unknown) {
+          const msg = supabaseErr instanceof Error ? supabaseErr.message : '';
+          if (
+            msg.toLowerCase().includes('already registered') ||
+            msg.toLowerCase().includes('user already exists')
+          ) {
+            setErr({
+              ...next,
+              email:
+                'Email này đã có tài khoản. Đăng nhập hoặc đặt lại mật khẩu.',
+            });
+            return;
+          }
+          toast(msg || 'Không thể tạo tài khoản qua Supabase.', 'danger');
+        }
+      }
+
+      register(f.name, email, f.password);
+      nav(P.verifyEmail(email));
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   return (
@@ -177,12 +255,14 @@ export function RegisterPage() {
           error={err.name}
           onChange={(e) => setF({ ...f, name: e.target.value })}
         />
-        <Button type="submit" full>
-          Tạo tài khoản
+        <Button type="submit" full disabled={submitting}>
+          {submitting ? 'Đang tạo tài khoản…' : 'Tạo tài khoản'}
         </Button>
         <p className="sm muted">
-          Một tài khoản dùng cho mọi lớp và tổ chức. Không cần chọn vai trò; bạn
-          soạn quiz, tổ chức live và làm bài đều được.
+          Một tài khoản dùng chung cho mọi lớp và tổ chức (BR-01, Q04). Không
+          cần chọn vai trò; bạn có thể tự do soạn quiz, tổ chức live và làm bài.
+          Vai trò (Quản trị, Giảng viên, Người học) chỉ do Quản trị viên chỉ
+          định khi tham gia Tổ chức (RB-31).
         </p>
       </form>
     </Frame>
@@ -215,10 +295,19 @@ export function VerifyEmailPage() {
     </p>
   );
 
-  const resend = () => {
+  const resend = async () => {
     if (failed) {
       toast('Chưa gửi được email. Kiểm tra mạng rồi thử lại.', 'danger');
       return;
+    }
+    if (!isMockMode() && isSupabaseConfigured()) {
+      try {
+        await resendVerificationEmail(email);
+      } catch (err: unknown) {
+        const msg = err instanceof Error ? err.message : '';
+        toast(msg || 'Chưa gửi được email xác minh.', 'danger');
+        return;
+      }
     }
     toast('Đã gửi lại email xác minh');
     setLeft(RESEND_SECONDS);
@@ -308,20 +397,38 @@ export function ForgotPage() {
   const [email, setEmail] = useState('');
   const [error, setError] = useState('');
   const [sent, setSent] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
   const back = (
     <p className="sm" style={{ textAlign: 'center' }}>
       <Link to={P.login()}>Quay lại đăng nhập</Link>
     </p>
   );
 
-  const submit = (e: React.FormEvent) => {
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!EMAIL_RE.test(email.trim())) {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!EMAIL_RE.test(cleanEmail)) {
       setError(EMAIL_FORMAT);
       return;
     }
     setError('');
-    setSent(true);
+
+    setSubmitting(true);
+    try {
+      if (!isMockMode() && isSupabaseConfigured()) {
+        try {
+          await resetPasswordForEmail(cleanEmail);
+        } catch (err: unknown) {
+          // Tuân thủ NFR-06: Không log mật khẩu/token ra console
+          const msg = err instanceof Error ? err.message : '';
+          toast(msg || 'Chưa gửi được liên kết đặt lại mật khẩu.', 'danger');
+          return;
+        }
+      }
+      setSent(true);
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   if (sent)
@@ -376,8 +483,8 @@ export function ForgotPage() {
           error={error}
           onChange={(e) => setEmail(e.target.value)}
         />
-        <Button type="submit" full>
-          Gửi liên kết đặt lại
+        <Button type="submit" full disabled={submitting}>
+          {submitting ? 'Đang gửi…' : 'Gửi liên kết đặt lại'}
         </Button>
       </form>
     </Frame>
@@ -389,16 +496,35 @@ export function ResetPasswordPage() {
   const nav = useNavigate();
   const [f, setF] = useState({ password: '', again: '' });
   const [err, setErr] = useState({ password: '', again: '' });
-  const submit = (e: React.FormEvent) => {
+  const [submitting, setSubmitting] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     const next = { password: '', again: '' };
     if (f.password.length < 8) next.password = 'Mật khẩu cần ít nhất 8 ký tự.';
     if (f.again !== f.password) next.again = 'Hai mật khẩu chưa giống nhau.';
     setErr(next);
     if (next.password || next.again) return;
-    toast('Đã đổi mật khẩu. Đăng nhập bằng mật khẩu mới.');
-    nav(P.login(), { replace: true });
+
+    setSubmitting(true);
+    try {
+      if (!isMockMode() && isSupabaseConfigured()) {
+        try {
+          await updatePassword(f.password);
+        } catch (err: unknown) {
+          const msg = err instanceof Error ? err.message : '';
+          toast(msg || 'Không thể cập nhật mật khẩu mới.', 'danger');
+          return;
+        }
+      }
+
+      toast('Đã đổi mật khẩu. Đăng nhập bằng mật khẩu mới.');
+      nav(P.login(), { replace: true });
+    } finally {
+      setSubmitting(false);
+    }
   };
+
   return (
     <Frame
       title="Đặt lại mật khẩu"
@@ -432,8 +558,8 @@ export function ResetPasswordPage() {
           error={err.again}
           onChange={(e) => setF({ ...f, again: e.target.value })}
         />
-        <Button type="submit" full>
-          Đổi mật khẩu
+        <Button type="submit" full disabled={submitting}>
+          {submitting ? 'Đang đổi mật khẩu…' : 'Đổi mật khẩu'}
         </Button>
       </form>
     </Frame>

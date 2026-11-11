@@ -4,7 +4,7 @@ import type { AvatarConfig } from '../ui/Character';
 import { avatarFor } from '../ui/Character';
 import { createSeed, rng, type Db } from './seed';
 import { autoState, uniqueName, validName } from './live';
-import { auth } from '../screens/live/api';
+import { getSupabase } from '@/lib/supabase';
 import type {
   Account,
   Assignment,
@@ -237,7 +237,7 @@ export const useStore = create<State>()(
         }));
       },
       logout: () => {
-        void auth?.auth.signOut();
+        void getSupabase()?.auth.signOut();
         set({ currentId: null });
       },
       register: (name, email) => {

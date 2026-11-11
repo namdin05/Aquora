@@ -1,12 +1,12 @@
 'use client';
 
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveHostView, ParticipantView } from '@aquora/contracts';
 import { useParams } from '@/lib/router';
 import { HostShell } from '../../shells';
 import { AvatarFace, Button, StatusBadge, toast } from '../../ui';
 import { P } from '../../routes';
-import { liveApi } from './api';
+import { LiveApiError, liveApi } from './api';
 
 export default function RealHostLive() {
   const { sid = '' } = useParams();
@@ -16,8 +16,28 @@ export default function RealHostLive() {
   const [busy, setBusy] = useState(false);
   const [now, setNow] = useState(Date.now());
   const [clockOffset, setClockOffset] = useState(0);
+  const [accessError, setAccessError] = useState<number | null>(null);
+  const stopPolling = useRef(false);
+
+  const handleError = useCallback((failure: unknown) => {
+    if (
+      failure instanceof LiveApiError &&
+      [401, 403, 404].includes(failure.status)
+    ) {
+      stopPolling.current = true;
+      setAccessError(failure.status);
+      setSession(null);
+      setPeople([]);
+    }
+    setError(
+      failure instanceof Error
+        ? failure.message
+        : 'Không kết nối được API. Hãy thử lại.',
+    );
+  }, []);
 
   const refresh = useCallback(async () => {
+    if (stopPolling.current) return;
     const [nextSession, nextPeople] = await Promise.all([
       liveApi.host(sid),
       liveApi.participants(sid),
@@ -29,22 +49,16 @@ export default function RealHostLive() {
   }, [sid]);
 
   useEffect(() => {
-    void refresh().catch((e: unknown) =>
-      setError(e instanceof Error ? e.message : 'Không tải được phiên.'),
-    );
-    const timer = setInterval(
-      () =>
-        void refresh().catch(() =>
-          setError('Mất kết nối tới API. Đang thử lại…'),
-        ),
-      2000,
-    );
+    stopPolling.current = false;
+    setAccessError(null);
+    void refresh().catch(handleError);
+    const timer = setInterval(() => void refresh().catch(handleError), 2000);
     const clock = setInterval(() => setNow(Date.now()), 500);
     return () => {
       clearInterval(timer);
       clearInterval(clock);
     };
-  }, [refresh]);
+  }, [refresh, handleError]);
 
   const act = async (operation: () => Promise<unknown>) => {
     if (busy) return;
@@ -53,17 +67,47 @@ export default function RealHostLive() {
       await operation();
       await refresh();
     } catch (e) {
+      handleError(e);
       toast(e instanceof Error ? e.message : 'Thao tác thất bại.', 'danger');
     } finally {
       setBusy(false);
     }
   };
 
+  if (accessError)
+    return (
+      <HostShell title="Phiên live">
+        <div className="card-host" style={{ padding: 24 }}>
+          <h1 className="h2">
+            {accessError === 401
+              ? 'Bạn cần đăng nhập'
+              : accessError === 403
+                ? 'Bạn không có quyền điều khiển phòng này'
+                : 'Không tìm thấy phòng'}
+          </h1>
+          <p role="alert" style={{ margin: '16px 0' }}>
+            {accessError === 401
+              ? 'Phiên đăng nhập chưa có hoặc đã hết hạn. Đăng nhập tài khoản giáo viên để tiếp tục.'
+              : error}
+          </p>
+          {accessError === 401 && (
+            <Button to={P.login(P.host(sid))}>Đăng nhập</Button>
+          )}
+          <Button variant="dark" to={P.enter}>
+            Về trang đầu
+          </Button>
+        </div>
+      </HostShell>
+    );
+
   if (error && !session)
     return (
       <HostShell title="Phiên live">
         <p className="card-host" style={{ padding: 24 }}>
-          {error} <Button onClick={() => void refresh()}>Thử lại</Button>
+          {error}{' '}
+          <Button onClick={() => void refresh().catch(handleError)}>
+            Thử lại
+          </Button>
         </p>
       </HostShell>
     );
@@ -231,6 +275,9 @@ export default function RealHostLive() {
             <>
               <h2>Phiên đã kết thúc</h2>
               <p>{people.length} người đã tham gia.</p>
+              <div style={{ marginTop: 24 }}>
+                <Button to={P.enter}>Về trang đầu</Button>
+              </div>
             </>
           )}
           {error && <p role="alert">{error}</p>}
