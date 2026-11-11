@@ -10,15 +10,22 @@ export interface AvatarInput {
   accessory: string;
 }
 
+/** GET /live-avatars: danh mục nhân vật cố định do API công bố (RB-35). */
+export interface LiveAvatarCatalog {
+  animals: { id: string; label: string }[];
+  colors: { hex: string; label: string }[];
+  accessories: { id: string; label: string }[];
+}
+
 /** POST /live-sessions */
 export interface CreateLiveRequest {
   quizId: Id;
   kind: LiveKind;
   /** Bắt buộc khi kind = CLASS. */
   classId?: Id;
-  advanceMode: LiveAdvanceMode;
+  advanceMode?: LiveAdvanceMode;
   /** Giây mỗi câu, 10 đến 300, mặc định 30 (RB-25). */
-  questionDuration: number;
+  questionDuration?: number;
 }
 
 export interface CreateLiveResponse {
@@ -89,7 +96,8 @@ export interface LiveRoomLookup {
 export interface JoinLiveRequest {
   /** 1 đến 16 ký tự (RB-40); live lớp dùng tên tài khoản nếu bỏ trống. */
   name?: string;
-  avatar: AvatarInput;
+  /** Bỏ trống để máy chủ gán ngẫu nhiên (RB-35). */
+  avatar?: AvatarInput;
 }
 
 export interface JoinLiveResponse {
@@ -100,7 +108,8 @@ export interface JoinLiveResponse {
 
 /** PATCH /live-sessions/{id}/participants/me (G-02, RB-36) */
 export interface UpdateParticipantRequest {
-  avatar: AvatarInput;
+  /** Bỏ trống để máy chủ chọn nhân vật ngẫu nhiên khác (RB-35). */
+  avatar?: AvatarInput;
 }
 
 /** GET /live-sessions/{id}/participants/me (G-02 đến G-06, kết nối lại) */
