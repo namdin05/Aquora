@@ -330,7 +330,7 @@ export default function RealHostLive() {
                   <Button
                     variant="dark"
                     size="sm"
-                    disabled={busy || !!error}
+                    disabled={busy}
                     onClick={() => void act(() => liveApi.kick(sid, person.id))}
                   >
                     Loại
