@@ -4,16 +4,11 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveHostView, ParticipantView } from '@aquora/contracts';
 import { useParams } from '@/lib/router';
 import { HostShell } from '../../shells';
-import {
-  AvatarFace,
-  Button,
-  Dialog,
-  HostChoice,
-  StatusBadge,
-  toast,
-} from '../../ui';
+import { AvatarFace, Button, StatusBadge, toast } from '../../ui';
+import { Dialog } from '../../ui';
 import { P } from '../../routes';
 import { LiveApiError, liveApi } from './api';
+import { HostChoice } from '../../ui';
 
 export default function RealHostLive() {
   const { sid = '' } = useParams();
