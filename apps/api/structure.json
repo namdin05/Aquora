@@ -17,6 +17,7 @@
     "common/http/paginated.ts",
     "common/http/pagination.dto.ts",
     "common/http/validation-pipe.ts",
+    "common/scoring.spec.ts",
     "common/scoring.ts",
     "common/state-machine.spec.ts",
     "common/state-machine.ts",
