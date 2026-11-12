@@ -1508,22 +1508,20 @@ describe('LiveService', () => {
         const { service, repo, events } = await setup();
         const answeredAt = new Date(NOW.getTime() - 60000);
         Object.assign(repo, {
-          findParticipantByTokenHash: jest
-            .fn()
-            .mockResolvedValue(
-              participantRow({
-                answers: [
-                  {
-                    participantId: participantRow().id,
-                    questionIndex: 0,
-                    choice: 1,
-                    answeredAt,
-                    correct: true,
-                    points: 100,
-                  },
-                ],
-              }),
-            ),
+          findParticipantByTokenHash: jest.fn().mockResolvedValue(
+            participantRow({
+              answers: [
+                {
+                  participantId: participantRow().id,
+                  questionIndex: 0,
+                  choice: 1,
+                  answeredAt,
+                  correct: true,
+                  points: 100,
+                },
+              ],
+            }),
+          ),
           insertAnswerIfAbsent: jest.fn(),
         });
         repo.findSessionById.mockResolvedValue(
