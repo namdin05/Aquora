@@ -302,4 +302,3 @@ X-Participant-Token: {{joinClassStudentCheck.response.body.$.participantToken}}
 ### Kết thúc rồi thử vào lại: LIVE_ENDED
 POST {{baseUrl}}/live-sessions/{{createClassLiveCheck.response.body.$.id}}/end
 Authorization: Bearer {{hostToken}}
-
