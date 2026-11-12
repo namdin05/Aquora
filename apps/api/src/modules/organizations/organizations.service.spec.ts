@@ -343,6 +343,13 @@ describe('OrganizationsService', () => {
   });
 
   describe('listMembers', () => {
+    it('chặn người không phải quản trị viên của tổ chức (ADMIN_ACCOUNT_ONLY, RB-43)', async () => {
+      const { service } = await setup();
+      await expect(service.listMembers(MINH, ORG_ID, {})).rejects.toMatchObject(
+        { code: 'ADMIN_ACCOUNT_ONLY' },
+      );
+    });
+
     it('gồm mọi trạng thái, lọc role, status, q (BR-ORG-03)', async () => {
       const { service, repo } = await setup();
       repo.findById.mockResolvedValue(mockOrg());
@@ -387,6 +394,13 @@ describe('OrganizationsService', () => {
   });
 
   describe('changeMemberRole', () => {
+    it('chặn người không phải quản trị viên của tổ chức (ADMIN_ACCOUNT_ONLY, RB-43)', async () => {
+      const { service } = await setup();
+      await expect(
+        service.changeMemberRole(MINH, ORG_ID, 'm1', { role: 'LEARNER' }),
+      ).rejects.toMatchObject({ code: 'ADMIN_ACCOUNT_ONLY' });
+    });
+
     it('đổi giữa Giảng viên và Người học, kể cả lời mời chưa trả lời (RB-44)', async () => {
       const { service, repo } = await setup();
       repo.findMember.mockResolvedValue(
@@ -430,6 +444,13 @@ describe('OrganizationsService', () => {
   });
 
   describe('removeMember', () => {
+    it('chặn người không phải quản trị viên của tổ chức (ADMIN_ACCOUNT_ONLY, RB-43)', async () => {
+      const { service } = await setup();
+      await expect(
+        service.removeMember(MINH, ORG_ID, 'm1'),
+      ).rejects.toMatchObject({ code: 'ADMIN_ACCOUNT_ONLY' });
+    });
+
     it('không loại quản trị viên đã tham gia cuối cùng (LAST_ADMIN, RB-44)', async () => {
       const { service, repo } = await setup();
       repo.findMember.mockResolvedValue(
@@ -477,6 +498,53 @@ describe('OrganizationsService', () => {
   });
 
   describe('previewInvitations và invite', () => {
+    it('gửi 3 email gồm 1 sai định dạng, 1 đã có tài khoản, 1 chưa có: chỉ 2 email hợp lệ được gửi, xem trước đúng TH1/TH2 (BR-ORG-02)', async () => {
+      const { service, repo, supabase } = await setup();
+      repo.findById.mockResolvedValue(mockOrg());
+      repo.findMembersByEmails.mockResolvedValue([]);
+      repo.findAccountsByEmails.mockResolvedValue([
+        mockAccountUsage({
+          id: 'existing-id',
+          email: 'existing@hcmus.edu.vn',
+          name: 'Đã có tài khoản',
+          memberships: [],
+        }),
+      ]);
+      supabase.createUser.mockResolvedValue({ id: 'new-auth-id' });
+      repo.upsertInvitation.mockImplementation(async (data) =>
+        mockMember({
+          email: data.email,
+          status: data.status,
+          accountId: data.accountId,
+        }),
+      );
+
+      const previewRes = await service.previewInvitations(YEN, ORG_ID, {
+        emails: ['invalid-format', 'existing@hcmus.edu.vn', 'new@hcmus.edu.vn'],
+        role: 'TEACHER',
+      });
+
+      expect(previewRes.items).toEqual([
+        { email: 'invalid-format', outcome: 'INVALID' },
+        { email: 'existing@hcmus.edu.vn', outcome: 'TH1' },
+        { email: 'new@hcmus.edu.vn', outcome: 'TH2' },
+      ]);
+      expect(previewRes.sent).toBe(2);
+      expect(previewRes.skipped).toBe(1);
+
+      const inviteRes = await service.invite(YEN, ORG_ID, {
+        emails: ['invalid-format', 'existing@hcmus.edu.vn', 'new@hcmus.edu.vn'],
+        role: 'TEACHER',
+      });
+
+      expect(inviteRes.sent).toBe(2);
+      expect(inviteRes.skipped).toBe(1);
+      expect(supabase.createUser).toHaveBeenCalledTimes(1);
+      expect(supabase.createUser).toHaveBeenCalledWith(
+        expect.objectContaining({ email: 'new@hcmus.edu.vn' }),
+      );
+    });
+
     it('phân loại INVALID, SKIP, BUSY, ADMIN, TH1, TH2 theo thứ tự nhập (BR-ORG-02)', async () => {
       const { service, repo } = await setup();
       repo.findById.mockResolvedValue(mockOrg());

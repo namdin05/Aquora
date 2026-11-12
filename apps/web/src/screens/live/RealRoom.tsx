@@ -70,7 +70,7 @@ export default function RealRoom() {
     const poll = setInterval(
       () =>
         void refresh().catch(() =>
-          setError('Mất kết nối tới API. Đang thử lại…'),
+          setError('Mất kết nối với phòng. Đang thử lại…'),
         ),
       2000,
     );
@@ -168,6 +168,11 @@ export default function RealRoom() {
         setError('Đáp án đã được nhận. Đang tải lại trạng thái…'),
       );
     } catch (e) {
+      await refresh().catch(() =>
+        setError(
+          'Chưa xác nhận được đáp án. Hãy kết nối lại để kiểm tra trước khi gửi tiếp.',
+        ),
+      );
       toast(
         e instanceof Error ? e.message : 'Không gửi được câu trả lời.',
         'danger',
@@ -191,6 +196,9 @@ export default function RealRoom() {
           Không tìm thấy vé vào phòng. Hãy nhập lại PIN trên cùng trình duyệt.
         </p>
         <Button to={P.joinRoom(room?.pin)}>Nhập PIN</Button>
+        <Button variant="ghost" to={P.enter}>
+          Về trang đầu
+        </Button>
       </GuestShell>
     );
   if (error && !state)
@@ -205,6 +213,12 @@ export default function RealRoom() {
           }
         >
           Thử lại
+        </Button>
+        <Button variant="ghost" to={P.joinRoom(room?.pin)}>
+          Vào lại bằng PIN
+        </Button>
+        <Button variant="ghost" to={P.enter}>
+          Về trang đầu
         </Button>
       </GuestShell>
     );
@@ -249,6 +263,7 @@ export default function RealRoom() {
             <Button
               full
               variant="secondary"
+              disabled={busy || !!error}
               onClick={() => {
                 setDraft(avatar);
                 setEditing(true);
@@ -281,11 +296,32 @@ export default function RealRoom() {
           padding: 24,
         }}
       >
+        {error && (
+          <div role="alert" style={{ width: '100%' }}>
+            <p>{error}</p>
+            <Button
+              disabled={busy}
+              onClick={() =>
+                void refresh().catch(() =>
+                  setError('Chưa kết nối được phòng. Hãy thử lại.'),
+                )
+              }
+            >
+              Thử kết nối lại
+            </Button>
+          </div>
+        )}
         {state.kicked ? (
           <>
             <h1>Bạn đã được mời ra khỏi phòng</h1>
-            <p>Bạn có thể vào lại bằng tên hiển thị khác khi phòng còn chờ.</p>
+            <p>
+              Bạn có thể thử vào lại khi phòng còn chờ. Với live mở, hãy dùng
+              tên hiển thị khác.
+            </p>
             <Button to={P.joinRoom(room?.pin)}>Vào lại</Button>
+            <Button variant="ghost" to={P.enter}>
+              Về trang đầu
+            </Button>
           </>
         ) : state.status === 'WAITING' ? (
           <>
@@ -296,57 +332,68 @@ export default function RealRoom() {
               Trong phòng: <AvatarFace avatar={avatar} size={28} />{' '}
               {state.participant.name}
             </p>
-            {error && <p role="alert">{error}</p>}
           </>
         ) : state.status === 'RUNNING' ? (
           <>
-            <h1>
-              Câu{' '}
-              {state.question
-                ? state.question.index + 1
-                : state.participant.currentIndex + 1}{' '}
-              / {state.questionCount}
-            </h1>
-            {state.question ? (
+            {state.participant.finished ? (
               <>
-                <p role="timer">
-                  {seconds > 0
-                    ? `Còn ${seconds} giây`
-                    : 'Hết giờ, đã khóa nhận đáp án'}
+                <h1>Đã hoàn thành {state.questionCount} câu</h1>
+                <p role="status">
+                  Đang chờ những người còn lại hoàn tất hoặc giáo viên kết thúc
+                  phiên. Giữ màn hình này mở.
                 </p>
-                <h2>{state.question.text}</h2>
-                <div style={{ display: 'grid', gap: 20, width: '100%' }}>
-                  {state.question.options.map((option, i) => (
-                    <Choice
-                      key={i}
-                      letter={(['a', 'b', 'c', 'd'] as const)[i]}
-                      state={
-                        state.myChoice === i
-                          ? 'locked-selected'
-                          : locked
-                            ? 'locked'
-                            : 'default'
-                      }
-                      disabled={locked || busy}
-                      onClick={() => void answer(i)}
-                    >
-                      {option}
-                    </Choice>
-                  ))}
-                </div>
-                {state.participant.answeredCurrent && (
-                  <p>Đã ghi nhận đáp án. Đang chờ câu tiếp theo…</p>
-                )}
-                {!state.participant.answeredCurrent && seconds === 0 && (
-                  <p role="status">
-                    Bạn chưa trả lời câu này. Chờ giáo viên chuyển câu.
-                  </p>
-                )}
+                <p>Kết quả chưa được công bố khi phiên còn chạy.</p>
               </>
             ) : (
-              <p>Đang chờ câu hỏi tiếp theo…</p>
+              <>
+                <h1>
+                  Câu{' '}
+                  {state.question
+                    ? state.question.index + 1
+                    : state.participant.currentIndex + 1}{' '}
+                  / {state.questionCount}
+                </h1>
+                {state.question ? (
+                  <>
+                    <p role="timer">
+                      {seconds > 0
+                        ? `Còn ${seconds} giây`
+                        : 'Hết giờ, đã khóa nhận đáp án'}
+                    </p>
+                    <h2>{state.question.text}</h2>
+                    <div style={{ display: 'grid', gap: 20, width: '100%' }}>
+                      {state.question.options.map((option, i) => (
+                        <Choice
+                          key={i}
+                          letter={(['a', 'b', 'c', 'd'] as const)[i]}
+                          state={
+                            state.myChoice === i
+                              ? 'locked-selected'
+                              : locked
+                                ? 'locked'
+                                : 'default'
+                          }
+                          disabled={locked || busy}
+                          onClick={() => void answer(i)}
+                        >
+                          {option}
+                        </Choice>
+                      ))}
+                    </div>
+                    {state.participant.answeredCurrent && (
+                      <p>Đã ghi nhận đáp án. Đang chờ câu tiếp theo…</p>
+                    )}
+                    {!state.participant.answeredCurrent && seconds === 0 && (
+                      <p role="status">
+                        Câu này đã hết giờ. Đang cập nhật trạng thái phòng…
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p>Đang chờ câu hỏi tiếp theo…</p>
+                )}
+              </>
             )}
-            {error && <p role="alert">{error}</p>}
           </>
         ) : (
           <>

@@ -1054,6 +1054,43 @@ describe('LiveService', () => {
   });
 
   describe('join', () => {
+    it('không cấp token kết nối lại nếu tài khoản đã bị loại khỏi danh sách lớp', async () => {
+      const { service, repo } = await setup();
+      repo.findSessionById.mockResolvedValue(
+        session({ kind: 'CLASS', classId: HA.id, status: 'RUNNING' }),
+      );
+      const findParticipantByAccount = jest
+          .fn()
+          .mockResolvedValue(participantRow({ accountId: HA.id })),
+        replaceToken = jest.fn();
+      Object.assign(repo, {
+        isInClassRoster: jest.fn().mockResolvedValue(false),
+        findParticipantByAccount,
+        replaceToken,
+      });
+      await expect(service.join(HA, session().id, {})).rejects.toMatchObject({
+        code: 'NOT_IN_CLASS_ROSTER',
+      });
+      expect(findParticipantByAccount).not.toHaveBeenCalled();
+      expect(replaceToken).not.toHaveBeenCalled();
+    });
+    it('live lớp mới không nhận người mới sau khi bắt đầu', async () => {
+      const { service, repo } = await setup();
+      repo.findSessionById.mockResolvedValue(
+        session({ kind: 'CLASS', classId: HA.id, status: 'RUNNING' }),
+      );
+      const addParticipant = jest.fn();
+      Object.assign(repo, {
+        isInClassRoster: jest.fn().mockResolvedValue(true),
+        findParticipantByAccount: jest.fn().mockResolvedValue(null),
+        addParticipant,
+      });
+      await expect(service.join(HA, session().id, {})).rejects.toMatchObject({
+        code: 'LIVE_ALREADY_STARTED',
+      });
+      expect(addParticipant).not.toHaveBeenCalled();
+    });
+
     it('sinh lại tên khi tên vừa bị người khác dùng (RB-40)', async () => {
       const { service, repo } = await setup();
       repo.findSessionById.mockResolvedValue(session());
@@ -1502,6 +1539,46 @@ describe('LiveService', () => {
   });
 
   describe('answer', () => {
+    it.each(['RUNNING', 'ENDED'] as const)(
+      'retry giữ đáp án đầu tiên khi phiên %s, không ghi hoặc phát thêm',
+      async (status) => {
+        const { service, repo, events } = await setup();
+        const answeredAt = new Date(NOW.getTime() - 60000);
+        Object.assign(repo, {
+          findParticipantByTokenHash: jest.fn().mockResolvedValue(
+            participantRow({
+              answers: [
+                {
+                  participantId: participantRow().id,
+                  questionIndex: 0,
+                  choice: 1,
+                  answeredAt,
+                  correct: true,
+                  points: 100,
+                },
+              ],
+            }),
+          ),
+          insertAnswerIfAbsent: jest.fn(),
+        });
+        repo.findSessionById.mockResolvedValue(
+          session({ status, currentIndex: 1 }),
+        );
+        const result = await service.answer(session().id, 'token', 0, {
+          choice: 2,
+        });
+        expect(result).toEqual({
+          outcome: 'DUPLICATE',
+          choice: 1,
+          answeredAt: answeredAt.toISOString(),
+        });
+        expect(
+          (repo as unknown as LiveRepository).insertAnswerIfAbsent,
+        ).not.toHaveBeenCalled();
+        expect(events.emit).not.toHaveBeenCalled();
+      },
+    );
+
     it.each([-1, 0, 1])(
       'biên hết giờ lệch %s ms: chỉ nhận trước hạn (AC-13)',
       async (offset) => {
@@ -1801,6 +1878,50 @@ describe('LiveService', () => {
     });
   });
 
+  describe('tiến độ tự động của từng người', () => {
+    it('hết giờ chỉ bù người chậm, giữ timer người vừa nhận câu mới và chưa kết thúc phòng', async () => {
+      const { service, repo } = await setup();
+      const live = session({
+        status: 'RUNNING',
+        advanceMode: 'AUTO',
+        questions: twoQuestions(),
+      });
+      const fast = participantRow({
+        id: '11111111-1111-4111-8111-111111111111',
+        currentIndex: 1,
+        questionStartedAt: new Date(NOW.getTime() - 5000),
+      });
+      const slow = participantRow({
+        questionStartedAt: new Date(NOW.getTime() - 31000),
+      });
+      const moveParticipant = jest.fn().mockResolvedValue(true),
+        endSession = jest.fn();
+      repo.findSessionById.mockResolvedValue(live);
+      Object.assign(repo, {
+        listActiveParticipants: jest.fn().mockResolvedValue([fast, slow]),
+        moveParticipant,
+        countUnfinished: jest.fn().mockResolvedValue(2),
+        endSession,
+        findParticipantByTokenHash: jest.fn().mockResolvedValue(fast),
+      });
+      const state = await service.getMyState(live.id, 'token');
+      expect(state.question?.index).toBe(1);
+      expect(state.questionEndsAt).toBe(
+        new Date(NOW.getTime() + 25000).toISOString(),
+      );
+      expect(moveParticipant).toHaveBeenCalledTimes(1);
+      expect(moveParticipant).toHaveBeenCalledWith(
+        slow.id,
+        0,
+        expect.objectContaining({
+          currentIndex: 1,
+          questionStartedAt: new Date(NOW.getTime() - 1000),
+        }),
+      );
+      expect(endSession).not.toHaveBeenCalled();
+      expect(state.participant.finished).toBe(false);
+    });
+  });
   describe('hàm phụ và strategy', () => {
     const participant = (
       patch: Partial<LiveParticipant> = {},

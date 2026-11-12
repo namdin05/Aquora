@@ -279,6 +279,7 @@ function historyLive(
     ...base,
     session: {
       id: SESSION_ID,
+      title: 'Cấu trúc dữ liệu',
       questions: QUESTIONS as never,
       status: 'ENDED',
       endedAt: overrides.endedAt ?? ENDED,
@@ -311,6 +312,70 @@ async function setup() {
 }
 
 describe('ReportsService', () => {
+  describe('snapshot title (RB-04, AC-08)', () => {
+    const title = 'CSC10004 HCMUS — Phiên bản A';
+    const revisedTitle = 'CSC10004 HCMUS — Phiên bản B';
+
+    it('giữ tên hoạt động live và bài giao sau khi quiz nguồn đổi tên', async () => {
+      const { service, repo } = await setup();
+      const live = liveActivity({ title, quiz: { title } });
+      const given = assignmentActivity({ title });
+      repo.listActivitiesByOwner.mockResolvedValue({
+        items: [
+          { type: 'LIVE', live },
+          { type: 'ASSIGNMENT', assignment: given },
+        ],
+        total: 2,
+      });
+      const before = await service.listActivities(HA, {});
+      live.quiz.title = revisedTitle;
+      const after = await service.listActivities(HA, {});
+      expect(before.data.map((item) => item.title)).toEqual([title, title]);
+      expect(after).toEqual(before);
+    });
+
+    it('giữ báo cáo live cũ gồm tên, câu hỏi và điểm sau đổi tên quiz nguồn', async () => {
+      const { service, repo } = await setup();
+      const live = session({
+        title,
+        quiz: { title },
+        participants: [participant({ choices: ALL_CORRECT })],
+      });
+      repo.findLiveWithResults.mockResolvedValue(live);
+      const before = await service.getLiveReport(HA, SESSION_ID);
+      live.quiz.title = revisedTitle;
+      const after = await service.getLiveReport(HA, SESSION_ID);
+      expect(before.title).toBe(title);
+      expect(after).toEqual(before);
+      expect(after.participants[0]).toMatchObject({
+        score: 500,
+        accuracy: 100,
+      });
+    });
+
+    it('giữ tên và kết quả lịch sử live cùng bài giao khi quiz nguồn đổi tên', async () => {
+      const { service, repo } = await setup();
+      const live = historyLive();
+      Object.assign(live.session, { title });
+      live.session.quiz.title = title;
+      const given = historyAttempt();
+      given.assignment.title = title;
+      repo.listHistoryByAccount.mockResolvedValue({
+        items: [
+          { type: 'LIVE', participation: live },
+          { type: 'ASSIGNMENT', attempt: given },
+        ],
+        total: 2,
+      });
+      const before = await service.listHistory(HA, {});
+      live.session.quiz.title = revisedTitle;
+      const after = await service.listHistory(HA, {});
+      expect(before.data.map((item) => item.title)).toEqual([title, title]);
+      expect(after).toEqual(before);
+      expect(after.data[0]).toMatchObject({ score: 500, questionCount: 5 });
+    });
+  });
+
   describe('khung mô-đun', () => {
     it('dựng được service với repository giả, policy thật và giờ cố định', async () => {
       const { service } = await setup();
@@ -684,6 +749,178 @@ describe('ReportsService', () => {
     });
   });
 
+  describe('SCRUM-48: biên quyền và top 10', () => {
+    it.each(['WAITING', 'RUNNING'] as const)(
+      '%s không công bố cho cả host và người chơi hợp lệ',
+      async (status) => {
+        const { service, repo } = await setup();
+        repo.findLiveWithResults.mockResolvedValue(
+          session({
+            status,
+            participants: [participant({ tokenHash: hashToken('minh') })],
+          }),
+        );
+        await expect(
+          service.getLeaderboard(HA, SESSION_ID),
+        ).rejects.toMatchObject({ code: 'LIVE_NOT_ENDED' });
+        await expect(
+          service.getLeaderboard(undefined, SESSION_ID, 'minh'),
+        ).rejects.toMatchObject({ code: 'LIVE_NOT_ENDED' });
+      },
+    );
+
+    it.each([0, 9, 10, 11])(
+      'top 10 không mở rộng vì đồng hạng; người %s giữ hạng toàn phiên',
+      async (viewerIndex) => {
+        const { service, repo } = await setup();
+        const counts = [10, 10, 9, 8, 7, 6, 5, 4, 3, 2, 2, 0];
+        const ranks = [1, 1, 3, 4, 5, 6, 7, 8, 9, 10, 10, 12];
+        const people = counts.map((correct, index) =>
+          participant({
+            id: `hcmus-${index}`,
+            name: `Minh ${index + 1}`,
+            questions: TEN_QUESTIONS,
+            choices: Array.from({ length: 10 }, (_, q) =>
+              q < correct ? 0 : 1,
+            ),
+            tokenHash: hashToken(`token-${index}`),
+          }),
+        );
+        repo.findLiveWithResults.mockResolvedValue(
+          session({ questions: TEN_QUESTIONS as never, participants: people }),
+        );
+        const host = await service.getLeaderboard(HA, SESSION_ID);
+        const player = await service.getLeaderboard(
+          undefined,
+          SESSION_ID,
+          `token-${viewerIndex}`,
+        );
+        expect(host.rows.map((row) => row.rank)).toEqual(ranks);
+        expect(host.rows.map((row) => row.score)).toEqual(
+          counts.map((n) => n * 100),
+        );
+        expect(host.rows).toHaveLength(12);
+        expect(host.me).toBeNull();
+        expect(player.rows).toEqual(host.rows.slice(0, 10));
+        expect(player.total).toBe(12);
+        expect(player.me).toEqual(host.rows[viewerIndex]);
+        expect(
+          player.rows.some(
+            (row) => row.participantId === `hcmus-${viewerIndex}`,
+          ),
+        ).toBe(viewerIndex < 10);
+        for (const row of [...player.rows, player.me]) {
+          expect(Object.keys(row ?? {}).sort()).toEqual([
+            'avatar',
+            'correctCount',
+            'name',
+            'participantId',
+            'rank',
+            'score',
+          ]);
+        }
+      },
+    );
+
+    it('thời điểm vào, trả lời và hoàn tất khác nhau không phá hòa', async () => {
+      const { service, repo } = await setup();
+      const slow = participant({
+        id: 'slow',
+        choices: ALL_CORRECT,
+        joinedAt: CREATED,
+        finishedAt: ENDED,
+      });
+      const fast = participant({
+        id: 'fast',
+        choices: ALL_CORRECT,
+        joinedAt: new Date(CREATED.getTime() + 60000),
+        finishedAt: new Date(CREATED.getTime() + 180000),
+      });
+      slow.answers.forEach((answer) => {
+        answer.answeredAt = ENDED;
+      });
+      fast.answers.forEach((answer) => {
+        answer.answeredAt = new Date(CREATED.getTime() + 120000);
+      });
+      repo.findLiveWithResults.mockResolvedValue(
+        session({
+          participants: [
+            slow,
+            fast,
+            participant({ id: 'third', choices: [0] }),
+          ],
+        }),
+      );
+      const result = await service.getLeaderboard(HA, SESSION_ID);
+      expect(
+        result.rows.map(({ participantId, rank }) => [participantId, rank]),
+      ).toEqual([
+        ['slow', 1],
+        ['fast', 1],
+        ['third', 3],
+      ]);
+    });
+
+    it('token phiên khác không được thay bằng tài khoản hay tên trùng', async () => {
+      const { service, repo } = await setup();
+      repo.findLiveWithResults.mockResolvedValue(
+        session({
+          participants: [
+            participant({
+              accountId: OTHER.id,
+              name: OTHER.name,
+              tokenHash: hashToken('trong-phien'),
+            }),
+          ],
+        }),
+      );
+      await expect(
+        service.getLeaderboard(OTHER, SESSION_ID, 'phien-khac'),
+      ).rejects.toMatchObject({ code: 'PARTICIPANT_NOT_FOUND' });
+      expect(
+        (await service.getLeaderboard(OTHER, SESSION_ID)).me,
+      ).not.toBeNull();
+    });
+
+    it('tài khoản vào lại được nhận theo lượt còn hiệu lực, không chọn lượt đã bị mời ra', async () => {
+      const { service, repo } = await setup();
+      repo.findLiveWithResults.mockResolvedValue(
+        session({
+          participants: [
+            participant({
+              id: 'old',
+              accountId: OTHER.id,
+              kickedAt: NOW,
+              tokenHash: hashToken('old'),
+            }),
+            participant({
+              id: 'active',
+              accountId: OTHER.id,
+              choices: ALL_CORRECT,
+            }),
+          ],
+        }),
+      );
+      const result = await service.getLeaderboard(OTHER, SESSION_ID);
+      expect(result.total).toBe(1);
+      expect(result.me?.participantId).toBe('active');
+      await expect(
+        service.getLeaderboard(undefined, SESSION_ID, 'old'),
+      ).rejects.toMatchObject({ code: 'PARTICIPANT_KICKED' });
+    });
+
+    it('host xem phiên ENDED rỗng nhận bảng rỗng, không tạo dòng điểm 0', async () => {
+      const { service, repo } = await setup();
+      repo.findLiveWithResults.mockResolvedValue(session());
+      await expect(service.getLeaderboard(HA, SESSION_ID)).resolves.toEqual({
+        sessionId: SESSION_ID,
+        rows: [],
+        me: null,
+        total: 0,
+      });
+    });
+  });
+
   describe('getLiveReport (T-09)', () => {
     it('trả LIVE_NOT_FOUND khi không có phiên', async () => {
       const { service, repo } = await setup();
@@ -840,11 +1077,12 @@ describe('ReportsService', () => {
       ).rejects.toMatchObject({ code: 'NOT_OWNER' });
     });
 
-    it('đọc được khi bài còn OPEN; chỉ tính lượt SUBMITTED, AUTO_CLOSED', async () => {
+    it('bài CLOSED chỉ tính lượt SUBMITTED, AUTO_CLOSED', async () => {
       const { service, repo } = await setup();
       repo.findAssignmentWithResults.mockResolvedValue(
         assignment({
-          status: 'OPEN',
+          status: 'CLOSED',
+          closedAt: ENDED,
           attempts: [
             attempt({
               id: 'submitted',
@@ -900,7 +1138,12 @@ describe('ReportsService', () => {
         }),
       );
       repo.findAssignmentWithResults.mockResolvedValue(
-        assignment({ recipients, attempts }),
+        assignment({
+          status: 'CLOSED',
+          closedAt: ENDED,
+          recipients,
+          attempts,
+        }),
       );
 
       const report = await service.getAssignmentReport(HA, ASSIGNMENT_ID);
@@ -916,6 +1159,8 @@ describe('ReportsService', () => {
       const { service, repo } = await setup();
       repo.findAssignmentWithResults.mockResolvedValue(
         assignment({
+          status: 'CLOSED',
+          closedAt: ENDED,
           recipients: [
             {
               assignmentId: ASSIGNMENT_ID,
@@ -948,6 +1193,171 @@ describe('ReportsService', () => {
         expect(row).not.toHaveProperty('email');
       }
     });
+  });
+
+  describe('SCRUM-49: công bố và mẫu số báo cáo', () => {
+    it.each(['report', 'csv'] as const)(
+      'bài OPEN có lượt đã nộp vẫn chặn %s cho chủ bài',
+      async (kind) => {
+        const { service, repo } = await setup();
+        repo.findAssignmentWithResults.mockResolvedValue(
+          assignment({
+            status: 'OPEN',
+            attempts: [attempt({ accountId: HA.id, choices: ALL_CORRECT })],
+          }),
+        );
+        const request =
+          kind === 'report'
+            ? service.getAssignmentReport(HA, ASSIGNMENT_ID)
+            : service.exportAssignmentReportCsv(HA, ASSIGNMENT_ID);
+        await expect(request).rejects.toMatchObject({
+          code: 'RESULT_NOT_PUBLISHED',
+          status: 409,
+        });
+      },
+    );
+
+    it.each(['report', 'csv'] as const)(
+      'kiểm tra owner trước trạng thái công bố khi đọc %s',
+      async (kind) => {
+        const { service, repo } = await setup();
+        repo.findAssignmentWithResults.mockResolvedValue(
+          assignment({ status: 'OPEN' }),
+        );
+        const request =
+          kind === 'report'
+            ? service.getAssignmentReport(OTHER, ASSIGNMENT_ID)
+            : service.exportAssignmentReportCsv(OTHER, ASSIGNMENT_ID);
+        await expect(request).rejects.toMatchObject({
+          code: 'NOT_OWNER',
+          status: 403,
+        });
+      },
+    );
+
+    it.each(['LIVE', 'ASSIGNMENT'] as const)(
+      '%s không có lượt khác với có lượt nhưng 0 câu đúng',
+      async (type) => {
+        const { service, repo } = await setup();
+        const get = () =>
+          type === 'LIVE'
+            ? service.getLiveReport(HA, SESSION_ID)
+            : service.getAssignmentReport(HA, ASSIGNMENT_ID);
+        repo.findLiveWithResults.mockResolvedValue(session());
+        repo.findAssignmentWithResults.mockResolvedValue(
+          assignment({ status: 'CLOSED', closedAt: ENDED }),
+        );
+        const empty = await get();
+        expect(empty).toMatchObject({
+          denominator: 0,
+          participants: [],
+          averageScore: 0,
+          averageAccuracy: 0,
+        });
+        expect(empty.questions).toHaveLength(5);
+        expect(
+          empty.questions.every(
+            (q) =>
+              q.answeredCount === 0 &&
+              q.correctCount === 0 &&
+              q.accuracy === 0 &&
+              q.choiceCounts.every((n) => n === 0),
+          ),
+        ).toBe(true);
+        repo.findLiveWithResults.mockResolvedValue(
+          session({ participants: [participant({ choices: ALL_WRONG })] }),
+        );
+        repo.findAssignmentWithResults.mockResolvedValue(
+          assignment({
+            status: 'CLOSED',
+            closedAt: ENDED,
+            attempts: [attempt({ accountId: HA.id, choices: ALL_WRONG })],
+          }),
+        );
+        const wrong = await get();
+        expect(wrong.denominator).toBe(1);
+        expect(wrong.participants[0]).toMatchObject({
+          score: 0,
+          wrongCount: 5,
+          blankCount: 0,
+        });
+        expect(
+          wrong.questions.every(
+            (q) => q.accuracy === 0 && q.answeredCount === 1,
+          ),
+        ).toBe(true);
+      },
+    );
+
+    it.each(['LIVE', 'ASSIGNMENT'] as const)(
+      '%s: AC-07 và câu trống vẫn thuộc mẫu số từng câu',
+      async (type) => {
+        const { service, repo } = await setup();
+        const choices = [0, 1, 2, 0, null];
+        repo.findLiveWithResults.mockResolvedValue(
+          session({
+            participants: [
+              participant({ id: 'scored', choices }),
+              participant({ id: 'blank', choices: [] }),
+              participant({
+                id: 'kicked',
+                choices: ALL_CORRECT,
+                kickedAt: NOW,
+              }),
+            ],
+          }),
+        );
+        repo.findAssignmentWithResults.mockResolvedValue(
+          assignment({
+            status: 'CLOSED',
+            closedAt: ENDED,
+            recipients: Array.from({ length: 30 }, (_, i) => ({
+              assignmentId: ASSIGNMENT_ID,
+              accountId: `hcmus-${i}`,
+              name: `HCMUS ${i}`,
+            })),
+            attempts: [
+              attempt({ accountId: 'hcmus-0', choices, status: 'SUBMITTED' }),
+              attempt({
+                accountId: 'hcmus-1',
+                choices: [],
+                status: 'AUTO_CLOSED',
+              }),
+              attempt({
+                accountId: 'hcmus-2',
+                choices: ALL_CORRECT,
+                status: 'IN_PROGRESS',
+              }),
+            ],
+          }),
+        );
+        const report =
+          type === 'LIVE'
+            ? await service.getLiveReport(HA, SESSION_ID)
+            : await service.getAssignmentReport(HA, ASSIGNMENT_ID);
+        expect(report.denominator).toBe(2);
+        expect(report.participants).toHaveLength(2);
+        expect(report.participants[0]).toMatchObject({
+          score: 300,
+          accuracy: 60,
+          correctCount: 3,
+          wrongCount: 1,
+          blankCount: 1,
+        });
+        expect(report.averageScore).toBe(150);
+        expect(report.averageAccuracy).toBe(30);
+        expect(report.questions[0]).toMatchObject({
+          answeredCount: 1,
+          correctCount: 1,
+          accuracy: 50,
+        });
+        expect(report.questions[4]).toMatchObject({
+          answeredCount: 0,
+          correctCount: 0,
+          accuracy: 0,
+        });
+      },
+    );
   });
 
   describe('xuất CSV (T-09)', () => {
@@ -990,6 +1400,8 @@ describe('ReportsService', () => {
       const { service, repo } = await setup();
       repo.findAssignmentWithResults.mockResolvedValue(
         assignment({
+          status: 'CLOSED',
+          closedAt: ENDED,
           recipients: [
             {
               assignmentId: ASSIGNMENT_ID,
@@ -1056,6 +1468,92 @@ describe('ReportsService', () => {
       expect(csv).toContain('"\'-2+5","0"');
       expect(csv).toContain('"\'@cmd","0"');
       expect(csv).toContain('"Nguyễn ""Hà""","300"');
+    });
+  });
+
+  describe('lịch sử cá nhân và công bố (BR-LRN-07, RB-16, RB-19)', () => {
+    it.each(['IN_PROGRESS', 'SUBMITTED'] as const)(
+      'bài OPEN có lượt %s vẫn ẩn điểm và số câu đúng',
+      async (attemptStatus) => {
+        const { service, repo } = await setup();
+        const record = historyAttempt({
+          assignmentStatus: 'OPEN',
+          attemptStatus,
+        });
+        repo.listHistoryByAccount.mockResolvedValue({
+          items: [{ type: 'ASSIGNMENT', attempt: record }],
+          total: 1,
+        });
+        const result = await service.listHistory(HA, {});
+        expect(result.data[0]).toMatchObject({
+          type: 'ASSIGNMENT',
+          activityId: ASSIGNMENT_ID,
+          attemptId: record.id,
+          score: null,
+          correctCount: null,
+          questionCount: 5,
+        });
+        expect(JSON.stringify(result)).not.toMatch(
+          /"correctIndex"|"answers"|"points"/,
+        );
+      },
+    );
+
+    it.each(['SUBMITTED', 'AUTO_CLOSED'] as const)(
+      'bài CLOSED có lượt %s tính điểm theo snapshot, kể cả câu bỏ trống',
+      async (attemptStatus) => {
+        const { service, repo } = await setup();
+        const record = historyAttempt({
+          assignmentStatus: 'CLOSED',
+          attemptStatus,
+          choices: [0, 1, 2, 0, null],
+        });
+        repo.listHistoryByAccount.mockResolvedValue({
+          items: [{ type: 'ASSIGNMENT', attempt: record }],
+          total: 1,
+        });
+        const result = await service.listHistory(HA, {});
+        expect(result.data[0]).toMatchObject({
+          attemptId: record.id,
+          score: 300,
+          correctCount: 3,
+          questionCount: 5,
+          finishedAt: (record.submittedAt ?? record.closedAt)?.toISOString(),
+        });
+        expect(JSON.stringify(result)).not.toMatch(
+          /"correctIndex"|"answers"|"points"/,
+        );
+      },
+    );
+
+    it('live kết thúc chỉ trả điểm của người gọi, không trả lựa chọn hay đáp án', async () => {
+      const { service, repo } = await setup();
+      repo.listHistoryByAccount.mockResolvedValue({
+        items: [
+          {
+            type: 'LIVE',
+            participation: historyLive({ choices: [0, 1, null, null, null] }),
+          },
+        ],
+        total: 1,
+      });
+      const result = await service.listHistory(HA, { page: 2, pageSize: 3 });
+      expect(repo.listHistoryByAccount).toHaveBeenCalledWith({
+        accountId: HA.id,
+        skip: 3,
+        take: 3,
+      });
+      expect(result.data[0]).toMatchObject({
+        type: 'LIVE',
+        activityId: SESSION_ID,
+        score: 200,
+        correctCount: 2,
+        questionCount: 5,
+        attemptId: null,
+      });
+      expect(JSON.stringify(result)).not.toMatch(
+        /"correctIndex"|"answers"|"points"|"email"/,
+      );
     });
   });
 
@@ -1162,6 +1660,151 @@ describe('ReportsService', () => {
         ASSIGNMENT_ID,
       ]);
       expect(result.meta).toEqual({ page: 3, pageSize: 10, total: 25 });
+    });
+  });
+  describe('SCRUM-88: chế độ chuyển câu trong báo cáo và hoạt động', () => {
+    it.each(['TEACHER', 'AUTO'] as const)(
+      '%s kết thúc sớm giữ nguyên chế độ, snapshot và câu trống',
+      async (advanceMode) => {
+        const { service, repo } = await setup();
+        repo.findLiveWithResults.mockResolvedValue(
+          session({
+            advanceMode,
+            endedEarly: true,
+            participants: [
+              participant({ id: 'answered', choices: [0, 1] }),
+              participant({ id: 'wrong', choices: [1] }),
+              participant({
+                id: 'kicked',
+                choices: ALL_CORRECT,
+                kickedAt: NOW,
+              }),
+            ],
+          }),
+        );
+        const report = await service.getLiveReport(HA, SESSION_ID);
+        expect(report).toMatchObject({
+          advanceMode,
+          questionCount: 5,
+          denominator: 2,
+          averageScore: 100,
+          averageAccuracy: 20,
+        });
+        expect(report.participants).toHaveLength(2);
+        expect(report.participants[0]).toMatchObject({
+          score: 200,
+          accuracy: 40,
+          correctCount: 2,
+          wrongCount: 0,
+          blankCount: 3,
+        });
+        expect(report.participants[1]).toMatchObject({
+          score: 0,
+          correctCount: 0,
+          wrongCount: 1,
+          blankCount: 4,
+        });
+        expect(report.questions[0]).toMatchObject({
+          answeredCount: 2,
+          correctCount: 1,
+          accuracy: 50,
+        });
+        expect(report.questions[4]).toMatchObject({
+          answeredCount: 0,
+          correctCount: 0,
+          accuracy: 0,
+        });
+      },
+    );
+
+    it('activities trộn hai chế độ và bài giao: giữ mode/null, owner và phân trang', async () => {
+      const { service, repo } = await setup();
+      repo.listActivitiesByOwner.mockResolvedValue({
+        items: [
+          {
+            type: 'LIVE',
+            live: liveActivity({ id: 'teacher', advanceMode: 'TEACHER' }),
+          },
+          {
+            type: 'LIVE',
+            live: liveActivity({ id: 'auto', advanceMode: 'AUTO' }),
+          },
+          {
+            type: 'ASSIGNMENT',
+            assignment: assignmentActivity({ id: 'assignment' }),
+          },
+        ],
+        total: 7,
+      });
+      const report = await service.listActivities(HA, {
+        q: 'CSC10004',
+        page: 2,
+        pageSize: 3,
+      });
+      expect(repo.listActivitiesByOwner).toHaveBeenCalledWith({
+        ownerId: HA.id,
+        type: undefined,
+        q: 'CSC10004',
+        skip: 3,
+        take: 3,
+      });
+      expect(
+        report.data.map(({ id, advanceMode }) => [id, advanceMode]),
+      ).toEqual([
+        ['teacher', 'TEACHER'],
+        ['auto', 'AUTO'],
+        ['assignment', null],
+      ]);
+      expect(report.meta).toEqual({ page: 2, pageSize: 3, total: 7 });
+    });
+
+    it.each([
+      ['TEACHER', 'WAITING'],
+      ['TEACHER', 'RUNNING'],
+      ['AUTO', 'WAITING'],
+      ['AUTO', 'RUNNING'],
+    ] as const)(
+      '%s/%s không lộ báo cáo và không bỏ qua quyền owner',
+      async (advanceMode, status) => {
+        const { service, repo } = await setup();
+        repo.findLiveWithResults.mockResolvedValue(
+          session({
+            advanceMode,
+            status,
+            participants: [participant({ choices: ALL_CORRECT })],
+          }),
+        );
+        await expect(
+          service.getLiveReport(HA, SESSION_ID),
+        ).rejects.toMatchObject({ code: 'LIVE_NOT_ENDED' });
+        await expect(
+          service.getLiveReport(OTHER, SESSION_ID),
+        ).rejects.toMatchObject({ code: 'NOT_OWNER' });
+      },
+    );
+
+    it('AUTO có đáp án rời rạc/khác thứ tự vẫn chấm theo questionIndex của snapshot', async () => {
+      const { service, repo } = await setup();
+      const person = participant({ choices: [0, null, null, null, 0] });
+      person.answers.reverse();
+      repo.findLiveWithResults.mockResolvedValue(
+        session({
+          advanceMode: 'AUTO',
+          endedEarly: true,
+          participants: [person],
+        }),
+      );
+      const report = await service.getLiveReport(HA, SESSION_ID);
+      expect(report.participants[0]).toMatchObject({
+        score: 200,
+        accuracy: 40,
+        blankCount: 3,
+        wrongCount: 0,
+      });
+      expect(report.questions.map((q) => q.accuracy)).toEqual([
+        100, 0, 0, 0, 100,
+      ]);
+      expect(report.questionCount).toBe(5);
     });
   });
 });

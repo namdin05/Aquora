@@ -161,6 +161,14 @@ Content-Type: application/json
   "choice": 1
 }
 
+### SCRUM-44: đổi lựa chọn sau khi đã nhận, vẫn DUPLICATE với lựa chọn đầu
+# Chạy sau request trả lời câu 0 trước hạn. Gọi lại cả sau chuyển câu/kết thúc.
+PUT {{baseUrl}}/live-sessions/{{sessionId}}/participants/me/answers/0
+X-Participant-Token: {{participantToken}}
+Content-Type: application/json
+
+{ "choice": 2 }
+
 ### Host chuyển câu; fromIndex là câu đang mở trên màn host, bấm lặp không bỏ qua câu (AC-03)
 # SCRUM-42: chạy hai lần cùng fromIndex = 0, câu hiện tại vẫn là 1 (quiz có ít nhất 2 câu).
 # Sau chuyển sớm, người chưa trả lời gửi câu 0 phải nhận 409 ANSWER_LOCKED.
@@ -171,6 +179,55 @@ Content-Type: application/json
 {
   "fromIndex": 0
 }
+
+### SCRUM-80: phiên riêng AUTO, mỗi người có tiến độ riêng
+# @name createAutoCheck
+POST {{baseUrl}}/live-sessions
+Authorization: Bearer {{hostToken}}
+Content-Type: application/json
+
+{ "quizId": "{{quizId}}", "kind": "OPEN", "advanceMode": "AUTO", "questionDuration": 30 }
+
+### Người A vào trước khi bắt đầu
+# @name joinAutoA
+POST {{baseUrl}}/live-sessions/{{createAutoCheck.response.body.$.id}}/participants
+Content-Type: application/json
+
+{ "name": "Minh Anh" }
+
+### Người B vào trước khi bắt đầu
+# @name joinAutoB
+POST {{baseUrl}}/live-sessions/{{createAutoCheck.response.body.$.id}}/participants
+Content-Type: application/json
+
+{ "name": "Minh An" }
+
+### Bắt đầu AUTO
+POST {{baseUrl}}/live-sessions/{{createAutoCheck.response.body.$.id}}/start
+Authorization: Bearer {{hostToken}}
+
+### A trả lời câu 0 trước hạn; gọi lặp vẫn DUPLICATE
+PUT {{baseUrl}}/live-sessions/{{createAutoCheck.response.body.$.id}}/participants/me/answers/0
+X-Participant-Token: {{joinAutoA.response.body.$.participantToken}}
+Content-Type: application/json
+
+{ "choice": 1 }
+
+### Đọc A: đã sang câu 1, gọi lại không đặt lại timer
+GET {{baseUrl}}/live-sessions/{{createAutoCheck.response.body.$.id}}/participants/me
+X-Participant-Token: {{joinAutoA.response.body.$.participantToken}}
+
+### Đọc B: trước hạn còn câu 0; qua hạn tự sang câu tiếp
+GET {{baseUrl}}/live-sessions/{{createAutoCheck.response.body.$.id}}/participants/me
+X-Participant-Token: {{joinAutoB.response.body.$.participantToken}}
+
+### Host xem tiến độ riêng, khi tất cả xong phiên tự ENDED
+GET {{baseUrl}}/live-sessions/{{createAutoCheck.response.body.$.id}}
+Authorization: Bearer {{hostToken}}
+
+### Kết thúc phòng AUTO thử nếu không chờ tất cả làm xong
+POST {{baseUrl}}/live-sessions/{{createAutoCheck.response.body.$.id}}/end
+Authorization: Bearer {{hostToken}}
 
 ### Host kết thúc phiên (RB-05)
 # SCRUM-42: gọi lặp vẫn trả ENDED; lấy trạng thái người tham gia xác nhận phiên đã kết thúc.
@@ -249,4 +306,56 @@ Authorization: Bearer {{hostToken}}
 
 ### Kết thúc phiên kiểm tra sảnh
 POST {{baseUrl}}/live-sessions/{{createLobbyCheck.response.body.$.id}}/end
+Authorization: Bearer {{hostToken}}
+
+### SCRUM-87: tạo live lớp riêng
+# @name createClassLiveCheck
+POST {{baseUrl}}/live-sessions
+Authorization: Bearer {{hostToken}}
+Content-Type: application/json
+
+{ "quizId": "{{quizId}}", "kind": "CLASS", "classId": "0d000000-0000-4000-8000-000000000001", "advanceMode": "TEACHER", "questionDuration": 30 }
+
+### Tìm PIN tương ứng QR/link: kind CLASS
+GET {{baseUrl}}/live-rooms/{{createClassLiveCheck.response.body.$.pin}}
+
+### Chưa đăng nhập: UNAUTHENTICATED
+POST {{baseUrl}}/live-sessions/{{createClassLiveCheck.response.body.$.id}}/participants
+Content-Type: application/json
+
+{}
+
+### Đăng nhập học sinh thuộc lớp mẫu HCMUS
+# @name loginClassStudent
+POST {{supabaseUrl}}/auth/v1/token?grant_type=password
+apikey: {{publishableKey}}
+Content-Type: application/json
+
+{ "email": "chi.hl@hcmus.edu.vn", "password": "{{seedPassword}}" }
+
+### Không gửi tên: dùng tên tài khoản; khi RUNNING chỉ kết nối lại người đã tham gia
+# @name joinClassStudentCheck
+POST {{baseUrl}}/live-sessions/{{createClassLiveCheck.response.body.$.id}}/participants
+Authorization: Bearer {{loginClassStudent.response.body.$.access_token}}
+Content-Type: application/json
+
+{}
+
+### Giáo viên chủ lớp không trong danh sách học sinh: NOT_IN_CLASS_ROSTER
+POST {{baseUrl}}/live-sessions/{{createClassLiveCheck.response.body.$.id}}/participants
+Authorization: Bearer {{hostToken}}
+Content-Type: application/json
+
+{}
+
+### Bắt đầu rồi gọi lại joinClassStudentCheck: cùng participant.id, token mới
+POST {{baseUrl}}/live-sessions/{{createClassLiveCheck.response.body.$.id}}/start
+Authorization: Bearer {{hostToken}}
+
+### Trạng thái dùng token lần vào gần nhất
+GET {{baseUrl}}/live-sessions/{{createClassLiveCheck.response.body.$.id}}/participants/me
+X-Participant-Token: {{joinClassStudentCheck.response.body.$.participantToken}}
+
+### Kết thúc rồi thử vào lại: LIVE_ENDED
+POST {{baseUrl}}/live-sessions/{{createClassLiveCheck.response.body.$.id}}/end
 Authorization: Bearer {{hostToken}}

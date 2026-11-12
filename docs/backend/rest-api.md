@@ -163,18 +163,21 @@ Cột **Quyền**: Mở (không cần đăng nhập), Đăng nhập (mọi tài 
 
 ### Classes (E4, SCRUM-92)
 
-| Phương thức | Đường dẫn                                | Quyền      | Việc                                      | Màn, quy tắc       |
-| ----------- | ---------------------------------------- | ---------- | ----------------------------------------- | ------------------ |
-| GET         | `/classes`                               | GV-TC      | Lớp tôi dạy (lọc `archived`)              | T-11; RB-46        |
-| POST        | `/classes`                               | GV-TC      | Tạo lớp, sinh mã                          | T-11; BR-09        |
-| GET         | `/classes/{classId}`                     | Chủ sở hữu | Chi tiết lớp                              | T-12               |
-| PATCH       | `/classes/{classId}`                     | Chủ sở hữu | Đổi tên                                   | T-12               |
-| POST        | `/classes/{classId}/archive`             | Chủ sở hữu | Lưu trữ lớp                               | T-12; RB-21        |
-| POST        | `/classes/{classId}/rotate-code`         | Chủ sở hữu | Đổi mã, mã cũ hết hiệu lực                | T-12; RB-21        |
-| GET         | `/classes/{classId}/members`             | Chủ sở hữu | Danh sách lớp                             | T-12               |
-| DELETE      | `/classes/{classId}/members/{accountId}` | Chủ sở hữu | Loại người học khỏi lớp                   | T-12; RB-23        |
-| POST        | `/class-enrollments`                     | NH-TC      | Vào lớp bằng mã (gọi lặp không tạo trùng) | S-02; RB-21, RB-46 |
-| GET         | `/me/classes`                            | NH-TC      | Lớp của tôi                               | S-11               |
+| Phương thức | Đường dẫn                                | Quyền      | Việc                                              | Màn, quy tắc           |
+| ----------- | ---------------------------------------- | ---------- | ------------------------------------------------- | ---------------------- |
+| GET         | `/class-enrollments/{code}`              | Mở         | Tra cứu mã lớp cho link/QR, chỉ trả id và tên lớp | S-02; BR-CLS-02, RB-21 |
+| GET         | `/classes`                               | GV-TC      | Lớp tôi dạy (lọc `archived`)                      | T-11; RB-46            |
+| POST        | `/classes`                               | GV-TC      | Tạo lớp, sinh mã                                  | T-11; BR-09            |
+| GET         | `/classes/{classId}`                     | Chủ sở hữu | Chi tiết lớp                                      | T-12                   |
+| PATCH       | `/classes/{classId}`                     | Chủ sở hữu | Đổi tên                                           | T-12                   |
+| POST        | `/classes/{classId}/archive`             | Chủ sở hữu | Lưu trữ lớp                                       | T-12; RB-21            |
+| POST        | `/classes/{classId}/rotate-code`         | Chủ sở hữu | Đổi mã, mã cũ hết hiệu lực                        | T-12; RB-21            |
+| GET         | `/classes/{classId}/members`             | Chủ sở hữu | Danh sách lớp                                     | T-12                   |
+| DELETE      | `/classes/{classId}/members/{accountId}` | Chủ sở hữu | Loại người học khỏi lớp                           | T-12; RB-23            |
+| POST        | `/class-enrollments`                     | NH-TC      | Vào lớp bằng mã (gọi lặp không tạo trùng)         | S-02; RB-21, RB-46     |
+| GET         | `/me/classes`                            | NH-TC      | Lớp của tôi                                       | S-11                   |
+
+`GET /class-enrollments/{code}` chuẩn hóa mã không phân biệt hoa thường và trả `200` với `{ "id": "…", "name": "CSC10004 · Nhóm 2" }` khi mã hợp lệ. Mã không tồn tại hoặc đã bị đổi trả `404 CLASS_CODE_INVALID`; lớp đã lưu trữ trả `409 CLASS_ARCHIVED`. Endpoint không trả roster, email, tên giáo viên hay thông tin tổ chức. Hạ tầng hiện chưa có bộ giới hạn tần suất production-grade theo IP; cần đặt rate-limit ở reverse proxy/API gateway trước khi mở public production (xem blocker của SCRUM-79).
 
 ### Assignments (E5, SCRUM-93)
 
@@ -220,6 +223,14 @@ Kết nối: namespace `/live`, path `/api/socket.io` (`LIVE_SOCKET`), trường
 Nhân vật (RB-35, RB-36): `GET /live-avatars` công khai trả `{ animals: [{ id, label }], colors: [{ hex, label }], accessories: [{ id, label }] }` từ cấu hình cố định phía API, không đọc database và không trả ảnh. Con vật `cat`, `bear`, `fox`, `penguin`, `slime`; màu `#FF9A3D`, `#FF8FB1`, `#5EE6C0`, `#B58CFF`, `#4DD0F5`, `#FFE14D`; phụ kiện `none`, `wizard`, `shades`, `crown`, `headset`, `bow`. FE lấy danh mục qua API và dùng SVG ở `Character.tsx` để vẽ. Bỏ `avatar` khi vào phòng hoặc đổi nhân vật để máy chủ chọn ngẫu nhiên. Giá trị ngoài danh mục trả `400 AVATAR_INVALID`. Không lưu nhân vật vào hồ sơ tài khoản.
 
 ### Reports (E7, SCRUM-95)
+
+Báo cáo và CSV chỉ dành cho chủ hoạt động sau khi live `ENDED` hoặc bài giao `CLOSED` (BR-TEA-08).
+Bài còn `OPEN` trả `409 RESULT_NOT_PUBLISHED`, kể cả đã có lượt nộp; xem tiến độ qua `GET /assignments/{id}`.
+Người khác chủ sở hữu vẫn bị từ chối quyền trước khi kiểm tra công bố (RB-19).
+
+`denominator` là số lượt đã chốt (`SUBMITTED`, `AUTO_CLOSED`) của bài giao hoặc số người được tính trong live.
+Khi `denominator = 0`, `participants` rỗng, các số đếm và tỷ lệ bằng 0; giao diện hiển thị **chưa có dữ liệu**,
+phân biệt với `denominator > 0` nhưng tỷ lệ đúng 0%. Người chưa bắt đầu và lượt đang làm không vào mẫu số bài giao.
 
 | Phương thức | Đường dẫn                                | Quyền                                          | Việc                                                       | Màn, quy tắc             |
 | ----------- | ---------------------------------------- | ---------------------------------------------- | ---------------------------------------------------------- | ------------------------ |

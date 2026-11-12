@@ -6,14 +6,17 @@ import { useParams } from '@/lib/router';
 import { HostShell } from '../../shells';
 import { AvatarFace, Button, StatusBadge, toast } from '../../ui';
 import { Dialog } from '../../ui';
+import { QRCodeSVG } from 'qrcode.react';
 import { P } from '../../routes';
 import { LiveApiError, liveApi } from './api';
 import { HostChoice } from '../../ui';
+import styles from './live.module.css';
 
 export default function RealHostLive() {
   const { sid = '' } = useParams();
   const [session, setSession] = useState<LiveHostView | null>(null);
   const [people, setPeople] = useState<ParticipantView[]>([]);
+  const [showQr, setShowQr] = useState(false);
   const [kickCandidate, setKickCandidate] = useState<ParticipantView | null>(
     null,
   );
@@ -38,7 +41,7 @@ export default function RealHostLive() {
     setError(
       failure instanceof Error
         ? failure.message
-        : 'Không kết nối được API. Hãy thử lại.',
+        : 'Chưa kết nối được với phòng. Hãy thử lại.',
     );
   }, []);
   const busyRef = useRef(false);
@@ -123,13 +126,16 @@ export default function RealHostLive() {
       <HostShell title="Phiên live">
         <p className="card-host" style={{ padding: 24 }}>
           {error} <Button onClick={() => void act(refresh)}>Thử lại</Button>
+          <Button variant="dark" to={P.enter}>
+            Về trang đầu
+          </Button>
         </p>
       </HostShell>
     );
   if (!session)
     return (
       <HostShell title="Phiên live">
-        <p style={{ padding: 24 }}>Đang tải phiên từ API…</p>
+        <p style={{ padding: 24 }}>Đang tải phòng…</p>
       </HostShell>
     );
 
@@ -168,6 +174,7 @@ export default function RealHostLive() {
           style={{
             display: 'flex',
             gap: 12,
+            flexWrap: 'wrap',
             justifyContent: 'flex-end',
             width: '100%',
           }}
@@ -208,6 +215,7 @@ export default function RealHostLive() {
       }
     >
       <div
+        className={styles.hostGrid}
         style={{
           width: '100%',
           maxWidth: 980,
@@ -215,14 +223,25 @@ export default function RealHostLive() {
           padding: 24,
           display: 'grid',
           gap: 24,
-          gridTemplateColumns: 'minmax(0,1fr) minmax(260px,380px)',
         }}
       >
         <section className="card-host" style={{ padding: 28 }}>
+          <p className="sm" style={{ marginBottom: 16 }}>
+            {session.kind === 'CLASS'
+              ? 'Live lớp · Cần tài khoản thuộc lớp'
+              : 'Live mở · Vào bằng PIN'}
+            {' · '}
+            {session.advanceMode === 'AUTO'
+              ? 'Tự động theo từng người'
+              : 'Giáo viên chuyển câu'}
+            {' · '}
+            {session.questionDuration} giây/câu
+          </p>
           {session.status === 'WAITING' ? (
             <>
               <p>
-                Vào <b>{link}</b> hoặc nhập PIN:
+                Vào <b style={{ overflowWrap: 'anywhere' }}>{link}</b> hoặc nhập
+                PIN:
               </p>
               <p className="pin">
                 {session.pin.slice(0, 3)} {session.pin.slice(3)}
@@ -233,9 +252,18 @@ export default function RealHostLive() {
                   void navigator.clipboard
                     .writeText(link)
                     .then(() => toast('Đã sao chép link'))
+                    .catch(() =>
+                      toast(
+                        'Không sao chép được. Hãy chọn và sao chép đường dẫn phía trên.',
+                        'danger',
+                      ),
+                    )
                 }
               >
                 Sao chép link
+              </Button>
+              <Button variant="dark" onClick={() => setShowQr(true)}>
+                Chiếu mã QR
               </Button>
               <p style={{ marginTop: 20 }}>
                 Có {people.length} người đã vào. Cần ít nhất một người để bắt
@@ -245,6 +273,7 @@ export default function RealHostLive() {
                 <input
                   type="checkbox"
                   checked={!session.hideAvatars}
+                  disabled={busy || !!error}
                   onChange={(e) =>
                     void act(() => liveApi.updateHost(sid, !e.target.checked))
                   }
@@ -255,9 +284,9 @@ export default function RealHostLive() {
           ) : session.status === 'RUNNING' ? (
             <>
               <h2>
-                Câu{' '}
-                {session.currentIndex === null ? '—' : session.currentIndex + 1}{' '}
-                / {session.questionCount}
+                {session.advanceMode === 'AUTO'
+                  ? 'Tiến độ của phòng'
+                  : `Câu ${(session.currentIndex ?? 0) + 1} / ${session.questionCount}`}
               </h2>
               {session.advanceMode === 'TEACHER' && (
                 <p>
@@ -270,7 +299,10 @@ export default function RealHostLive() {
               )}
               {session.advanceMode === 'AUTO' && (
                 <p>
-                  Người tham gia tự chuyển câu sau khi trả lời hoặc hết giờ.
+                  Người tham gia tự chuyển câu sau khi trả lời hoặc hết giờ.{' '}
+                  {people.filter((person) => person.finished).length}/
+                  {people.length} người đã hoàn tất. Phiên tự kết thúc khi tất
+                  cả hoàn tất.
                 </p>
               )}
               {question && (
@@ -298,7 +330,18 @@ export default function RealHostLive() {
               </div>
             </>
           )}
-          {error && <p role="alert">{error}</p>}
+          {error && (
+            <div role="alert">
+              <p>{error}</p>
+              <Button
+                variant="dark"
+                disabled={busy}
+                onClick={() => void act(refresh)}
+              >
+                Thử kết nối lại
+              </Button>
+            </div>
+          )}
         </section>
         <section className="card-host" style={{ padding: 24 }}>
           <h2>Người tham gia</h2>
@@ -357,7 +400,11 @@ export default function RealHostLive() {
                     size={30}
                   />
                 )}
-                <span style={{ flex: 1 }}>{person.name}</span>
+                <span
+                  style={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
+                >
+                  {person.name}
+                </span>
                 {session.status === 'RUNNING' && (
                   <span className="sm">
                     {session.advanceMode === 'AUTO'
@@ -384,6 +431,45 @@ export default function RealHostLive() {
           </ul>
         </section>
       </div>
+      {showQr && session.status === 'WAITING' && (
+        <div style={{ color: 'var(--ink)' }}>
+          <Dialog
+            title="Quét mã để vào phòng"
+            onClose={() => setShowQr(false)}
+            actions={
+              <Button onClick={() => setShowQr(false)}>Đóng mã QR</Button>
+            }
+          >
+            <div
+              style={{
+                textAlign: 'center',
+                display: 'grid',
+                gap: 16,
+                justifyItems: 'center',
+              }}
+            >
+              <QRCodeSVG
+                value={link}
+                size={240}
+                marginSize={4}
+                style={{
+                  maxWidth: '100%',
+                  height: 'auto',
+                  background: 'white',
+                }}
+              />
+              <strong className="h2">
+                PIN: {session.pin.slice(0, 3)} {session.pin.slice(3)}
+              </strong>
+              <p>
+                {session.kind === 'CLASS'
+                  ? 'Đăng nhập tài khoản thuộc lớp để tham gia.'
+                  : 'Không cần tài khoản. Nhập tên để tham gia.'}
+              </p>
+            </div>
+          </Dialog>
+        </div>
+      )}
       {confirmation && (
         <div style={{ color: 'var(--ink)' }}>
           <Dialog
