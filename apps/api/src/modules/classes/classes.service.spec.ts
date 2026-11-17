@@ -1,10 +1,13 @@
 import { Test } from '@nestjs/testing';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import type { ClassCodeLookup } from '@aquora/contracts';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { IS_PUBLIC } from '../../common/auth/public.decorator';
 import { ClockService } from '../../infrastructure/clock/clock.service';
+import { MAIL_SERVICE } from '../../infrastructure/mail/mail.service';
+import { SupabaseAdminService } from '../../infrastructure/supabase/supabase-admin.service';
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type { ClassMember } from '../../generated/prisma/client';
 import { ClassesPolicy } from './classes.policy';
@@ -115,17 +118,36 @@ async function setup() {
     upsertMember: jest.fn(),
     markMemberRemoved: jest.fn(),
     listByMember: jest.fn(),
+    findOrgMemberByStudentId: jest.fn(),
+    findOrgMemberByEmail: jest.fn(),
+    findAccountByEmail: jest.fn(),
+    importStudentToClass: jest.fn(),
+    findUnactivatedMembers: jest.fn(),
+    updateActivationToken: jest.fn(),
   };
   const clock = { now: jest.fn(() => NOW) };
+  const events = { emit: jest.fn() };
+  const supabase = { adminAuth: { generateLink: jest.fn() } };
+  const mail = { send: jest.fn().mockResolvedValue(undefined) };
   const moduleRef = await Test.createTestingModule({
     providers: [
       ClassesService,
       ClassesPolicy,
       { provide: CLASSES_REPOSITORY, useValue: repo },
       { provide: ClockService, useValue: clock },
+      { provide: EventEmitter2, useValue: events },
+      { provide: SupabaseAdminService, useValue: supabase },
+      { provide: MAIL_SERVICE, useValue: mail },
     ],
   }).compile();
-  return { service: moduleRef.get(ClassesService), repo, clock };
+  return {
+    service: moduleRef.get(ClassesService),
+    repo,
+    clock,
+    events,
+    supabase,
+    mail,
+  };
 }
 
 describe('ClassesService', () => {
@@ -558,6 +580,411 @@ describe('ClassesService', () => {
         code: 'ORG_ROLE_REQUIRED',
       });
       expect(repo.listByMember).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getImportTemplate', () => {
+    it('trả về chuỗi CSV có tiêu đề và dòng mẫu đúng định dạng HCMUS', async () => {
+      const { service } = await setup();
+      const csv = service.getImportTemplate();
+      expect(csv).toContain('MSSV,Họ và tên,Email');
+      expect(csv).toContain('@hcmus.edu.vn');
+      expect(csv).toContain('20120001');
+    });
+  });
+
+  describe('previewImportStudents', () => {
+    it('phát hiện dòng lỗi thiếu MSSV, thiếu tên, sai email', async () => {
+      const { service, repo } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.listMembers.mockResolvedValue([]);
+      repo.findOrgMemberByStudentId.mockResolvedValue(null);
+      repo.findOrgMemberByEmail.mockResolvedValue(null);
+      repo.findAccountByEmail.mockResolvedValue(null);
+
+      const res = await service.previewImportStudents(HA, classroom().id, {
+        students: [
+          { studentId: '', name: 'Nguyễn Văn A', email: 'a@hcmus.edu.vn' },
+          { studentId: '20120002', name: '', email: 'b@hcmus.edu.vn' },
+          { studentId: '20120003', name: 'Trần Văn C', email: 'invalid-email' },
+        ],
+      });
+
+      expect(res.validCount).toBe(0);
+      expect(res.errorCount).toBe(3);
+      expect(res.items[0].outcome).toBe('MISSING_STUDENT_ID');
+      expect(res.items[1].outcome).toBe('MISSING_NAME');
+      expect(res.items[2].outcome).toBe('INVALID_EMAIL');
+    });
+
+    it('phát hiện MSSV trùng nhau trong chính file nhập', async () => {
+      const { service, repo } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.listMembers.mockResolvedValue([]);
+      repo.findOrgMemberByStudentId.mockResolvedValue(null);
+      repo.findOrgMemberByEmail.mockResolvedValue(null);
+      repo.findAccountByEmail.mockResolvedValue(null);
+
+      const res = await service.previewImportStudents(HA, classroom().id, {
+        students: [
+          {
+            studentId: '20120001',
+            name: 'Sinh viên 1',
+            email: 'sv1@hcmus.edu.vn',
+          },
+          {
+            studentId: '20120001',
+            name: 'Sinh viên 2',
+            email: 'sv2@hcmus.edu.vn',
+          },
+        ],
+      });
+
+      expect(res.items[0].outcome).toBe('VALID');
+      expect(res.items[1].outcome).toBe('DUPLICATE_IN_FILE');
+      expect(res.errorCount).toBe(1);
+    });
+
+    it('phát hiện MSSV đã tồn tại trong tổ chức nhưng khác email (DUPLICATE_STUDENT_ID_DIFF_EMAIL)', async () => {
+      const { service, repo } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.listMembers.mockResolvedValue([]);
+      repo.findOrgMemberByStudentId.mockResolvedValue({
+        accountId: 'acc-1',
+        email: 'other@hcmus.edu.vn',
+        name: 'Khác',
+        studentId: '20120001',
+        status: 'JOINED',
+      });
+      repo.findOrgMemberByEmail.mockResolvedValue(null);
+      repo.findAccountByEmail.mockResolvedValue(null);
+
+      const res = await service.previewImportStudents(HA, classroom().id, {
+        students: [
+          {
+            studentId: '20120001',
+            name: 'Sinh viên A',
+            email: 'svA@hcmus.edu.vn',
+          },
+        ],
+      });
+
+      expect(res.items[0].outcome).toBe('DUPLICATE_STUDENT_ID_DIFF_EMAIL');
+      expect(res.errorCount).toBe(1);
+    });
+
+    it('phát hiện sinh viên đã có trong lớp (ALREADY_IN_CLASS)', async () => {
+      const { service, repo } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.listMembers.mockResolvedValue([
+        {
+          accountId: 'acc-existing',
+          name: 'Đã Có',
+          email: 'daco@hcmus.edu.vn',
+          joinedAt: NOW.toISOString(),
+          studentId: '20120001',
+          status: 'JOINED',
+        },
+      ]);
+      repo.findOrgMemberByStudentId.mockResolvedValue({
+        accountId: 'acc-existing',
+        email: 'daco@hcmus.edu.vn',
+        name: 'Đã Có',
+        studentId: '20120001',
+        status: 'JOINED',
+      });
+      repo.findOrgMemberByEmail.mockResolvedValue({
+        accountId: 'acc-existing',
+        email: 'daco@hcmus.edu.vn',
+        name: 'Đã Có',
+        studentId: '20120001',
+        status: 'JOINED',
+      });
+      repo.findAccountByEmail.mockResolvedValue({
+        id: 'acc-existing',
+        email: 'daco@hcmus.edu.vn',
+        name: 'Đã Có',
+      });
+      repo.findMember.mockResolvedValue({
+        classId: classroom().id,
+        accountId: 'acc-existing',
+        joinedAt: NOW,
+        removedAt: null,
+      });
+
+      const res = await service.previewImportStudents(HA, classroom().id, {
+        students: [
+          { studentId: '20120001', name: 'Đã Có', email: 'daco@hcmus.edu.vn' },
+        ],
+      });
+
+      expect(res.items[0].outcome).toBe('ALREADY_IN_CLASS');
+    });
+
+    it('phân biệt EXISTING_ACCOUNT vs VALID cho tài khoản mới', async () => {
+      const { service, repo } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.listMembers.mockResolvedValue([]);
+      repo.findOrgMemberByStudentId.mockResolvedValue(null);
+      repo.findOrgMemberByEmail.mockImplementation(async (orgId, email) => {
+        if (email === 'existing@hcmus.edu.vn') {
+          return {
+            accountId: 'acc-2',
+            email: 'existing@hcmus.edu.vn',
+            name: 'Đã Có Tài Khoản',
+            studentId: '20120002',
+            status: 'JOINED',
+          };
+        }
+        return null;
+      });
+      repo.findAccountByEmail.mockImplementation(async (email) => {
+        if (email === 'existing@hcmus.edu.vn') {
+          return {
+            id: 'acc-2',
+            email: 'existing@hcmus.edu.vn',
+            name: 'Đã Có Tài Khoản',
+          };
+        }
+        return null;
+      });
+      repo.findMember.mockResolvedValue(null);
+
+      const res = await service.previewImportStudents(HA, classroom().id, {
+        students: [
+          {
+            studentId: '20120002',
+            name: 'Đã Có Tài Khoản',
+            email: 'existing@hcmus.edu.vn',
+          },
+          {
+            studentId: '20120003',
+            name: 'Người mới',
+            email: 'new@hcmus.edu.vn',
+          },
+        ],
+      });
+
+      expect(res.items[0].outcome).toBe('EXISTING_ACCOUNT');
+      expect(res.items[1].outcome).toBe('VALID');
+      expect(res.validCount).toBe(2);
+    });
+
+    it('chặn người không phải chủ lớp gọi preview (NOT_OWNER)', async () => {
+      const { service, repo } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      await expect(
+        service.previewImportStudents(GV_KHAC, classroom().id, {
+          students: [],
+        }),
+      ).rejects.toMatchObject({ code: 'NOT_OWNER' });
+    });
+  });
+
+  describe('importStudents', () => {
+    it('nhập thành công danh sách: sinh viên mới tạo tài khoản chờ kích hoạt và bắn event', async () => {
+      const { service, repo, events } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.listMembers.mockResolvedValue([]);
+      repo.findOrgMemberByStudentId.mockResolvedValue(null);
+      repo.findOrgMemberByEmail.mockResolvedValue(null);
+      repo.findAccountByEmail.mockResolvedValue(null);
+      repo.findMember.mockResolvedValue(null);
+      repo.importStudentToClass.mockResolvedValue({ isNewMember: true });
+
+      const res = await service.importStudents(HA, classroom().id, {
+        students: [
+          {
+            studentId: '20120099',
+            name: 'Nguyễn Tân Binh',
+            email: 'newbie@hcmus.edu.vn',
+          },
+        ],
+      });
+
+      expect(res.totalAdded).toBe(1);
+      expect(res.newAccountsCreated).toBe(1);
+      expect(repo.importStudentToClass).toHaveBeenCalledWith(
+        expect.objectContaining({
+          classId: classroom().id,
+          orgId: HCMUS,
+          studentId: '20120099',
+          email: 'newbie@hcmus.edu.vn',
+          name: 'Nguyễn Tân Binh',
+        }),
+      );
+      expect(events.emit).toHaveBeenCalledWith(
+        'invitation.created',
+        expect.objectContaining({
+          email: 'newbie@hcmus.edu.vn',
+          role: 'LEARNER',
+        }),
+      );
+    });
+
+    it('nhập sinh viên đã có tài khoản: thêm vào lớp, gửi thông báo đã thêm', async () => {
+      const { service, repo, events } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.listMembers.mockResolvedValue([]);
+      repo.findOrgMemberByStudentId.mockResolvedValue({
+        accountId: 'existing-id',
+        email: 'exist@hcmus.edu.vn',
+        name: 'Đã Có Sẵn',
+        studentId: '20120088',
+        status: 'JOINED',
+      });
+      repo.findOrgMemberByEmail.mockResolvedValue({
+        accountId: 'existing-id',
+        email: 'exist@hcmus.edu.vn',
+        name: 'Đã Có Sẵn',
+        studentId: '20120088',
+        status: 'JOINED',
+      });
+      repo.findAccountByEmail.mockResolvedValue({
+        id: 'existing-id',
+        email: 'exist@hcmus.edu.vn',
+        name: 'Đã Có Sẵn',
+      });
+      repo.findMember.mockResolvedValue(null);
+      repo.importStudentToClass.mockResolvedValue({ isNewMember: false });
+
+      const res = await service.importStudents(HA, classroom().id, {
+        students: [
+          {
+            studentId: '20120088',
+            name: 'Đã Có Sẵn',
+            email: 'exist@hcmus.edu.vn',
+          },
+        ],
+      });
+
+      expect(res.totalAdded).toBe(1);
+      expect(res.newAccountsCreated).toBe(0);
+      expect(events.emit).toHaveBeenCalledWith(
+        'notification.created',
+        expect.objectContaining({
+          recipientId: 'existing-id',
+          type: 'SYSTEM',
+        }),
+      );
+    });
+
+    it('nhập lại cùng file không tạo trùng (idempotent)', async () => {
+      const { service, repo } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.listMembers.mockResolvedValue([
+        {
+          accountId: 'existing-id',
+          name: 'Đã Có',
+          email: 'exist@hcmus.edu.vn',
+          joinedAt: NOW.toISOString(),
+          studentId: '20120088',
+          status: 'JOINED',
+        },
+      ]);
+      repo.findOrgMemberByStudentId.mockResolvedValue({
+        accountId: 'existing-id',
+        email: 'exist@hcmus.edu.vn',
+        name: 'Đã Có',
+        studentId: '20120088',
+        status: 'JOINED',
+      });
+      repo.findOrgMemberByEmail.mockResolvedValue({
+        accountId: 'existing-id',
+        email: 'exist@hcmus.edu.vn',
+        name: 'Đã Có',
+        studentId: '20120088',
+        status: 'JOINED',
+      });
+      repo.findAccountByEmail.mockResolvedValue({
+        id: 'existing-id',
+        email: 'exist@hcmus.edu.vn',
+        name: 'Đã Có',
+      });
+      repo.findMember.mockResolvedValue({
+        classId: classroom().id,
+        accountId: 'existing-id',
+        joinedAt: NOW,
+        removedAt: null,
+      });
+
+      const res = await service.importStudents(HA, classroom().id, {
+        students: [
+          { studentId: '20120088', name: 'Đã Có', email: 'exist@hcmus.edu.vn' },
+        ],
+      });
+
+      expect(res.totalAdded).toBe(0);
+      expect(res.alreadyInClass).toBe(1);
+      expect(repo.importStudentToClass).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('resendActivation và resendAllActivations', () => {
+    it('resendActivation báo MEMBER_NOT_FOUND nếu không tìm thấy hoặc đã kích hoạt', async () => {
+      const { service, repo } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.findUnactivatedMembers.mockResolvedValue([]);
+
+      await expect(
+        service.resendActivation(HA, classroom().id, 'non-existent-id'),
+      ).rejects.toMatchObject({ code: 'MEMBER_NOT_FOUND' });
+    });
+
+    it('resendActivation cập nhật token và bắn event cho người chưa kích hoạt', async () => {
+      const { service, repo, events } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.findUnactivatedMembers.mockResolvedValue([
+        {
+          accountId: 'inactive-id',
+          email: 'inactive@hcmus.edu.vn',
+          name: 'Chưa Kích Hoạt',
+          orgMemberId: 'org-member-1',
+        },
+      ]);
+
+      const res = await service.resendActivation(
+        HA,
+        classroom().id,
+        'inactive-id',
+      );
+      expect(res.resent).toBe(true);
+      expect(repo.updateActivationToken).toHaveBeenCalledWith(
+        'org-member-1',
+        expect.any(String),
+        expect.any(Date),
+      );
+      expect(events.emit).toHaveBeenCalledWith(
+        'invitation.created',
+        expect.objectContaining({
+          email: 'inactive@hcmus.edu.vn',
+          role: 'LEARNER',
+        }),
+      );
+    });
+
+    it('resendAllActivations gửi lại cho toàn bộ người chưa kích hoạt trong lớp', async () => {
+      const { service, repo, events } = await setup();
+      repo.findById.mockResolvedValue(classroom());
+      repo.findUnactivatedMembers.mockResolvedValue([
+        {
+          accountId: 'inactive-1',
+          email: 'inactive1@hcmus.edu.vn',
+          name: 'Chưa Kích Hoạt 1',
+          orgMemberId: 'org-member-1',
+        },
+        {
+          accountId: 'inactive-2',
+          email: 'inactive2@hcmus.edu.vn',
+          name: 'Chưa Kích Hoạt 2',
+          orgMemberId: 'org-member-2',
+        },
+      ]);
+
+      const res = await service.resendAllActivations(HA, classroom().id);
+      expect(res.resentCount).toBe(2);
+      expect(repo.updateActivationToken).toHaveBeenCalledTimes(2);
+      expect(events.emit).toHaveBeenCalledTimes(2);
     });
   });
 });
