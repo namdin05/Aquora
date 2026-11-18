@@ -378,8 +378,12 @@ export class ClassesService {
 
       if (!studentId) {
         items.push({
-          row, studentId: '', name: name || '', email: email || '',
-          outcome: 'MISSING_STUDENT_ID', message: 'Thiếu MSSV',
+          row,
+          studentId: '',
+          name: name || '',
+          email: email || '',
+          outcome: 'MISSING_STUDENT_ID',
+          message: 'Thiếu MSSV',
         });
         errorCount++;
         continue;
@@ -387,8 +391,12 @@ export class ClassesService {
 
       if (!name) {
         items.push({
-          row, studentId, name: '', email: email || '',
-          outcome: 'MISSING_NAME', message: 'Thiếu họ tên',
+          row,
+          studentId,
+          name: '',
+          email: email || '',
+          outcome: 'MISSING_NAME',
+          message: 'Thiếu họ tên',
         });
         errorCount++;
         continue;
@@ -396,8 +404,12 @@ export class ClassesService {
 
       if (!email || !EMAIL_RE.test(email)) {
         items.push({
-          row, studentId, name, email: email || '',
-          outcome: 'INVALID_EMAIL', message: 'Email không đúng định dạng',
+          row,
+          studentId,
+          name,
+          email: email || '',
+          outcome: 'INVALID_EMAIL',
+          message: 'Email không đúng định dạng',
         });
         errorCount++;
         continue;
@@ -405,8 +417,12 @@ export class ClassesService {
 
       if (seenStudentIds.has(studentId)) {
         items.push({
-          row, studentId, name, email,
-          outcome: 'DUPLICATE_IN_FILE', message: 'MSSV bị trùng trong file',
+          row,
+          studentId,
+          name,
+          email,
+          outcome: 'DUPLICATE_IN_FILE',
+          message: 'MSSV bị trùng trong file',
         });
         errorCount++;
         continue;
@@ -414,8 +430,12 @@ export class ClassesService {
 
       if (seenEmails.has(email)) {
         items.push({
-          row, studentId, name, email,
-          outcome: 'DUPLICATE_IN_FILE', message: 'Email bị trùng trong file',
+          row,
+          studentId,
+          name,
+          email,
+          outcome: 'DUPLICATE_IN_FILE',
+          message: 'Email bị trùng trong file',
         });
         errorCount++;
         continue;
@@ -431,7 +451,10 @@ export class ClassesService {
         existingByStudentId.email.toLowerCase() !== email
       ) {
         items.push({
-          row, studentId, name, email,
+          row,
+          studentId,
+          name,
+          email,
           outcome: 'DUPLICATE_STUDENT_ID_DIFF_EMAIL',
           message: 'MSSV đã được sử dụng bởi email khác trong tổ chức',
         });
@@ -446,7 +469,10 @@ export class ClassesService {
         existingByEmail.studentId !== studentId
       ) {
         items.push({
-          row, studentId, name, email,
+          row,
+          studentId,
+          name,
+          email,
           outcome: 'DUPLICATE_STUDENT_ID_DIFF_EMAIL',
           message: 'Email đã được liên kết với MSSV khác trong tổ chức',
         });
@@ -458,7 +484,10 @@ export class ClassesService {
       if (existingByEmail?.accountId) {
         if (ctx.activeMemberAccountIds.has(existingByEmail.accountId)) {
           items.push({
-            row, studentId, name, email,
+            row,
+            studentId,
+            name,
+            email,
             outcome: 'ALREADY_IN_CLASS',
             message: 'Sinh viên đã ở trong lớp này',
           });
@@ -470,14 +499,20 @@ export class ClassesService {
       const account = ctx.accountByEmail.get(email);
       if (account) {
         items.push({
-          row, studentId, name, email,
+          row,
+          studentId,
+          name,
+          email,
           outcome: 'EXISTING_ACCOUNT',
           message: 'Đã có tài khoản Aquora (sẽ thêm vào lớp)',
         });
         validCount++;
       } else {
         items.push({
-          row, studentId, name, email,
+          row,
+          studentId,
+          name,
+          email,
           outcome: 'VALID',
           message: 'Hợp lệ (tài khoản mới, sẽ gửi email kích hoạt)',
         });
