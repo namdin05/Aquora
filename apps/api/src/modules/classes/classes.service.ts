@@ -1,4 +1,4 @@
-import { randomInt, randomUUID } from 'node:crypto';
+import { randomInt } from 'node:crypto';
 import { Inject, Injectable, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
@@ -27,6 +27,7 @@ import { ClockService } from '../../infrastructure/clock/clock.service';
 import {
   MAIL_SERVICE,
   type MailService,
+  type MailMessage,
 } from '../../infrastructure/mail/mail.service';
 import { SupabaseAdminService } from '../../infrastructure/supabase/supabase-admin.service';
 import { INVITATION_TTL_MS } from '../organizations/organizations.service';
@@ -50,6 +51,7 @@ import {
   CLASSES_REPOSITORY,
   type ClassesRepository,
   type ClassroomWithStats,
+  type OrgMemberStudentInfo,
 } from './classes.repository';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
@@ -306,25 +308,66 @@ export class ClassesService {
     return 'MSSV,Họ và tên,Email\n20120001,Nguyễn Văn A,a.nguyen@hcmus.edu.vn\n20120002,Trần Thị B,b.tran@hcmus.edu.vn\n';
   }
 
-  /** Xem trước kết quả nhập sinh viên vào lớp (F11, SCRUM-146). */
-  async previewImportStudents(
-    user: AuthUser,
+  /**
+   * Batch-load dữ liệu tổ chức và tài khoản cho danh sách sinh viên, tránh N+1.
+   * Trả về maps để lookup in-memory trong vòng lặp validate.
+   */
+  private async loadImportContext(
+    orgId: string,
     classId: string,
-    dto: ImportStudentsDto,
-  ): Promise<ImportStudentsPreviewResponse> {
-    const classroom = await this.findOwned(user, classId);
-    this.assertNotArchived(classroom.archivedAt !== null);
-    const orgId = classroom.orgId;
+    students: ImportStudentRow[],
+  ) {
+    const studentIds = students
+      .map((s) => s.studentId?.trim())
+      .filter((id): id is string => Boolean(id));
+    const emails = students
+      .map((s) => s.email?.trim().toLowerCase())
+      .filter((e): e is string => Boolean(e));
 
+    const [orgMembersByStudentId, orgMembersByEmail, accounts, classMembers] =
+      await Promise.all([
+        this.repo.findOrgMembersByStudentIds(orgId, studentIds),
+        this.repo.findOrgMembersByEmails(orgId, emails),
+        this.repo.findAccountsByEmails(emails),
+        this.repo.listMembers(classId),
+      ]);
+
+    const byStudentId = new Map<string, OrgMemberStudentInfo>();
+    for (const m of orgMembersByStudentId) {
+      if (m.studentId) byStudentId.set(m.studentId, m);
+    }
+
+    const byEmail = new Map<string, OrgMemberStudentInfo>();
+    for (const m of orgMembersByEmail) {
+      byEmail.set(m.email.toLowerCase(), m);
+    }
+
+    const accountByEmail = new Map<string, { id: string }>();
+    for (const a of accounts) {
+      accountByEmail.set(a.email.toLowerCase(), a);
+    }
+
+    const activeMemberAccountIds = new Set<string>();
+    for (const cm of classMembers) {
+      if (cm.removedAt === null) activeMemberAccountIds.add(cm.accountId);
+    }
+
+    return { byStudentId, byEmail, accountByEmail, activeMemberAccountIds };
+  }
+
+  /**
+   * Validate danh sách sinh viên với dữ liệu đã batch-load.
+   * Dùng chung cho cả preview và import.
+   */
+  private validateStudents(
+    students: ImportStudentRow[],
+    ctx: Awaited<ReturnType<ClassesService['loadImportContext']>>,
+  ): ImportStudentsPreviewResponse {
     const items: ImportPreviewItem[] = [];
     const seenStudentIds = new Set<string>();
+    const seenEmails = new Set<string>();
     let validCount = 0;
     let errorCount = 0;
-
-    const students =
-      dto.students ??
-      (dto as unknown as { rows?: ImportStudentRow[] }).rows ??
-      [];
 
     for (let i = 0; i < students.length; i++) {
       const row = i + 2; // header là dòng 1
@@ -335,12 +378,8 @@ export class ClassesService {
 
       if (!studentId) {
         items.push({
-          row,
-          studentId: '',
-          name: name || '',
-          email: email || '',
-          outcome: 'MISSING_STUDENT_ID',
-          message: 'Thiếu MSSV',
+          row, studentId: '', name: name || '', email: email || '',
+          outcome: 'MISSING_STUDENT_ID', message: 'Thiếu MSSV',
         });
         errorCount++;
         continue;
@@ -348,12 +387,8 @@ export class ClassesService {
 
       if (!name) {
         items.push({
-          row,
-          studentId,
-          name: '',
-          email: email || '',
-          outcome: 'MISSING_NAME',
-          message: 'Thiếu họ tên',
+          row, studentId, name: '', email: email || '',
+          outcome: 'MISSING_NAME', message: 'Thiếu họ tên',
         });
         errorCount++;
         continue;
@@ -361,12 +396,8 @@ export class ClassesService {
 
       if (!email || !EMAIL_RE.test(email)) {
         items.push({
-          row,
-          studentId,
-          name,
-          email: email || '',
-          outcome: 'INVALID_EMAIL',
-          message: 'Email không đúng định dạng',
+          row, studentId, name, email: email || '',
+          outcome: 'INVALID_EMAIL', message: 'Email không đúng định dạng',
         });
         errorCount++;
         continue;
@@ -374,32 +405,33 @@ export class ClassesService {
 
       if (seenStudentIds.has(studentId)) {
         items.push({
-          row,
-          studentId,
-          name,
-          email,
-          outcome: 'DUPLICATE_IN_FILE',
-          message: 'MSSV bị trùng trong file',
+          row, studentId, name, email,
+          outcome: 'DUPLICATE_IN_FILE', message: 'MSSV bị trùng trong file',
         });
         errorCount++;
         continue;
       }
+
+      if (seenEmails.has(email)) {
+        items.push({
+          row, studentId, name, email,
+          outcome: 'DUPLICATE_IN_FILE', message: 'Email bị trùng trong file',
+        });
+        errorCount++;
+        continue;
+      }
+
       seenStudentIds.add(studentId);
+      seenEmails.add(email);
 
       // Kiểm tra MSSV trong tổ chức
-      const existingByStudentId = await this.repo.findOrgMemberByStudentId(
-        orgId,
-        studentId,
-      );
+      const existingByStudentId = ctx.byStudentId.get(studentId);
       if (
         existingByStudentId &&
         existingByStudentId.email.toLowerCase() !== email
       ) {
         items.push({
-          row,
-          studentId,
-          name,
-          email,
+          row, studentId, name, email,
           outcome: 'DUPLICATE_STUDENT_ID_DIFF_EMAIL',
           message: 'MSSV đã được sử dụng bởi email khác trong tổ chức',
         });
@@ -407,20 +439,14 @@ export class ClassesService {
         continue;
       }
 
-      const existingByEmail = await this.repo.findOrgMemberByEmail(
-        orgId,
-        email,
-      );
+      const existingByEmail = ctx.byEmail.get(email);
       if (
         existingByEmail &&
         existingByEmail.studentId &&
         existingByEmail.studentId !== studentId
       ) {
         items.push({
-          row,
-          studentId,
-          name,
-          email,
+          row, studentId, name, email,
           outcome: 'DUPLICATE_STUDENT_ID_DIFF_EMAIL',
           message: 'Email đã được liên kết với MSSV khác trong tổ chức',
         });
@@ -430,16 +456,9 @@ export class ClassesService {
 
       // Kiểm tra đã có trong lớp chưa
       if (existingByEmail?.accountId) {
-        const memberInClass = await this.repo.findMember(
-          classId,
-          existingByEmail.accountId,
-        );
-        if (memberInClass && memberInClass.removedAt === null) {
+        if (ctx.activeMemberAccountIds.has(existingByEmail.accountId)) {
           items.push({
-            row,
-            studentId,
-            name,
-            email,
+            row, studentId, name, email,
             outcome: 'ALREADY_IN_CLASS',
             message: 'Sinh viên đã ở trong lớp này',
           });
@@ -448,23 +467,17 @@ export class ClassesService {
         }
       }
 
-      const account = await this.repo.findAccountByEmail(email);
+      const account = ctx.accountByEmail.get(email);
       if (account) {
         items.push({
-          row,
-          studentId,
-          name,
-          email,
+          row, studentId, name, email,
           outcome: 'EXISTING_ACCOUNT',
           message: 'Đã có tài khoản Aquora (sẽ thêm vào lớp)',
         });
         validCount++;
       } else {
         items.push({
-          row,
-          studentId,
-          name,
-          email,
+          row, studentId, name, email,
           outcome: 'VALID',
           message: 'Hợp lệ (tài khoản mới, sẽ gửi email kích hoạt)',
         });
@@ -472,12 +485,24 @@ export class ClassesService {
       }
     }
 
-    return {
-      total: students.length,
-      validCount,
-      errorCount,
-      items,
-    };
+    return { total: students.length, validCount, errorCount, items };
+  }
+
+  /** Xem trước kết quả nhập sinh viên vào lớp (F11, SCRUM-146). */
+  async previewImportStudents(
+    user: AuthUser,
+    classId: string,
+    dto: ImportStudentsDto,
+  ): Promise<ImportStudentsPreviewResponse> {
+    const classroom = await this.findOwned(user, classId);
+    this.assertNotArchived(classroom.archivedAt !== null);
+
+    const ctx = await this.loadImportContext(
+      classroom.orgId,
+      classId,
+      dto.students,
+    );
+    return this.validateStudents(dto.students, ctx);
   }
 
   /** Nhập danh sách sinh viên vào lớp (F11, SCRUM-146). */
@@ -490,13 +515,24 @@ export class ClassesService {
     this.assertNotArchived(classroom.archivedAt !== null);
     const orgId = classroom.orgId;
 
-    const preview = await this.previewImportStudents(user, classId, dto);
+    const ctx = await this.loadImportContext(orgId, classId, dto.students);
+    const preview = this.validateStudents(dto.students, ctx);
+
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS);
 
     let totalAdded = 0;
     let newAccountsCreated = 0;
     let alreadyInClass = 0;
+
+    // Phase 1: tạo tài khoản Supabase cho sinh viên mới (phải nằm ngoài transaction DB)
+    interface ImportAction {
+      item: ImportPreviewItem;
+      accountId: string;
+      token: string | null;
+      tokenHash: string | null;
+    }
+    const actions: ImportAction[] = [];
 
     for (const item of preview.items) {
       if (item.outcome === 'ALREADY_IN_CLASS') {
@@ -507,31 +543,27 @@ export class ClassesService {
         continue;
       }
 
-      const account = await this.repo.findAccountByEmail(item.email);
+      const account = ctx.accountByEmail.get(item.email.toLowerCase());
       let accountId = account?.id;
       let token: string | null = null;
       let tokenHash: string | null = null;
 
       if (!accountId) {
-        // Sinh viên chưa có tài khoản: tạo tài khoản chờ kích hoạt (TH2)
+        // Sinh viên chưa có tài khoản: tạo qua Supabase (TH2)
         if (this.supabase?.isConfigured) {
           try {
-            const res = (await this.supabase.createUser({
+            accountId = await this.supabase.createUser({
               email: item.email,
               name: item.name,
               emailConfirmed: true,
-            })) as unknown;
-            accountId =
-              typeof res === 'string' ? res : (res as { id?: string })?.id;
+            });
           } catch {
-            accountId = randomUUID();
+            // Supabase fail: bỏ qua dòng này, không tạo orphan record
+            continue;
           }
         } else {
-          accountId = randomUUID();
-        }
-
-        if (!accountId) {
-          accountId = randomUUID();
+          // Không có Supabase: bỏ qua vì không thể tạo tài khoản thật
+          continue;
         }
 
         token = newToken();
@@ -539,25 +571,41 @@ export class ClassesService {
         newAccountsCreated++;
       }
 
-      await this.repo.importStudentToClass({
-        orgId,
-        classId,
-        accountId,
-        studentId: item.studentId,
-        name: item.name,
-        email: item.email,
-        status: token ? 'INACTIVE' : 'JOINED',
-        invitedById: user.id,
-        at: now,
-        expiresAt,
-        activationTokenHash: tokenHash,
-      });
+      actions.push({ item, accountId, token, tokenHash });
+    }
 
-      totalAdded++;
+    // Phase 2: ghi DB trong một transaction duy nhất
+    const batchParams = actions.map((a) => ({
+      orgId,
+      classId,
+      accountId: a.accountId,
+      studentId: a.item.studentId,
+      name: a.item.name,
+      email: a.item.email,
+      status: (a.token ? 'INACTIVE' : 'JOINED') as 'INACTIVE' | 'JOINED',
+      invitedById: user.id,
+      at: now,
+      expiresAt,
+      activationTokenHash: a.tokenHash,
+    }));
+
+    const results =
+      batchParams.length > 0
+        ? await this.repo.importStudentsToClassBatch(batchParams)
+        : [];
+
+    totalAdded = results.length;
+
+    // Phase 3: phát event và gửi email SAU KHI transaction thành công
+    const pendingEmails: MailMessage[] = [];
+
+    for (let i = 0; i < actions.length; i++) {
+      const { item, accountId, token } = actions[i];
+      const { orgMemberId } = results[i];
 
       if (token && this.events) {
         const event: InvitationCreatedEvent = {
-          memberId: accountId,
+          memberId: orgMemberId,
           orgId,
           orgName: classroom.org.name,
           email: item.email,
@@ -577,13 +625,21 @@ export class ClassesService {
           });
         }
         if (this.mail) {
-          await this.mail.send({
+          pendingEmails.push({
             to: item.email,
             subject: `Bạn được thêm vào lớp ${classroom.name}`,
             text: `Giảng viên ${user.name} đã thêm bạn vào lớp ${classroom.name} thuộc ${classroom.org.name}.\nHãy đăng nhập Aquora để vào lớp học.`,
           });
         }
       }
+    }
+
+    // Gửi email ngoài transaction, fire-and-forget để không block response
+    if (pendingEmails.length > 0 && this.mail) {
+      const mailService = this.mail;
+      Promise.all(pendingEmails.map((m) => mailService.send(m))).catch(
+        () => undefined,
+      );
     }
 
     return {

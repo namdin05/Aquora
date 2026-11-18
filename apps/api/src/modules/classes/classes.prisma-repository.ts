@@ -217,6 +217,127 @@ export class ClassesPrismaRepository implements ClassesRepository {
     });
   }
 
+  findOrgMembersByStudentIds(
+    orgId: string,
+    studentIds: string[],
+  ): Promise<OrgMemberStudentInfo[]> {
+    if (studentIds.length === 0) return Promise.resolve([]);
+    return this.prisma.db.orgMember.findMany({
+      where: { orgId, studentId: { in: studentIds } },
+      select: {
+        id: true,
+        orgId: true,
+        accountId: true,
+        studentId: true,
+        email: true,
+        name: true,
+        status: true,
+        activationTokenHash: true,
+      },
+    });
+  }
+
+  findOrgMembersByEmails(
+    orgId: string,
+    emails: string[],
+  ): Promise<OrgMemberStudentInfo[]> {
+    if (emails.length === 0) return Promise.resolve([]);
+    return this.prisma.db.orgMember.findMany({
+      where: { orgId, email: { in: emails, mode: 'insensitive' } },
+      select: {
+        id: true,
+        orgId: true,
+        accountId: true,
+        studentId: true,
+        email: true,
+        name: true,
+        status: true,
+        activationTokenHash: true,
+      },
+    });
+  }
+
+  findAccountsByEmails(
+    emails: string[],
+  ): Promise<Pick<Account, 'id' | 'name' | 'email'>[]> {
+    if (emails.length === 0) return Promise.resolve([]);
+    return this.prisma.db.account.findMany({
+      where: { email: { in: emails, mode: 'insensitive' } },
+      select: { id: true, name: true, email: true },
+    });
+  }
+
+  private async importOneStudent(
+    tx: Parameters<Parameters<typeof this.prisma.db.$transaction>[0]>[0],
+    params: {
+      orgId: string;
+      classId: string;
+      accountId: string;
+      studentId: string;
+      name: string;
+      email: string;
+      status: MemberStatus;
+      invitedById: string;
+      at: Date;
+      expiresAt: Date;
+      activationTokenHash: string | null;
+    },
+  ): Promise<{ isNewMember: boolean; orgMemberId: string }> {
+    const existingOrgMember = await tx.orgMember.findFirst({
+      where: {
+        orgId: params.orgId,
+        email: { equals: params.email, mode: 'insensitive' },
+      },
+    });
+
+    let isNewMember = false;
+    let orgMemberId: string;
+    if (!existingOrgMember) {
+      isNewMember = true;
+      const created = await tx.orgMember.create({
+        data: {
+          orgId: params.orgId,
+          accountId: params.accountId,
+          studentId: params.studentId,
+          name: params.name,
+          email: params.email.toLowerCase(),
+          role: 'LEARNER',
+          status: params.status,
+          invitedById: params.invitedById,
+          invitedAt: params.at,
+          expiresAt: params.expiresAt,
+          activationTokenHash: params.activationTokenHash,
+        },
+      });
+      orgMemberId = created.id;
+    } else {
+      orgMemberId = existingOrgMember.id;
+      if (!existingOrgMember.studentId && params.studentId) {
+        await tx.orgMember.update({
+          where: { id: existingOrgMember.id },
+          data: { studentId: params.studentId },
+        });
+      }
+    }
+
+    await tx.classMember.upsert({
+      where: {
+        classId_accountId: {
+          classId: params.classId,
+          accountId: params.accountId,
+        },
+      },
+      create: {
+        classId: params.classId,
+        accountId: params.accountId,
+        joinedAt: params.at,
+      },
+      update: { removedAt: null, joinedAt: params.at },
+    });
+
+    return { isNewMember, orgMemberId };
+  }
+
   async importStudentToClass(params: {
     orgId: string;
     classId: string;
@@ -229,56 +350,33 @@ export class ClassesPrismaRepository implements ClassesRepository {
     at: Date;
     expiresAt: Date;
     activationTokenHash: string | null;
-  }): Promise<{ isNewMember: boolean }> {
+  }): Promise<{ isNewMember: boolean; orgMemberId: string }> {
+    return this.prisma.db.$transaction((tx) =>
+      this.importOneStudent(tx, params),
+    );
+  }
+
+  async importStudentsToClassBatch(
+    paramsList: {
+      orgId: string;
+      classId: string;
+      accountId: string;
+      studentId: string;
+      name: string;
+      email: string;
+      status: MemberStatus;
+      invitedById: string;
+      at: Date;
+      expiresAt: Date;
+      activationTokenHash: string | null;
+    }[],
+  ): Promise<{ isNewMember: boolean; orgMemberId: string }[]> {
     return this.prisma.db.$transaction(async (tx) => {
-      const existingOrgMember = await tx.orgMember.findFirst({
-        where: {
-          orgId: params.orgId,
-          email: { equals: params.email, mode: 'insensitive' },
-        },
-      });
-
-      let isNewMember = false;
-      if (!existingOrgMember) {
-        isNewMember = true;
-        await tx.orgMember.create({
-          data: {
-            orgId: params.orgId,
-            accountId: params.accountId,
-            studentId: params.studentId,
-            name: params.name,
-            email: params.email.toLowerCase(),
-            role: 'LEARNER',
-            status: params.status,
-            invitedById: params.invitedById,
-            invitedAt: params.at,
-            expiresAt: params.expiresAt,
-            activationTokenHash: params.activationTokenHash,
-          },
-        });
-      } else if (!existingOrgMember.studentId && params.studentId) {
-        await tx.orgMember.update({
-          where: { id: existingOrgMember.id },
-          data: { studentId: params.studentId },
-        });
+      const results: { isNewMember: boolean; orgMemberId: string }[] = [];
+      for (const params of paramsList) {
+        results.push(await this.importOneStudent(tx, params));
       }
-
-      await tx.classMember.upsert({
-        where: {
-          classId_accountId: {
-            classId: params.classId,
-            accountId: params.accountId,
-          },
-        },
-        create: {
-          classId: params.classId,
-          accountId: params.accountId,
-          joinedAt: params.at,
-        },
-        update: { removedAt: null, joinedAt: params.at },
-      });
-
-      return { isNewMember };
+      return results;
     });
   }
 

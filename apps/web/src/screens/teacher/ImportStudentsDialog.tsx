@@ -184,8 +184,8 @@ export function ImportStudentsDialog({
     const file = e.target.files?.[0];
     if (!file) return;
 
-    if (!file.name.endsWith('.csv') && !file.name.endsWith('.xlsx')) {
-      toast('Vui lòng chọn file định dạng .csv hoặc .xlsx', 'danger');
+    if (!file.name.endsWith('.csv')) {
+      toast('Vui lòng chọn file định dạng .csv', 'danger');
       return;
     }
 
@@ -309,13 +309,13 @@ export function ImportStudentsDialog({
                 {fileName ? fileName : 'Chọn file danh sách sinh viên'}
               </p>
               <p className="sm muted" style={{ marginTop: 4 }}>
-                Hỗ trợ định dạng .csv hoặc .xlsx (tối đa 500 dòng)
+                Hỗ trợ định dạng .csv (tối đa 500 dòng)
               </p>
             </div>
             <input
               id={fileInputId}
               type="file"
-              accept=".csv,.xlsx"
+              accept=".csv"
               style={{ display: 'none' }}
               onChange={(e) => void handleFileChange(e)}
             />
@@ -370,7 +370,7 @@ export function ImportStudentsDialog({
               <input
                 id={fileInputId}
                 type="file"
-                accept=".csv,.xlsx"
+                accept=".csv"
                 style={{ display: 'none' }}
                 onChange={(e) => void handleFileChange(e)}
               />

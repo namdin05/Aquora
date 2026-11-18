@@ -130,7 +130,24 @@ export interface ClassesRepository {
     email: string,
   ): Promise<Pick<Account, 'id' | 'name' | 'email'> | null>;
 
-  /** Thêm hoặc cập nhật sinh viên vào tổ chức và đưa vào lớp. */
+  /** Batch: tìm tất cả thành viên tổ chức theo danh sách MSSV. */
+  findOrgMembersByStudentIds(
+    orgId: string,
+    studentIds: string[],
+  ): Promise<OrgMemberStudentInfo[]>;
+
+  /** Batch: tìm tất cả thành viên tổ chức theo danh sách email. */
+  findOrgMembersByEmails(
+    orgId: string,
+    emails: string[],
+  ): Promise<OrgMemberStudentInfo[]>;
+
+  /** Batch: tìm tất cả tài khoản theo danh sách email. */
+  findAccountsByEmails(
+    emails: string[],
+  ): Promise<Pick<Account, 'id' | 'name' | 'email'>[]>;
+
+  /** Thêm hoặc cập nhật sinh viên vào tổ chức và đưa vào lớp. Trả orgMemberId để phát event đúng. */
   importStudentToClass(params: {
     orgId: string;
     classId: string;
@@ -143,7 +160,24 @@ export interface ClassesRepository {
     at: Date;
     expiresAt: Date;
     activationTokenHash: string | null;
-  }): Promise<{ isNewMember: boolean }>;
+  }): Promise<{ isNewMember: boolean; orgMemberId: string }>;
+
+  /** Nhập nhiều sinh viên trong một transaction. */
+  importStudentsToClassBatch(
+    paramsList: {
+      orgId: string;
+      classId: string;
+      accountId: string;
+      studentId: string;
+      name: string;
+      email: string;
+      status: MemberStatus;
+      invitedById: string;
+      at: Date;
+      expiresAt: Date;
+      activationTokenHash: string | null;
+    }[],
+  ): Promise<{ isNewMember: boolean; orgMemberId: string }[]>;
 
   /** Tìm danh sách sinh viên chưa kích hoạt trong lớp kèm thông tin org_members. */
   findUnactivatedMembers(

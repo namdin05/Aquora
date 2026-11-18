@@ -124,7 +124,7 @@ export class ClassesController {
     return this.classes.listMembers(user, classId);
   }
 
-  @Get('classes/:classId/members/template')
+  @Get('classes/members/template')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   @Header(
     'Content-Disposition',
