@@ -163,21 +163,33 @@ Cột **Quyền**: Mở (không cần đăng nhập), Đăng nhập (mọi tài 
 
 ### Classes (E4, SCRUM-92)
 
-| Phương thức | Đường dẫn                                | Quyền      | Việc                                              | Màn, quy tắc           |
-| ----------- | ---------------------------------------- | ---------- | ------------------------------------------------- | ---------------------- |
-| GET         | `/class-enrollments/{code}`              | Mở         | Tra cứu mã lớp cho link/QR, chỉ trả id và tên lớp | S-02; BR-CLS-02, RB-21 |
-| GET         | `/classes`                               | GV-TC      | Lớp tôi dạy (lọc `archived`)                      | T-11; RB-46            |
-| POST        | `/classes`                               | GV-TC      | Tạo lớp, sinh mã                                  | T-11; BR-09            |
-| GET         | `/classes/{classId}`                     | Chủ sở hữu | Chi tiết lớp                                      | T-12                   |
-| PATCH       | `/classes/{classId}`                     | Chủ sở hữu | Đổi tên                                           | T-12                   |
-| POST        | `/classes/{classId}/archive`             | Chủ sở hữu | Lưu trữ lớp                                       | T-12; RB-21            |
-| POST        | `/classes/{classId}/rotate-code`         | Chủ sở hữu | Đổi mã, mã cũ hết hiệu lực                        | T-12; RB-21            |
-| GET         | `/classes/{classId}/members`             | Chủ sở hữu | Danh sách lớp                                     | T-12                   |
-| DELETE      | `/classes/{classId}/members/{accountId}` | Chủ sở hữu | Loại người học khỏi lớp                           | T-12; RB-23            |
-| POST        | `/class-enrollments`                     | NH-TC      | Vào lớp bằng mã (gọi lặp không tạo trùng)         | S-02; RB-21, RB-46     |
-| GET         | `/me/classes`                            | NH-TC      | Lớp của tôi                                       | S-11                   |
+| Phương thức | Đường dẫn                                                  | Quyền      | Việc                                                         | Màn, quy tắc           |
+| ----------- | ---------------------------------------------------------- | ---------- | ------------------------------------------------------------ | ---------------------- |
+| GET         | `/class-enrollments/{code}`                                | Mở         | Tra cứu mã lớp cho link/QR, chỉ trả id và tên lớp            | S-02; BR-CLS-02, RB-21 |
+| GET         | `/classes`                                                 | GV-TC      | Lớp tôi dạy (lọc `archived`)                                 | T-11; RB-46            |
+| POST        | `/classes`                                                 | GV-TC      | Tạo lớp, sinh mã                                             | T-11; BR-09            |
+| GET         | `/classes/{classId}`                                       | Chủ sở hữu | Chi tiết lớp                                                 | T-12                   |
+| PATCH       | `/classes/{classId}`                                       | Chủ sở hữu | Đổi tên                                                      | T-12                   |
+| POST        | `/classes/{classId}/archive`                               | Chủ sở hữu | Lưu trữ lớp                                                  | T-12; RB-21            |
+| POST        | `/classes/{classId}/rotate-code`                           | Chủ sở hữu | Đổi mã, mã cũ hết hiệu lực                                   | T-12; RB-21            |
+| GET         | `/classes/{classId}/members`                               | Chủ sở hữu | Danh sách lớp                                                | T-12                   |
+| DELETE      | `/classes/{classId}/members/{accountId}`                   | Chủ sở hữu | Loại người học khỏi lớp                                      | T-12; RB-23            |
+| GET         | `/classes/members/template`                                | Mở         | Tải file mẫu CSV danh sách sinh viên                         | F11                    |
+| POST        | `/classes/{classId}/members/import/preview`                | Chủ sở hữu | Xem trước danh sách sinh viên nhập vào lớp (tối đa 500)      | F11; SCRUM-146         |
+| POST        | `/classes/{classId}/members/import`                        | Chủ sở hữu | Nhập sinh viên vào lớp theo danh sách (tối đa 500)           | F11; SCRUM-146         |
+| POST        | `/classes/{classId}/members/{accountId}/resend-activation` | Chủ sở hữu | Gửi lại email kích hoạt cho một sinh viên chưa kích hoạt     | F11; SCRUM-146         |
+| POST        | `/classes/{classId}/members/resend-all-activations`        | Chủ sở hữu | Gửi lại email kích hoạt cho toàn bộ sinh viên chưa kích hoạt | F11; SCRUM-146         |
+| POST        | `/class-enrollments`                                       | NH-TC      | Vào lớp bằng mã (gọi lặp không tạo trùng)                    | S-02; RB-21, RB-46     |
+| GET         | `/me/classes`                                              | NH-TC      | Lớp của tôi                                                  | S-11                   |
 
 `GET /class-enrollments/{code}` chuẩn hóa mã không phân biệt hoa thường và trả `200` với `{ "id": "…", "name": "CSC10004 · Nhóm 2" }` khi mã hợp lệ. Mã không tồn tại hoặc đã bị đổi trả `404 CLASS_CODE_INVALID`; lớp đã lưu trữ trả `409 CLASS_ARCHIVED`. Endpoint không trả roster, email, tên giáo viên hay thông tin tổ chức. Hạ tầng hiện chưa có bộ giới hạn tần suất production-grade theo IP; cần đặt rate-limit ở reverse proxy/API gateway trước khi mở public production (xem blocker của SCRUM-79).
+
+Nhập sinh viên vào lớp (F11, SCRUM-146):
+
+- Tải file mẫu qua `GET /classes/members/template` (hoặc frontend tự sinh CSV), tối đa 500 dòng một lần nhập.
+- `POST /classes/{classId}/members/import/preview`: kiểm tra và phân loại từng dòng theo kết quả `outcome` (`VALID`, `EXISTING_ACCOUNT`, `ALREADY_IN_CLASS`, `DUPLICATE_IN_FILE`, `DUPLICATE_STUDENT_ID_DIFF_EMAIL`, `INVALID_EMAIL`, `MISSING_STUDENT_ID`, `MISSING_NAME`). MSSV duy nhất trong tổ chức; cùng MSSV khác email thì báo lỗi.
+- `POST /classes/{classId}/members/import`: thực hiện ghi nhận danh sách. Sinh viên chưa có tài khoản sẽ được tạo tài khoản chờ kích hoạt (`status: INACTIVE`), thêm vào tổ chức với vai trò `LEARNER`, gán vào lớp và bắn sự kiện `invitation.created` kèm token kích hoạt (F12). Sinh viên đã có tài khoản sẽ được thêm thẳng vào lớp (`status: JOINED`), nhận thông báo trong ứng dụng và email thông báo. Nếu sinh viên được thêm vào nhiều lớp thì chỉ một tài khoản và chỉ kích hoạt một lần. Nhập lại cùng file không tạo trùng.
+- `POST /classes/{classId}/members/{accountId}/resend-activation` và `POST /classes/{classId}/members/resend-all-activations`: cập nhật token kích hoạt mới và gửi lại email kích hoạt cho một hoặc toàn bộ sinh viên chưa kích hoạt trong lớp.
 
 ### Assignments (E5, SCRUM-93)
 
