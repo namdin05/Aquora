@@ -1,11 +1,13 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
+  isGradedType,
   type ActivityReport,
   type ActivityView,
   type HistoryItem,
   type LeaderboardView,
   type Paginated,
-  type QuestionSnapshot,
+  type AnyQuestionSnapshot,
+  type AnswerValue,
 } from '@aquora/contracts';
 import {
   defaultScorer,
@@ -37,24 +39,31 @@ import {
 } from './reports.repository';
 
 /** Bản chụp câu hỏi lưu dạng Json; dữ liệu cũ hoặc hỏng thì coi như không có câu nào. */
-function toQuestionSnapshots(value: unknown): QuestionSnapshot[] {
-  return Array.isArray(value) ? (value as QuestionSnapshot[]) : [];
+function toQuestionSnapshots(value: unknown): AnyQuestionSnapshot[] {
+  return Array.isArray(value) ? (value as AnyQuestionSnapshot[]) : [];
 }
 
 /** Đáp án lưu trong DB chỉ có dòng cho câu đã tương tác; dựng lại mảng theo questionIndex. */
 function choicesByQuestionIndex(
-  questions: readonly QuestionSnapshot[],
-  answers: readonly { questionIndex: number; choice: number | null }[],
-): (number | null)[] {
+  questions: readonly AnyQuestionSnapshot[],
+  answers: readonly {
+    questionIndex: number;
+    choice: number | null;
+    response?: unknown;
+  }[],
+): (number | AnswerValue | null)[] {
   return questions.map(
     (_, index) =>
-      answers.find((a) => a.questionIndex === index)?.choice ?? null,
+      (answers.find((a) => a.questionIndex === index)
+        ?.response as AnswerValue | null) ??
+      answers.find((a) => a.questionIndex === index)?.choice ??
+      null,
   );
 }
 
 function toQuestionStats(
-  questions: readonly QuestionSnapshot[],
-  participantChoices: readonly (readonly (number | null)[])[],
+  questions: readonly AnyQuestionSnapshot[],
+  participantChoices: readonly (readonly (number | AnswerValue | null)[])[],
   denominator: number,
 ) {
   return questions.map((question, index) =>
@@ -124,7 +133,7 @@ export function rankRows<T extends { score: number }>(
  * Mô-đun này không có hàm mẫu đã làm: đọc list() và get() ở quizzes.service.ts trước khi viết.
  * Dùng sẵn: paginate, toSkipTake (common/http/paginated.ts); hashToken (common/auth/participant-token.decorator.ts);
  * AppError (common/errors/app-error.ts); các hàm đổi dữ liệu ở reports.mapper.ts.
- * Bản chụp câu hỏi (`questions` Json của live và bài giao) ép kiểu sang QuestionSnapshot[] trước khi chấm.
+ * Bản chụp câu hỏi (`questions` Json của live và bài giao) ép kiểu sang AnyQuestionSnapshot[] trước khi chấm.
  */
 @Injectable()
 export class ReportsService {
@@ -234,6 +243,15 @@ export class ReportsService {
 
     return {
       sessionId: session.id,
+      ...(questions.some(
+        (question) => !isGradedType(question.type ?? 'SINGLE_CHOICE'),
+      )
+        ? {
+            gradedQuestionCount: questions.filter((question) =>
+              isGradedType(question.type ?? 'SINGLE_CHOICE'),
+            ).length,
+          }
+        : {}),
       rows: visible.rows.map(toRow),
       me: visible.me ? toRow(visible.me) : null,
       total: ranked.length,
@@ -294,6 +312,15 @@ export class ReportsService {
       className: session.classroom?.name ?? null,
       advanceMode: session.advanceMode,
       questionCount: questions.length,
+      ...(questions.some(
+        (question) => !isGradedType(question.type ?? 'SINGLE_CHOICE'),
+      )
+        ? {
+            gradedQuestionCount: questions.filter((question) =>
+              isGradedType(question.type ?? 'SINGLE_CHOICE'),
+            ).length,
+          }
+        : {}),
       denominator,
       recipientCount: null,
       averageScore: averageScoreOf(
@@ -303,7 +330,9 @@ export class ReportsService {
       averageAccuracy: averageAccuracyOf(
         scored.map(({ result }) => result),
         denominator,
-        questions.length,
+        questions.filter((question) =>
+          isGradedType(question.type ?? 'SINGLE_CHOICE'),
+        ).length,
       ),
       participants: rankRows(participantRows),
       questions: toQuestionStats(

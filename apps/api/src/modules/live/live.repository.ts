@@ -1,6 +1,7 @@
 import type {
   AvatarInput,
-  QuestionSnapshot,
+  AnyQuestionSnapshot,
+  AnswerValue,
   LiveForm,
   LiveFormAnswers,
 } from '@aquora/contracts';
@@ -45,7 +46,7 @@ export interface CreateLiveData {
   questionDuration: number;
   pin: string;
   /** Bản chụp câu hỏi lúc mở (RB-04), ghi vào cột Json questions. */
-  questions: QuestionSnapshot[];
+  questions: AnyQuestionSnapshot[];
 }
 
 export interface NewParticipantData {
@@ -73,7 +74,8 @@ export interface ParticipantProgress {
 export interface LiveAnswerData {
   participantId: string;
   questionIndex: number;
-  choice: number;
+  choice: number | null;
+  response?: AnswerValue;
   correct: boolean;
   /** POINTS_PER_CORRECT nếu đúng, 0 nếu sai; không có điểm tốc độ (RB-17). */
   points: number;
@@ -89,6 +91,12 @@ export const LIVE_REPOSITORY = Symbol('LIVE_REPOSITORY');
  * Hàm ghi có điều kiện (trả boolean) là "so sánh rồi ghi": trả false khi dữ liệu đã đổi, service tự xử lý.
  */
 export interface LiveRepository {
+  hideAnswer(
+    sessionId: string,
+    participantId: string,
+    index: number,
+    at: Date | null,
+  ): Promise<boolean>;
   // ---------- Dữ liệu của mô-đun khác (chỉ đọc) ----------
 
   /** Quiz kèm câu hỏi theo position; null nếu không có. */

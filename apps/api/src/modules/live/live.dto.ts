@@ -163,11 +163,19 @@ export class UpdateParticipantDto implements UpdateParticipantRequest {
 }
 
 export class LiveAnswerDto implements LiveAnswerRequest {
+  @Allow()
+  response?: import('@aquora/contracts').AnswerValue;
   @ApiProperty({ minimum: 0, maximum: 3, description: 'Lựa chọn 0 đến 3' })
+  @IsOptional()
   @IsInt()
   @Min(0, { message: 'Lựa chọn từ 0 đến 3.' })
   @Max(3, { message: 'Lựa chọn từ 0 đến 3.' })
-  choice!: number;
+  choice?: number;
+}
+
+export class ModerateLiveAnswerDto {
+  @IsBoolean()
+  hidden!: boolean;
 }
 
 export class NextQuestionDto implements NextQuestionRequest {

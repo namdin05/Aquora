@@ -48,6 +48,7 @@ export interface LeaderboardRow {
 
 /** GET /live-sessions/{id}/leaderboard: host thấy toàn bộ; người chơi thấy top 10 và hạng mình (RB-29). */
 export interface LeaderboardView {
+  gradedQuestionCount?: number;
   sessionId: Id;
   rows: LeaderboardRow[];
   me: LeaderboardRow | null;
@@ -85,6 +86,7 @@ export interface ParticipantResultRow {
  * Chỉ chủ hoạt động, sau ENDED hoặc CLOSED; bài OPEN trả RESULT_NOT_PUBLISHED.
  */
 export interface ActivityReport {
+  gradedQuestionCount?: number;
   activityId: Id;
   type: ActivityType;
   title: string;

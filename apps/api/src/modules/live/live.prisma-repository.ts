@@ -26,6 +26,19 @@ const withQuizTitle = { quiz: { select: { title: true } } } as const;
 export class LivePrismaRepository implements LiveRepository {
   constructor(private readonly prisma: PrismaService) {}
 
+  async hideAnswer(
+    sessionId: string,
+    participantId: string,
+    questionIndex: number,
+    hiddenAt: Date | null,
+  ) {
+    const result = await this.prisma.db.liveAnswer.updateMany({
+      where: { participantId, questionIndex, participant: { sessionId } },
+      data: { hiddenAt },
+    });
+    return result.count === 1;
+  }
+
   findQuizForSnapshot(quizId: string): Promise<QuizForSnapshot | null> {
     return this.prisma.db.quiz.findUnique({
       where: { id: quizId },
@@ -395,7 +408,14 @@ export class LivePrismaRepository implements LiveRepository {
           'ANSWER_LOCKED',
           'Câu hỏi đã khoá hoặc chưa được mở.',
         );
-      const answer = await tx.liveAnswer.create({ data });
+      const answer = await tx.liveAnswer.create({
+        data: {
+          ...data,
+          response: data.response
+            ? (data.response as unknown as Prisma.InputJsonValue)
+            : Prisma.JsonNull,
+        },
+      });
       return { answer, created: true };
     });
   }

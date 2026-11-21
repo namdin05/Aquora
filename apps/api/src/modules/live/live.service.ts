@@ -1,7 +1,15 @@
 import { Inject, Injectable } from '@nestjs/common';
 import { randomInt } from 'node:crypto';
 import { EventEmitter2 } from '@nestjs/event-emitter';
-import { defaultScorer } from '../../common/scoring';
+import {
+  gradeAnswer,
+  validateAnswerValue,
+  POINTS_PER_CORRECT,
+} from '@aquora/contracts';
+import {
+  toQuestionSnapshot,
+  toQuestionForPlayer as questionForPlayer,
+} from '../../common/questions';
 import type {
   CreateLiveResponse,
   JoinLiveResponse,
@@ -374,17 +382,16 @@ export class LiveService {
           );
       }
     } else this.policy.assertCanCreateOpen(user);
-    const questions = quiz.questions.map((q) => ({
-      text: q.text,
-      options: q.options as [string, string, string, string],
-      correctIndex: q.correctIndex,
-    }));
-    if (!questions.length || questions.some((q) => q.correctIndex === null))
+    if (!quiz.questions.length)
       throw new AppError('QUIZ_INVALID', 'Quiz chưa có câu hỏi hợp lệ.');
-    const snapshot = questions.map((q) => ({
-      ...q,
-      correctIndex: q.correctIndex as number,
-    }));
+    let snapshot;
+    try {
+      snapshot = quiz.questions.map((q) =>
+        toQuestionSnapshot({ ...q, type: q.type ?? 'SINGLE_CHOICE' }),
+      );
+    } catch {
+      throw new AppError('QUIZ_INVALID', 'Quiz chưa có câu hỏi hợp lệ.');
+    }
     for (let attempt = 0; attempt < 20; attempt++) {
       const pin = newPin();
       if (await this.repo.isPinInUse(pin)) continue;
@@ -645,6 +652,134 @@ export class LiveService {
   }
 
   // ---------- Người chơi (khách hoặc tài khoản) ----------
+
+  async questionResults(
+    user: AuthUser,
+    sessionId: string,
+    index: number,
+  ): Promise<import('@aquora/contracts').LiveQuestionResults> {
+    const session = await this.findHostedSession(user, sessionId);
+    const question = readSnapshot(session)[index];
+    if (!question) throw new AppError('NOT_FOUND', 'Không tìm thấy câu hỏi.');
+    const now = this.clock.now();
+    const participants = await this.repo.listActiveParticipants(sessionId);
+    const unlocked =
+      session.status !== 'ENDED' &&
+      (session.advanceMode === 'TEACHER'
+        ? session.currentIndex === null ||
+          index > session.currentIndex ||
+          (index === session.currentIndex &&
+            (!session.questionStartedAt ||
+              now.getTime() <
+                session.questionStartedAt.getTime() +
+                  session.questionDuration * 1000))
+        : participants.some(
+            (person) =>
+              !person.finishedAt &&
+              (person.currentIndex < index ||
+                (person.currentIndex === index &&
+                  !!person.questionStartedAt &&
+                  now.getTime() <
+                    person.questionStartedAt.getTime() +
+                      session.questionDuration * 1000)),
+          ));
+    if (unlocked)
+      throw new AppError(
+        'ANSWER_LOCKED',
+        'Thống kê chỉ hiển thị khi câu đã khoá.',
+      );
+    const answers = participants.flatMap((person) =>
+      person.answers.filter((answer) => answer.questionIndex === index),
+    );
+    const counts = Array.from(
+      {
+        length:
+          question.type === 'TRUE_FALSE'
+            ? 2
+            : 'options' in question
+              ? question.options.length
+              : 0,
+      },
+      () => 0,
+    );
+    const distribution = new Map<string, number>();
+    const displayed = questionForPlayer(question, index);
+    for (const answer of answers) {
+      const response = answer.response as
+        import('@aquora/contracts').AnswerValue | null;
+      const choices =
+        response && 'choices' in response ? response.choices : [answer.choice];
+      for (const choice of choices)
+        if (choice !== null && counts[choice] !== undefined) counts[choice]++;
+      let label: string | undefined;
+      if (question.type === 'FILL_IN' && response && 'text' in response)
+        label = response.text;
+      if (displayed.type === 'ORDERING' && response && 'order' in response)
+        label = response.order
+          .map((position) => displayed.items[position])
+          .join(' → ');
+      if (displayed.type === 'MATCHING' && response && 'matches' in response)
+        label = response.matches
+          .map(
+            (position, left) =>
+              `${displayed.left[left]} → ${position === null ? '—' : displayed.right[position]}`,
+          )
+          .join('; ');
+      if (label !== undefined)
+        distribution.set(label, (distribution.get(label) ?? 0) + 1);
+    }
+    return {
+      index,
+      type: question.type ?? 'SINGLE_CHOICE',
+      counts,
+      total: answers.length,
+      distribution: [...distribution].map(([label, count]) => ({
+        label,
+        count,
+      })),
+      responses:
+        question.type === 'OPEN_ENDED'
+          ? answers.flatMap((answer) => {
+              const response = answer.response as { text?: string } | null;
+              return typeof response?.text === 'string'
+                ? [
+                    {
+                      participantId: answer.participantId,
+                      text: response.text,
+                      hidden: !!answer.hiddenAt,
+                    },
+                  ]
+                : [];
+            })
+          : [],
+    };
+  }
+
+  async moderateAnswer(
+    user: AuthUser,
+    sessionId: string,
+    index: number,
+    participantId: string,
+    hidden: boolean,
+  ): Promise<void> {
+    const session = await this.findHostedSession(user, sessionId);
+    if (readSnapshot(session)[index]?.type !== 'OPEN_ENDED')
+      throw new AppError('VALIDATION_FAILED', 'Chỉ duyệt câu trả lời mở.');
+    await this.questionResults(user, sessionId, index);
+    if (
+      !(await this.repo.hideAnswer(
+        sessionId,
+        participantId,
+        index,
+        hidden ? this.clock.now() : null,
+      ))
+    )
+      throw new AppError(
+        'PARTICIPANT_NOT_FOUND',
+        'Không tìm thấy câu trả lời.',
+      );
+    this.emitChanged(sessionId, 'session.updated');
+  }
 
   /**
    * GET /live-rooms/{pin} — tìm phòng theo PIN (G-01, G-07). Route mở.
@@ -907,6 +1042,12 @@ export class LiveService {
       return {
         outcome: 'DUPLICATE',
         choice: duplicate.choice,
+        ...(duplicate.response
+          ? {
+              response:
+                duplicate.response as import('@aquora/contracts').AnswerValue,
+            }
+          : {}),
         answeredAt: duplicate.answeredAt.toISOString(),
       };
     let session = await this.repo.findSessionById(sessionId);
@@ -933,20 +1074,39 @@ export class LiveService {
     )
       throw new AppError('ANSWER_LOCKED', 'Câu hỏi đã khoá hoặc chưa được mở.');
     const snapshot = readSnapshot(session)[questionIndex];
-    if (!snapshot || dto.choice < 0 || dto.choice >= snapshot.options.length)
-      throw new AppError('ANSWER_LOCKED', 'Lựa chọn không hợp lệ.');
-    const score = defaultScorer.score([snapshot], [dto.choice]);
+    if (!snapshot) throw new AppError('ANSWER_LOCKED', 'Câu hỏi không hợp lệ.');
+    const responseValue =
+      dto.response ??
+      (dto.choice === undefined ? null : { choice: dto.choice });
+    const issues = validateAnswerValue(snapshot, responseValue);
+    if (issues.length)
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Câu trả lời chưa hợp lệ.',
+        issues.map((message) => ({ field: 'response', message })),
+      );
+    const grade = gradeAnswer(snapshot, responseValue);
     const result = await this.repo.insertAnswerIfAbsent({
       participantId: me.id,
       questionIndex,
-      choice: dto.choice,
-      correct: score.correct === 1,
-      points: score.points,
+      choice:
+        responseValue && 'choice' in responseValue
+          ? responseValue.choice
+          : null,
+      response: responseValue ?? undefined,
+      correct: grade === 'CORRECT',
+      points: grade === 'CORRECT' ? POINTS_PER_CORRECT : 0,
       answeredAt: now,
     });
     const response: LiveAnswerResponse = {
       outcome: result.created ? 'ACCEPTED' : 'DUPLICATE',
       choice: result.answer.choice,
+      ...(result.answer.response
+        ? {
+            response: result.answer
+              .response as import('@aquora/contracts').AnswerValue,
+          }
+        : {}),
       answeredAt: result.answer.answeredAt.toISOString(),
     };
     if (!result.created) return response;

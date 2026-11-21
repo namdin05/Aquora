@@ -1,3 +1,4 @@
+import { gradeAnswer } from '@aquora/contracts';
 import type {
   ActivityView,
   AvatarInput,
@@ -6,6 +7,8 @@ import type {
   LeaderboardRow,
   ParticipantResultRow,
   QuestionSnapshot,
+  AnyQuestionSnapshot,
+  AnswerValue,
   QuestionStat,
 } from '@aquora/contracts';
 import type { LiveParticipant } from '../../generated/prisma/client';
@@ -103,8 +106,8 @@ export function toParticipantResultRow(
  */
 export function toQuestionStat(
   index: number,
-  question: QuestionSnapshot,
-  choices: readonly (number | null | undefined)[],
+  question: AnyQuestionSnapshot,
+  choices: readonly (number | AnswerValue | null | undefined)[],
   denominator: number,
 ): QuestionStat {
   const choiceCounts: [number, number, number, number] = [0, 0, 0, 0];
@@ -114,10 +117,19 @@ export function toQuestionStat(
   for (const choice of choices) {
     if (choice !== null && choice !== undefined) {
       answeredCount++;
-      if (choice >= 0 && choice <= 3) {
-        choiceCounts[choice]++;
-      }
-      if (choice === question.correctIndex) {
+      const single =
+        typeof choice === 'number'
+          ? choice
+          : 'choice' in choice
+            ? choice.choice
+            : null;
+      if (single !== null && single >= 0 && single <= 3) choiceCounts[single]++;
+      if (
+        gradeAnswer(
+          question,
+          typeof choice === 'number' ? { choice } : choice,
+        ) === 'CORRECT'
+      ) {
         correctCount++;
       }
     }
@@ -131,7 +143,7 @@ export function toQuestionStat(
   return {
     index,
     text: question.text,
-    correctIndex: question.correctIndex,
+    correctIndex: 'correctIndex' in question ? question.correctIndex : -1,
     choiceCounts,
     answeredCount,
     correctCount,

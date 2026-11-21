@@ -1,7 +1,11 @@
 'use client';
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import type { LeaderboardView, ParticipantStateView } from '@aquora/contracts';
+import type {
+  LeaderboardView,
+  ParticipantStateView,
+  AnswerValue,
+} from '@aquora/contracts';
 import { useNavigate, useParams } from '@/lib/router';
 import { GuestShell } from '../../shells';
 import {
@@ -9,7 +13,6 @@ import {
   AvatarFace,
   Button,
   Card,
-  Choice,
   Dialog,
   Stat,
   StatusBadge,
@@ -17,7 +20,7 @@ import {
   type AvatarConfig,
 } from '../../ui';
 import { P } from '../../routes';
-import { AvatarPicker } from './common';
+import { AvatarPicker, LiveAnswerEditor } from './common';
 import { getParticipantToken, getRoomInfo, liveApi } from './api';
 
 export default function RealRoom() {
@@ -157,7 +160,7 @@ export default function RealRoom() {
       setBusy(false);
     }
   };
-  const answer = async (choice: number) => {
+  const answer = async (response: AnswerValue) => {
     if (
       !token ||
       !state?.question ||
@@ -165,7 +168,7 @@ export default function RealRoom() {
       error ||
       state.kicked ||
       state.status !== 'RUNNING' ||
-      state.myChoice !== null ||
+      state.participant.answeredCurrent ||
       !state.questionEndsAt ||
       performance.now() + clockOffset >= Date.parse(state.questionEndsAt)
     )
@@ -175,13 +178,14 @@ export default function RealRoom() {
     mutationVersion.current++;
     setBusy(true);
     try {
-      const result = await liveApi.answer(sid, token, index, choice);
+      const result = await liveApi.answerValue(sid, token, index, response);
       mutationVersion.current++;
       setState((current) =>
         current?.question?.index === index
           ? {
               ...current,
               myChoice: result.choice,
+              myResponse: result.response,
               participant: { ...current.participant, answeredCurrent: true },
             }
           : current,
@@ -259,11 +263,7 @@ export default function RealRoom() {
         ),
       )
     : 0;
-  const locked =
-    state.participant.answeredCurrent ||
-    state.myChoice !== null ||
-    seconds === 0 ||
-    !!error;
+  const locked = state.participant.answeredCurrent || seconds === 0 || !!error;
 
   return (
     <GuestShell
@@ -383,25 +383,13 @@ export default function RealRoom() {
                         : 'Hết giờ, đã khóa nhận đáp án'}
                     </p>
                     <h2>{state.question.text}</h2>
-                    <div style={{ display: 'grid', gap: 20, width: '100%' }}>
-                      {state.question.options.map((option, i) => (
-                        <Choice
-                          key={i}
-                          letter={(['a', 'b', 'c', 'd'] as const)[i]}
-                          state={
-                            state.myChoice === i
-                              ? 'locked-selected'
-                              : locked
-                                ? 'locked'
-                                : 'default'
-                          }
-                          disabled={locked || busy}
-                          onClick={() => void answer(i)}
-                        >
-                          {option}
-                        </Choice>
-                      ))}
-                    </div>
+                    <LiveAnswerEditor
+                      key={`${sid}-${state.question.index}`}
+                      question={state.question}
+                      locked={locked || state.participant.answeredCurrent}
+                      busy={busy}
+                      onSubmit={(value) => void answer(value)}
+                    />
                     {state.participant.answeredCurrent && (
                       <p>Đã ghi nhận đáp án. Đang chờ câu tiếp theo…</p>
                     )}
@@ -468,6 +456,7 @@ function FinalResult({
   questionCount: number;
 }) {
   const { me } = board;
+  questionCount = board.gradedQuestionCount ?? questionCount;
   const accuracy =
     me && questionCount > 0
       ? Math.round((me.correctCount / questionCount) * 100)
