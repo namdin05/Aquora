@@ -16,12 +16,15 @@ const round2 = (n: number) => Math.round(n * 100) / 100;
 export function toGradebookCell(
   correctCount: number,
   questionCount: number,
+  gradedQuestionCount = questionCount,
 ): GradebookCell {
   return {
     correctCount,
     score: correctCount * POINTS_PER_CORRECT,
     grade10:
-      questionCount > 0 ? round2((correctCount / questionCount) * 10) : 0,
+      gradedQuestionCount > 0
+        ? round2((correctCount / gradedQuestionCount) * 10)
+        : 0,
   };
 }
 
@@ -43,6 +46,7 @@ export function toGradebookColumn(
     title: activity.title,
     publishedAt: activity.publishedAt.toISOString(),
     questionCount: activity.questionCount,
+    gradedQuestionCount: activity.gradedQuestionCount,
   };
 }
 
@@ -67,7 +71,11 @@ export function toClassGradebook(
         const correct = lookup[k].get(s.accountId);
         return correct === undefined
           ? null
-          : toGradebookCell(correct, a.questionCount);
+          : toGradebookCell(
+              correct,
+              a.questionCount,
+              a.gradedQuestionCount ?? a.questionCount,
+            );
       });
       return {
         accountId: s.accountId,
