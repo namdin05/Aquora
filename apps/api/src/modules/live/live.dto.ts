@@ -80,7 +80,7 @@ export class CreateLiveDto implements CreateLiveRequest {
   @ApiProperty({
     enum: LIVE_KINDS,
     description:
-      'OPEN: ai có PIN cũng vào. CLASS: chỉ người trong danh sách lớp (RB-22).',
+      'OPEN: nhập tên. CLASS: vào bằng PIN và biểu mẫu, gắn kết quả theo MSSV (F14).',
   })
   @IsIn(LIVE_KINDS)
   kind!: LiveKind;
@@ -133,6 +133,10 @@ export class LiveRoomParamsDto {
 }
 
 export class JoinLiveDto implements JoinLiveRequest {
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  participantToken?: string;
   @Allow()
   @ApiPropertyOptional({ description: 'Giá trị biểu mẫu vào live lớp.' })
   formAnswers?: LiveFormAnswers;
