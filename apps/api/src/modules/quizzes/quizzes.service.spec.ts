@@ -1,4 +1,5 @@
 import { Test } from '@nestjs/testing';
+import * as ExcelJS from 'exceljs';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { AppError } from '../../common/errors/app-error';
 import { Prisma } from '../../generated/prisma/client';
@@ -77,6 +78,7 @@ async function setup() {
     findRevisionOf: jest.fn(),
     countActivities: jest.fn(),
     applyRevision: jest.fn(),
+    appendQuestions: jest.fn(),
     delete: jest.fn(),
   };
   const moduleRef = await Test.createTestingModule({
@@ -442,7 +444,7 @@ describe('QuizzesService', () => {
         ],
       });
     });
-    it.each([0, 101])(
+    it.each([0, 201])(
       'không xuất bản được bộ có %i câu (RB-01)',
       async (count) => {
         const { service, repo } = await setup();
@@ -455,7 +457,7 @@ describe('QuizzesService', () => {
         });
       },
     );
-    it.each([1, 100])(
+    it.each([1, 200])(
       'chấp nhận %i câu hợp lệ ở hai biên (RB-01)',
       async (count) => {
         const { service, repo } = await setup();
@@ -583,7 +585,7 @@ describe('QuizzesService', () => {
         expect(repo.findById).toHaveBeenCalledTimes(2);
       },
     );
-    it.each([0, 101])(
+    it.each([0, 201])(
       'publish chặn %i câu và chỉ đúng trường questions',
       async (count) => {
         const { service, repo } = await setup();
@@ -600,7 +602,7 @@ describe('QuizzesService', () => {
           fieldErrors: [
             {
               field: 'questions',
-              message: 'Quiz phải có từ 1 đến 100 câu hỏi.',
+              message: 'Quiz phải có từ 1 đến 200 câu hỏi.',
             },
           ],
         });
@@ -1799,5 +1801,278 @@ describe('QuizzesPrismaRepository.applyRevision', () => {
     expect(tx.quiz.updateMany).toHaveBeenCalledTimes(1);
     expect(tx.question.deleteMany).not.toHaveBeenCalled();
     expect(tx.quiz.deleteMany).not.toHaveBeenCalled();
+  });
+});
+
+describe('QuizzesService · import từ file (F9, SCRUM-144)', () => {
+  const encode = (text: string) =>
+    Buffer.from(text, 'utf-8').toString('base64');
+
+  async function makeXlsxBase64(
+    sheets: Array<{ name: string; rows: Array<Array<string | number>> }>,
+  ): Promise<string> {
+    const wb = new ExcelJS.Workbook();
+    for (const s of sheets) {
+      const ws = wb.addWorksheet(s.name);
+      for (const r of s.rows) ws.addRow(r);
+    }
+    const buf = await wb.xlsx.writeBuffer();
+    return Buffer.from(buf).toString('base64');
+  }
+
+  it('đọc đúng file .json (mảng câu hỏi) và trả xem trước hợp lệ', async () => {
+    const { service } = await setup();
+    const json = JSON.stringify([
+      {
+        type: 'SINGLE_CHOICE',
+        text: 'Độ phức tạp tìm kiếm nhị phân trên mảng đã sắp xếp?',
+        options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
+        correctAnswer: 'B',
+      },
+      {
+        type: 'SINGLE_CHOICE',
+        text: 'Cấu trúc dữ liệu nào hoạt động theo nguyên tắc LIFO?',
+        options: ['Queue', 'Stack', 'Heap', 'Graph'],
+        correctIndex: 1,
+      },
+    ]);
+    const res = await service.previewImport(HA, {
+      fileName: 'csc10004-ctdl.json',
+      contentBase64: encode(json),
+    });
+    expect(res.errorCount).toBe(0);
+    expect(res.validCount).toBe(2);
+    expect(res.suggestedTitle).toBe('csc10004-ctdl');
+    expect(res.questions[0]).toEqual({
+      text: 'Độ phức tạp tìm kiếm nhị phân trên mảng đã sắp xếp?',
+      options: ['O(1)', 'O(log n)', 'O(n)', 'O(n log n)'],
+      correctIndex: 1,
+    });
+  });
+
+  it('đọc đúng file .csv (UTF-8 BOM, tiêu đề tiếng Việt, có dấu phẩy trong ngoặc kép)', async () => {
+    const { service } = await setup();
+    const csv =
+      '\uFEFFloại câu,nội dung câu,lựa chọn A,lựa chọn B,lựa chọn C,lựa chọn D,đáp án đúng\r\n' +
+      'SINGLE_CHOICE,"Trong C++, toán tử nào giải phóng vùng nhớ cấp phát bằng new?",delete,free,"remove, clear",dispose,1\r\n';
+    const res = await service.previewImport(HA, {
+      fileName: 'csc10002-ktlt.csv',
+      contentBase64: encode(csv),
+    });
+    expect(res.errorCount).toBe(0);
+    expect(res.validCount).toBe(1);
+    expect(res.questions[0]).toEqual({
+      text: 'Trong C++, toán tử nào giải phóng vùng nhớ cấp phát bằng new?',
+      options: ['delete', 'free', 'remove, clear', 'dispose'],
+      correctIndex: 0,
+    });
+  });
+
+  it('đọc đúng file .xlsx bằng exceljs và chỉ lấy trang tính đầu tiên', async () => {
+    const { service } = await setup();
+    const base64 = await makeXlsxBase64([
+      {
+        name: 'CauHoi',
+        rows: [
+          [
+            'type',
+            'text',
+            'optionA',
+            'optionB',
+            'optionC',
+            'optionD',
+            'correctAnswer',
+          ],
+          [
+            'SINGLE_CHOICE',
+            'Cây tìm kiếm nhị phân cân bằng AVL do ai đề xuất?',
+            'Adelson-Velsky & Landis',
+            'Dijkstra',
+            'Knuth',
+            'Hoare',
+            'A',
+          ],
+        ],
+      },
+      {
+        name: 'SheetPhuBoQua',
+        rows: [
+          ['type', 'text'],
+          ['INVALID', 'Không đọc sheet này'],
+        ],
+      },
+    ]);
+    const res = await service.previewImport(HA, {
+      fileName: 'csc10004-avl.xlsx',
+      contentBase64: base64,
+    });
+    expect(res.errorCount).toBe(0);
+    expect(res.validCount).toBe(1);
+    expect(res.questions[0].correctIndex).toBe(0);
+  });
+
+  it('báo đúng số dòng và lý do tiếng Việt khi file có dòng lỗi; không ghi DB khi import', async () => {
+    const { service, repo } = await setup();
+    const csv =
+      'type,text,optionA,optionB,optionC,optionD,correctAnswer\n' +
+      'SINGLE_CHOICE,Câu 1 hợp lệ,A1,B1,C1,D1,A\n' +
+      '\n' +
+      'ESSAY,Câu ở dòng 4 sai loại,A2,B2,C2,D2,B\n' +
+      'SINGLE_CHOICE,Câu ở dòng 5 thiếu lựa chọn C,A3,B3,,D3,\n';
+    const preview = await service.previewImport(HA, {
+      fileName: 'loi-dong.csv',
+      contentBase64: encode(csv),
+    });
+    expect(preview.validCount).toBe(1);
+    expect(preview.errorCount).toBe(2);
+    expect(preview.errors).toEqual([
+      expect.objectContaining({
+        row: 4,
+        message: expect.stringContaining('Dòng 4:'),
+      }),
+      expect.objectContaining({
+        row: 5,
+        message: expect.stringContaining('Dòng 5:'),
+      }),
+    ]);
+
+    await expect(
+      service.importAsNewQuiz(HA, {
+        fileName: 'loi-dong.csv',
+        contentBase64: encode(csv),
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+    expect(repo.createDraft).not.toHaveBeenCalled();
+  });
+
+  it('từ chối file vượt 2 MB, vượt 200 câu hoặc định dạng không hỗ trợ', async () => {
+    const { service } = await setup();
+    const bigBase64 = Buffer.alloc(2 * 1024 * 1024 + 1, 65).toString('base64');
+    await expect(
+      service.previewImport(HA, {
+        fileName: 'qua-lon.json',
+        contentBase64: bigBase64,
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    const over200 = Array.from({ length: 201 }, (_, i) => ({
+      type: 'SINGLE_CHOICE',
+      text: `Câu ${i + 1}`,
+      options: ['A', 'B', 'C', 'D'],
+      correctAnswer: 'A',
+    }));
+    await expect(
+      service.previewImport(HA, {
+        fileName: 'qua-200.json',
+        contentBase64: encode(JSON.stringify(over200)),
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+
+    await expect(
+      service.previewImport(HA, {
+        fileName: 'khong-ho-tro.txt',
+        contentBase64: encode('abc'),
+      }),
+    ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+  });
+
+  it('importAsNewQuiz tạo quiz nháp mới khi file hợp lệ 100%', async () => {
+    const { service, repo } = await setup();
+    const q1 = question();
+    repo.createDraft.mockResolvedValue(
+      quiz({ status: 'DRAFT', title: 'CSC10004 Đề mẫu', questions: [q1] }),
+    );
+    const json = JSON.stringify({
+      title: 'CSC10004 Đề mẫu',
+      questions: [
+        {
+          type: 'SINGLE_CHOICE',
+          text: q1.text,
+          options: q1.options,
+          correctAnswer: 'B',
+        },
+      ],
+    });
+    const created = await service.importAsNewQuiz(HA, {
+      fileName: 'de-mau.json',
+      contentBase64: encode(json),
+    });
+    expect(created.title).toBe('CSC10004 Đề mẫu');
+    expect(repo.createDraft).toHaveBeenCalledWith(
+      HA.id,
+      expect.objectContaining({ title: 'CSC10004 Đề mẫu' }),
+    );
+  });
+
+  it('importIntoQuiz thay câu trống mặc định hoặc nối vào cuối quiz nháp đang mở', async () => {
+    const { service, repo } = await setup();
+    const blankDraft = quiz({
+      status: 'DRAFT',
+      questions: [
+        question({
+          text: '',
+          options: ['', '', '', ''],
+          correctIndex: null,
+        }),
+      ],
+    });
+    repo.findById.mockResolvedValue(blankDraft);
+    repo.appendQuestions.mockResolvedValue(
+      quiz({ status: 'DRAFT', version: 2, questions: [question()] }),
+    );
+    const json = JSON.stringify([
+      {
+        type: 'SINGLE_CHOICE',
+        text: 'Câu mới nhập',
+        options: ['A', 'B', 'C', 'D'],
+        correctAnswer: 'A',
+      },
+    ]);
+    await service.importIntoQuiz(HA, blankDraft.id, {
+      fileName: 'bo-sung.json',
+      contentBase64: encode(json),
+    });
+    expect(repo.appendQuestions).toHaveBeenCalledWith(
+      blankDraft.id,
+      expect.any(Array),
+      true,
+    );
+  });
+
+  it('chặn ADMIN (RB-43), khác chủ sở hữu (RB-19) và quiz đã xuất bản (RB-04)', async () => {
+    const { service, repo } = await setup();
+    const json = encode(
+      JSON.stringify([
+        {
+          type: 'SINGLE_CHOICE',
+          text: 'Câu 1',
+          options: ['A', 'B', 'C', 'D'],
+          correctAnswer: 'A',
+        },
+      ]),
+    );
+    await expect(
+      service.previewImport(ADMIN, { fileName: 'a.json', contentBase64: json }),
+    ).rejects.toMatchObject({ code: 'REGULAR_ACCOUNT_ONLY' });
+
+    repo.findById.mockResolvedValue(
+      quiz({ status: 'DRAFT', ownerId: OTHER.id }),
+    );
+    await expect(
+      service.importIntoQuiz(HA, quiz().id, {
+        fileName: 'a.json',
+        contentBase64: json,
+      }),
+    ).rejects.toMatchObject({ code: 'NOT_OWNER' });
+
+    repo.findById.mockResolvedValue(
+      quiz({ status: 'PUBLISHED', ownerId: HA.id }),
+    );
+    await expect(
+      service.importIntoQuiz(HA, quiz().id, {
+        fileName: 'a.json',
+        contentBase64: json,
+      }),
+    ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
   });
 });
