@@ -1,5 +1,7 @@
 import type {
   DuplicateQuizRequest,
+  ImportQuestionsFileRequest,
+  ImportQuestionsPreviewResponse,
   Paginated,
   QuestionInput,
   QuizDetail,
@@ -51,6 +53,21 @@ export const quizApi = {
   /** `id` là quiz gốc đã xuất bản, không phải id của bản sửa. */
   publishRevision: (id: string) =>
     api<QuizDetail>(`/quizzes/${id}/revision/publish`, { method: 'POST' }),
+  /** Xem trước câu hỏi nhập từ file .json, .csv, .xlsx (F9, SCRUM-144). */
+  previewImport: (body: ImportQuestionsFileRequest) =>
+    api<ImportQuestionsPreviewResponse>('/quizzes/import/preview', {
+      method: 'POST',
+      body,
+    }),
+  /** Tạo quiz nháp mới từ file câu hỏi (F9, T-01). */
+  importNewQuiz: (body: ImportQuestionsFileRequest) =>
+    api<QuizDetail>('/quizzes/import', { method: 'POST', body }),
+  /** Thêm câu hỏi từ file vào cuối quiz nháp đang mở (F9, T-02). */
+  importQuestionsToQuiz: (id: string, body: ImportQuestionsFileRequest) =>
+    api<QuizDetail>(`/quizzes/${id}/questions/import`, {
+      method: 'POST',
+      body,
+    }),
 };
 
 /** Trang Không có quyền dạng chung (C-06), dùng khi quiz không có hoặc thuộc người khác. */

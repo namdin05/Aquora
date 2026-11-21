@@ -2,7 +2,7 @@
 
 import { useMemo, useState } from 'react';
 import { useNavigate } from '@/lib/router';
-import { BookOpen, Copy, Plus, Search, Trash2 } from 'lucide-react';
+import { BookOpen, Copy, Plus, Search, Trash2, Upload } from 'lucide-react';
 import type { QuizSummary } from '@aquora/contracts';
 import { TeacherShell } from '../../shells';
 import {
@@ -20,6 +20,7 @@ import { P } from '../../routes';
 import { errorMessage } from '../../lib/api';
 import { useApiQuery } from '../../lib/query';
 import { Gate } from './Gate';
+import { ImportQuestionsDialog } from './ImportQuestionsDialog';
 import { ago } from './format';
 import { quizApi } from './quizApi';
 
@@ -30,6 +31,7 @@ export default function QuizLibrary() {
   const [dup, setDup] = useState<QuizSummary | null>(null);
   const [dupName, setDupName] = useState('');
   const [del, setDel] = useState<QuizSummary | null>(null);
+  const [showImport, setShowImport] = useState(false);
   const [busy, setBusy] = useState(false);
 
   // API chỉ trả quiz của mình; bản sửa nằm trong quiz gốc (hasRevision), không hiện như một quiz riêng.
@@ -95,9 +97,19 @@ export default function QuizLibrary() {
       active="Quiz"
       title="Quiz của tôi"
       actions={
-        <Button icon={Plus} onClick={create} disabled={busy}>
-          Tạo quiz
-        </Button>
+        <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+          <Button
+            variant="secondary"
+            icon={Upload}
+            onClick={() => setShowImport(true)}
+            disabled={busy}
+          >
+            Nhập từ file
+          </Button>
+          <Button icon={Plus} onClick={create} disabled={busy}>
+            Tạo quiz
+          </Button>
+        </div>
       }
     >
       <Gate
@@ -123,9 +135,19 @@ export default function QuizLibrary() {
               title="Chưa có quiz nào"
               text="Tạo quiz đầu tiên: đặt tên, thêm câu hỏi 4 lựa chọn rồi xuất bản để tổ chức."
               action={
-                <Button icon={Plus} onClick={create} disabled={busy}>
-                  Tạo quiz
-                </Button>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+                  <Button
+                    variant="secondary"
+                    icon={Upload}
+                    onClick={() => setShowImport(true)}
+                    disabled={busy}
+                  >
+                    Nhập từ file
+                  </Button>
+                  <Button icon={Plus} onClick={create} disabled={busy}>
+                    Tạo quiz
+                  </Button>
+                </div>
               }
             />
           </Card>
@@ -304,6 +326,15 @@ export default function QuizLibrary() {
             ? 'Quiz này đã có hoạt động (live hoặc bài giao), máy chủ sẽ không cho xoá để giữ báo cáo. Bạn vẫn nhân bản hoặc tạo bản sửa được.'
             : 'Quiz và mọi câu hỏi trong đó sẽ bị xoá, không khôi phục được.'}
         </Dialog>
+      )}
+      {showImport && (
+        <ImportQuestionsDialog
+          onImported={(quiz) => {
+            setShowImport(false);
+            nav(P.quizEdit(quiz.id));
+          }}
+          onClose={() => setShowImport(false)}
+        />
       )}
     </TeacherShell>
   );

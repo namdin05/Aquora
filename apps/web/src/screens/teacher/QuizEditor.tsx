@@ -15,6 +15,7 @@ import {
   GripVertical,
   Plus,
   TriangleAlert,
+  Upload,
 } from 'lucide-react';
 import { TeacherShell } from '../../shells';
 import {
@@ -34,7 +35,11 @@ import {
   toast,
 } from '../../ui';
 import { P } from '../../routes';
-import type { QuestionInput, QuizDetail } from '@aquora/contracts';
+import {
+  MAX_QUIZ_QUESTIONS,
+  type QuestionInput,
+  type QuizDetail,
+} from '@aquora/contracts';
 import {
   NETWORK_ERROR,
   errorMessage,
@@ -43,6 +48,7 @@ import {
 } from '../../lib/api';
 import { useApiQuery } from '../../lib/query';
 import { dmy, hhmm } from './format';
+import { ImportQuestionsDialog } from './ImportQuestionsDialog';
 import {
   QUIZ_FORBIDDEN,
   isQuizForbidden,
@@ -61,7 +67,7 @@ type Draft = {
 type SaveState = 'saved' | 'saving' | 'failed' | 'conflict';
 
 /** Giới hạn của API (SaveQuizDto). */
-const MAX_QUESTIONS = 100;
+const MAX_QUESTIONS = MAX_QUIZ_QUESTIONS;
 
 const newKey = () => `k_${Math.random().toString(36).slice(2, 10)}`;
 const blank = (): DraftQuestion => ({
@@ -203,6 +209,7 @@ function EditorBody({
   const [dragOver, setDragOver] = useState<number | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmCancel, setConfirmCancel] = useState(false);
+  const [showImport, setShowImport] = useState(false);
   const [busy, setBusy] = useState(false);
   /** Quiz gốc (khi đang sửa bản sửa) để ghi ngày xuất bản. */
   const [original, setOriginal] = useState<QuizDetail | null>(null);
@@ -636,15 +643,26 @@ function EditorBody({
             </ul>
           )}
           {!readOnly && (
-            <Button
-              variant={n === 0 ? 'primary' : 'secondary'}
-              full
-              icon={Plus}
-              disabled={n >= MAX_QUESTIONS}
-              onClick={add}
-            >
-              Thêm câu
-            </Button>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <Button
+                variant={n === 0 ? 'primary' : 'secondary'}
+                full
+                icon={Plus}
+                disabled={n >= MAX_QUESTIONS}
+                onClick={add}
+              >
+                Thêm câu
+              </Button>
+              <Button
+                variant="secondary"
+                full
+                icon={Upload}
+                disabled={n >= MAX_QUESTIONS}
+                onClick={() => setShowImport(true)}
+              >
+                Nhập từ file
+              </Button>
+            </div>
           )}
         </Card>
 
@@ -927,6 +945,44 @@ function EditorBody({
           Mọi thay đổi trong bản sửa sẽ mất. Quiz đã xuất bản và các hoạt động
           đã mở không đổi.
         </Dialog>
+      )}
+      {showImport && (
+        <ImportQuestionsDialog
+          quizId={quiz.id}
+          onBeforeImport={async () => {
+            if (!dirtyRef.current) return;
+            await enqueue(async () => {
+              const saved = await persist();
+              setSavedAt(Date.parse(saved.updatedAt));
+              setDirty(false);
+              setSave('saved');
+            });
+          }}
+          onImported={(updatedQuiz) => {
+            const prevLen = draftRef.current.questions.length;
+            const hadOnlyBlank =
+              prevLen === 1 && isBlankQuestion(draftRef.current.questions[0]);
+            const nextDraft = toDraft(updatedQuiz);
+            versionRef.current = updatedQuiz.version;
+            draftRef.current = nextDraft;
+            setDraft(nextDraft);
+            setDirty(false);
+            setSave('saved');
+            setSavedAt(Date.parse(updatedQuiz.updatedAt));
+            setServerErrors({});
+            setSaveError('');
+            setCur(
+              hadOnlyBlank
+                ? 0
+                : Math.min(
+                    prevLen,
+                    Math.max(0, nextDraft.questions.length - 1),
+                  ),
+            );
+            setShowImport(false);
+          }}
+          onClose={() => setShowImport(false)}
+        />
       )}
     </TeacherShell>
   );
