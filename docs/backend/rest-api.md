@@ -137,20 +137,23 @@ Cột **Quyền**: Mở (không cần đăng nhập), Đăng nhập (mọi tài 
 
 ### Quizzes (E3, SCRUM-91)
 
-| Phương thức | Đường dẫn                            | Quyền                     | Việc                                                               | Màn, quy tắc       |
-| ----------- | ------------------------------------ | ------------------------- | ------------------------------------------------------------------ | ------------------ |
-| GET         | `/quizzes`                           | Đăng nhập                 | Thư viện của tôi (lọc `status`, `q`)                               | T-01; BR-TEA-02    |
-| POST        | `/quizzes`                           | Đăng nhập (không phải QT) | Tạo quiz nháp                                                      | T-01; RB-43        |
-| GET         | `/quizzes/{quizId}`                  | Chủ sở hữu                | Nội dung đầy đủ, có đáp án                                         | T-02               |
-| PUT         | `/quizzes/{quizId}`                  | Chủ sở hữu                | Lưu bản nháp (tên, mô tả, câu hỏi) kèm `version`                   | T-02; BR-TEA-03    |
-| PATCH       | `/quizzes/{quizId}`                  | Chủ sở hữu                | Bật hoặc tắt công khai                                             | T-03; RB-45        |
-| DELETE      | `/quizzes/{quizId}`                  | Chủ sở hữu                | Xoá quiz chưa có hoạt động                                         | T-01               |
-| GET         | `/quizzes/{quizId}/validation`       | Chủ sở hữu                | Danh sách lỗi cần sửa trước khi xuất bản                           | T-03; RB-01, RB-02 |
-| POST        | `/quizzes/{quizId}/publish`          | Chủ sở hữu                | Xuất bản, chọn công khai hay không                                 | T-03; RB-03, RB-45 |
-| POST        | `/quizzes/{quizId}/duplicate`        | Đăng nhập                 | Nhân bản quiz của mình hoặc quiz công khai thành bản nháp riêng tư | T-01, P-02; RB-45  |
-| GET         | `/quizzes/{quizId}/revision`         | Chủ sở hữu                | Bản sửa của quiz đã xuất bản (nếu có)                              | T-02; RB-04        |
-| POST        | `/quizzes/{quizId}/revision`         | Chủ sở hữu                | Tạo bản sửa (hoặc trả bản đang có)                                 | T-02               |
-| POST        | `/quizzes/{quizId}/revision/publish` | Chủ sở hữu                | Xuất bản bản sửa, hoạt động đã mở giữ bản cũ                       | T-03; RB-04        |
+| Phương thức | Đường dẫn                            | Quyền                     | Việc                                                                                        | Màn, quy tắc       |
+| ----------- | ------------------------------------ | ------------------------- | ------------------------------------------------------------------------------------------- | ------------------ |
+| GET         | `/quizzes`                           | Đăng nhập                 | Thư viện của tôi (lọc `status`, `q`)                                                        | T-01; BR-TEA-02    |
+| POST        | `/quizzes`                           | Đăng nhập (không phải QT) | Tạo quiz nháp                                                                               | T-01; RB-43        |
+| GET         | `/quizzes/{quizId}`                  | Chủ sở hữu                | Nội dung đầy đủ, có đáp án                                                                  | T-02               |
+| PUT         | `/quizzes/{quizId}`                  | Chủ sở hữu                | Lưu bản nháp (tên, mô tả, câu hỏi) kèm `version`                                            | T-02; BR-TEA-03    |
+| PATCH       | `/quizzes/{quizId}`                  | Chủ sở hữu                | Bật hoặc tắt công khai                                                                      | T-03; RB-45        |
+| DELETE      | `/quizzes/{quizId}`                  | Chủ sở hữu                | Xoá quiz chưa có hoạt động                                                                  | T-01               |
+| GET         | `/quizzes/{quizId}/validation`       | Chủ sở hữu                | Danh sách lỗi cần sửa trước khi xuất bản                                                    | T-03; RB-01, RB-02 |
+| POST        | `/quizzes/{quizId}/publish`          | Chủ sở hữu                | Xuất bản, chọn công khai hay không                                                          | T-03; RB-03, RB-45 |
+| POST        | `/quizzes/{quizId}/duplicate`        | Đăng nhập                 | Nhân bản quiz của mình hoặc quiz công khai thành bản nháp riêng tư                          | T-01, P-02; RB-45  |
+| GET         | `/quizzes/{quizId}/revision`         | Chủ sở hữu                | Bản sửa của quiz đã xuất bản (nếu có)                                                       | T-02; RB-04        |
+| POST        | `/quizzes/{quizId}/revision`         | Chủ sở hữu                | Tạo bản sửa (hoặc trả bản đang có)                                                          | T-02               |
+| POST        | `/quizzes/{quizId}/revision/publish` | Chủ sở hữu                | Xuất bản bản sửa, hoạt động đã mở giữ bản cũ                                                | T-03; RB-04        |
+| POST        | `/quizzes/import/preview`            | Đăng nhập (không phải QT) | Đọc file `.json`/`.csv`/`.xlsx` ($\le$ 2 MB, $\le$ 200 câu), trả xem trước và lỗi từng dòng | T-01, T-02; RB-43  |
+| POST        | `/quizzes/import`                    | Đăng nhập (không phải QT) | Tạo quiz nháp mới từ file hợp lệ (tất cả hoặc không nhập)                                   | T-01; RB-01, RB-43 |
+| POST        | `/quizzes/{quizId}/questions/import` | Chủ sở hữu                | Thêm câu hỏi từ file hợp lệ vào cuối quiz nháp đang mở                                      | T-02; RB-01, RB-04 |
 
 ### Public quizzes (BR-GST-06)
 

@@ -121,3 +121,37 @@ export interface PracticeAnswerResponse {
   correct: boolean;
   correctIndex: number;
 }
+
+// ---------- Nhập câu hỏi từ file (F9, SCRUM-144) ----------
+
+export const MAX_QUIZ_QUESTIONS = 200;
+export const MAX_IMPORT_QUESTIONS = 200;
+export const MAX_IMPORT_FILE_BYTES = 2 * 1024 * 1024;
+
+export const QUESTION_TYPES = ['SINGLE_CHOICE'] as const;
+export type QuestionType = (typeof QUESTION_TYPES)[number];
+
+/** POST /quizzes/import/preview, POST /quizzes/import, POST /quizzes/{id}/questions/import */
+export interface ImportQuestionsFileRequest {
+  fileName: string;
+  /** Nội dung file (.json, .csv, .xlsx) mã hoá Base64 (tối đa 2 MB sau giải mã). */
+  contentBase64: string;
+  /** Tên quiz khi tạo mới từ thư viện (tuỳ chọn). */
+  title?: string;
+}
+
+export interface ImportQuestionRowError {
+  /** Số dòng trong file CSV/Excel (tính từ 1) hoặc vị trí câu trong mảng JSON (tính từ 1). */
+  row: number;
+  message: string;
+}
+
+export interface ImportQuestionsPreviewResponse {
+  fileName: string;
+  suggestedTitle: string;
+  totalRows: number;
+  validCount: number;
+  errorCount: number;
+  questions: QuestionInput[];
+  errors: ImportQuestionRowError[];
+}

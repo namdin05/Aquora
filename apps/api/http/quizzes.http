@@ -103,3 +103,35 @@ Authorization: Bearer {{token}}
 ### Xoá quiz thử (204)
 DELETE {{baseUrl}}/quizzes/{{newQuizId}}
 Authorization: Bearer {{token}}
+
+### Xem trước nhập câu hỏi từ file JSON (F9, SCRUM-144)
+POST {{baseUrl}}/quizzes/import/preview
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fileName": "csc10004-sample.json",
+  "contentBase64": "W3sidHlwZSI6IlNpbmdsZV9DaG9pY2UiLCJ0ZXh0IjoiQ2F1IGhvaSBtYXUgQ1NDMTAwMDQ/Iiwib3B0aW9ucyI6WyJBMSIsIkIyIiwiQzMiLCJENCJdLCJjb3JyZWN0QW5zd2VyIjoiQSJ9XQ=="
+}
+
+### Tạo quiz nháp mới từ file JSON (F9, SCRUM-144)
+# @name importNewQuiz
+POST {{baseUrl}}/quizzes/import
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fileName": "csc10004-sample.json",
+  "title": "CSC10004 · Nhập từ file",
+  "contentBase64": "W3sidHlwZSI6IlNpbmdsZV9DaG9pY2UiLCJ0ZXh0IjoiQ2F1IGhvaSBtYXUgQ1NDMTAwMDQ/Iiwib3B0aW9ucyI6WyJBMSIsIkIyIiwiQzMiLCJENCJdLCJjb3JyZWN0QW5zd2VyIjoiQSJ9XQ=="
+}
+
+### Thêm câu hỏi từ file vào cuối quiz nháp đang mở (F9, SCRUM-144)
+POST {{baseUrl}}/quizzes/{{draftQuizId}}/questions/import
+Authorization: Bearer {{token}}
+Content-Type: application/json
+
+{
+  "fileName": "csc10004-sample.json",
+  "contentBase64": "W3sidHlwZSI6IlNpbmdsZV9DaG9pY2UiLCJ0ZXh0IjoiQ2F1IGhvaSBtYXUgQ1NDMTAwMDQ/Iiwib3B0aW9ucyI6WyJBMSIsIkIyIiwiQzMiLCJENCJdLCJjb3JyZWN0QW5zd2VyIjoiQSJ9XQ=="
+}
