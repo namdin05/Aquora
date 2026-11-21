@@ -44,7 +44,7 @@ export default function MyGrades() {
               <p className="muted">Lớp chưa có điểm đã công bố.</p>
             ) : (
               <div
-                style={{ overflowX: 'auto' }}
+                style={{ minWidth: 0 }}
                 role="region"
                 aria-label={`Điểm của tôi tại ${c.className}`}
                 tabIndex={0}
@@ -65,7 +65,13 @@ export default function MyGrades() {
                           paddingTop: 12,
                         }}
                       >
-                        <div style={{ minWidth: 0 }}>
+                        <div
+                          style={{
+                            minWidth: 0,
+                            flex: '1 1 0',
+                            overflowWrap: 'anywhere',
+                          }}
+                        >
                           <h3 className="sm">{col.title}</h3>
                           <p className="cap muted">
                             {activityLabel[col.type]}
