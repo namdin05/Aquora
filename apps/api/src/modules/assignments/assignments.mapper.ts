@@ -17,6 +17,7 @@ import type {
 } from '../../generated/prisma/client';
 import type {
   AssignmentListItem,
+  AssignmentRecipientProgress,
   AssignmentWithProgress,
   AttemptWithAnswers,
   AttemptWithAssignment,
@@ -104,14 +105,27 @@ export function toAssignmentSummary(
  * (RB-15, RB-30); có lượt thì status = attempt.status, answeredCount đếm câu có choice khác null.
  */
 export function toRecipientProgress(
-  recipient: AssignmentRecipient,
+  recipient: AssignmentRecipientProgress | AssignmentRecipient,
   attempt: AttemptWithAnswers | undefined,
+  orgId?: string,
 ): RecipientProgress {
+  const memberships =
+    'account' in recipient ? recipient.account?.memberships : undefined;
+  const activated =
+    orgId && memberships
+      ? memberships.some(
+          (membership) =>
+            membership.orgId === orgId &&
+            (membership.status === 'PENDING' || membership.status === 'JOINED'),
+        )
+      : undefined;
+  const activation = activated === undefined ? {} : { activated };
   if (!attempt)
     return {
       accountId: recipient.accountId,
       name: recipient.name,
       status: 'NOT_STARTED',
+      ...activation,
       answeredCount: 0,
       submittedAt: null,
     };
@@ -120,6 +134,7 @@ export function toRecipientProgress(
     accountId: recipient.accountId,
     name: recipient.name,
     status: attempt.status,
+    ...activation,
     answeredCount: attempt.answers.filter((answer) => answer.choice !== null)
       .length,
     submittedAt:
@@ -162,6 +177,7 @@ export function toAssignmentDetail(
         assignment.attempts.find(
           (attempt) => attempt.accountId === recipient.accountId,
         ),
+        assignment.classroom?.orgId,
       ),
     ),
   };
@@ -184,6 +200,7 @@ export function toMyAssignmentView(item: MyAssignmentItem): MyAssignmentView {
   return {
     id: item.id,
     title: item.title,
+    classId: item.classId,
     className: item.classroom?.name ?? null,
     status: item.status,
     questionCount: snapshot.length,
