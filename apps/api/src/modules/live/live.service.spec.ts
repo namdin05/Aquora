@@ -312,6 +312,14 @@ async function setup() {
 
 describe('LiveService', () => {
   describe('F14: gắn MSSV và vào lại', () => {
+    it.each([undefined, HA])(
+      'policy không yêu cầu đăng nhập hoặc thuộc danh sách lớp',
+      (user) => {
+        expect(() =>
+          new LivePolicy().assertCanJoinClassLive(user, false),
+        ).not.toThrow();
+      },
+    );
     const form = {
       fields: [
         {
@@ -331,6 +339,30 @@ describe('LiveService', () => {
       ],
     };
     const dto = { formAnswers: { mssv: '00123456', name: 'Nguyễn Văn An' } };
+    it.each(['Tên quá dài hơn 16 ký tự'])(
+      'live lớp từ chối tên %p (RB-40)',
+      async (name) => {
+        const { service, methods } = await setupClass();
+        await expect(
+          service.join(undefined, session().id, {
+            formAnswers: { mssv: '00123456', name },
+          }),
+        ).rejects.toMatchObject({ code: 'NAME_INVALID' });
+        expect(methods.addParticipant).not.toHaveBeenCalled();
+      },
+    );
+    it.each(['A', 'ABCDEFGHIJKLMNOP'])(
+      'live lớp nhận tên ở biên độ dài: %p',
+      async (name) => {
+        const { service, methods } = await setupClass();
+        await service.join(undefined, session().id, {
+          formAnswers: { mssv: '00123456', name: ` ${name} ` },
+        });
+        expect(methods.addParticipant).toHaveBeenCalledWith(
+          expect.objectContaining({ name }),
+        );
+      },
+    );
     async function setupClass(
       status: 'WAITING' | 'RUNNING' | 'ENDED' = 'WAITING',
     ) {

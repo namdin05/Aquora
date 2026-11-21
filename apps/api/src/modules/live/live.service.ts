@@ -794,8 +794,8 @@ export class LiveService {
    * - CLASS (F14): khách điền form; mã định danh khớp MSSV trong lớp thì gắn kết quả, không khớp vẫn chơi.
    *   Token cùng trình duyệt giữ nguyên người chơi; thiết bị khác cần quyền vào lại một lần do host cấp.
    * - Người mới chỉ vào khi WAITING; RUNNING thì LIVE_ALREADY_STARTED (RB-07, Q12).
-   * - Tên: trim. Live mở bắt buộc 1 đến 16 ký tự, không chỉ khoảng trắng (NAME_INVALID, RB-40). Live lớp bỏ trống
-   *   thì dùng tên tài khoản (BR-LRN-08).
+   * - Tên: trim, bắt buộc 1 đến 16 ký tự cho cả live mở và live lớp (NAME_INVALID, RB-40).
+   *   Live lớp lấy tên từ trường hiển thị của biểu mẫu; nếu không có thì dùng tên tài khoản hoặc tên đã nhập.
    * - uniqueName với repo.listNames (RB-29, RB-40); addParticipant lỗi trùng tên do ghi đồng thời thì sinh tên lại.
    * - Nhân vật từ danh mục cố định (RB-35); chỉ thuộc phiên này, không lưu vào hồ sơ tài khoản (RB-36).
    * - Token: newToken(), chỉ lưu hashToken(token), trả token gốc một lần (DR-04). accountId = user?.id ?? null.
@@ -888,7 +888,7 @@ export class LiveService {
           '')
         : (dto.name ?? '')
     ).trim();
-    if (!name || (session.kind === 'OPEN' && name.length > 16))
+    if (!name || name.length > 16)
       throw new AppError(
         'NAME_INVALID',
         'Tên hiển thị phải có từ 1 đến 16 ký tự.',

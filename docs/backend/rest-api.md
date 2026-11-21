@@ -278,6 +278,8 @@ Nhân vật (RB-35, RB-36): `GET /live-avatars` công khai trả `{ animals: [{ 
 
 Live `CLASS` nhận khách bằng PIN/QR và biểu mẫu, không yêu cầu tài khoản hoặc tư cách thành viên lớp. Tài khoản đang đăng nhập chỉ hỗ trợ điền sẵn; không dùng tài khoản để thay thế MSSV đã nhập. Nếu lớp chưa có mẫu, phiên mới dùng mẫu MSSV và Họ tên mặc định.
 
+Tên hiển thị sau khi bỏ khoảng trắng đầu/cuối phải có 1–16 ký tự cho cả live lớp và live mở (RB-40). Live lớp lấy tên từ trường `displayName` của biểu mẫu; nếu không có thì dùng tên tài khoản hoặc `name` đã nhập. Tên vượt 16 ký tự trả `400 NAME_INVALID`, kể cả khi các trường biểu mẫu khác hợp lệ.
+
 API gắn mã định danh với `OrgMember.studentId` của tổ chức sở hữu lớp và chỉ nhận sinh viên đang trong lớp (`removedAt = null`, trạng thái tổ chức `JOINED` hoặc `INACTIVE`). MSSV giữ nguyên dạng chuỗi, chỉ bỏ khoảng trắng đầu/cuối. Không khớp vẫn chơi, host thấy `studentLink.status = UNMATCHED` (Ngoài danh sách). Liên kết kết quả (`linkedAccountId`, `linkedStudentId`) tách khỏi tài khoản đăng nhập; F16 dùng liên kết này làm nguồn bảng điểm, không dùng tên hiển thị hay `accountId` đăng nhập.
 
 | Phương thức | Đường dẫn                                                       | Quyền     | Nội dung                                                                                                                                                                 |

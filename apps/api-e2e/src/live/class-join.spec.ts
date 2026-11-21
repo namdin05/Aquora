@@ -42,6 +42,16 @@ describeDb('Live lớp: PIN, quyền thành viên và kết nối lại', () => 
     if (!expectStatus(lookup, [200], 'đọc biểu mẫu ba trường qua PIN')) return;
     expect(lookup.data.form).toEqual(form);
 
+    const tooLong = await anon().post(url, {
+      formAnswers: {
+        mssv: '00123456',
+        name: 'Nguyễn Văn Minh Anh',
+        email: 'minh.tran@hcmus.edu.vn',
+      },
+    });
+    expect(tooLong.status).toBe(400);
+    expect(tooLong.data.code).toBe('NAME_INVALID');
+
     for (const [answers, field] of [
       [
         {

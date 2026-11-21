@@ -144,7 +144,7 @@ export class JoinLiveDto implements JoinLiveRequest {
     minLength: 1,
     maxLength: 16,
     description:
-      'Bắt buộc với live mở; live lớp bỏ trống thì dùng tên tài khoản (RB-40).',
+      'Tên hiển thị 1–16 ký tự. Live lớp ưu tiên trường tên của biểu mẫu, rồi tên tài khoản hoặc tên này (RB-40).',
   })
   @IsOptional()
   @IsString()

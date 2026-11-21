@@ -263,6 +263,7 @@ export default function JoinRoom() {
           <TextField
             label="Tên hiển thị"
             value={name}
+            maxLength={16}
             onChange={(event) => setName(event.target.value)}
             placeholder="Nhập họ tên"
           />
@@ -298,6 +299,7 @@ export default function JoinRoom() {
                 type={field.type === 'EMAIL' ? 'email' : 'text'}
                 inputMode={field.type === 'NUMBER' ? 'numeric' : undefined}
                 placeholder={field.placeholder}
+                maxLength={field.displayName ? 16 : field.maxLength}
                 value={formAnswers[field.id] ?? ''}
                 onChange={(e) => {
                   setFormAnswers((answers) => ({
