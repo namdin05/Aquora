@@ -1,6 +1,7 @@
 import { type INestApplication, Logger, VersioningType } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { NestFactory } from '@nestjs/core';
+import type { NestExpressApplication } from '@nestjs/platform-express';
 import { IoAdapter } from '@nestjs/platform-socket.io';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import type { ServerOptions } from 'socket.io';
@@ -26,7 +27,9 @@ class CorsIoAdapter extends IoAdapter {
 }
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule);
+  const app = await NestFactory.create<NestExpressApplication>(AppModule);
+  // Cho phép nhận payload JSON chứa file mã hoá Base64 tối đa 2 MB (~2.7 MB JSON) cho F9 (SCRUM-144).
+  app.useBodyParser('json', { limit: '4mb' });
   const config = app.get(ConfigService<Env, true>);
   const origins = config
     .get('WEB_ORIGIN', { infer: true })

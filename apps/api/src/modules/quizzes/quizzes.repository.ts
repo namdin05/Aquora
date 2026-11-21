@@ -73,6 +73,13 @@ export interface QuizzesRepository {
     content: QuizContent,
   ): Promise<QuizWithQuestions | null>;
 
+  /** Nối thêm câu hỏi vào cuối quiz DRAFT và tăng version; `replaceExisting` thay thế câu trống mặc định. */
+  appendQuestions(
+    id: string,
+    questions: QuestionData[],
+    replaceExisting?: boolean,
+  ): Promise<QuizWithQuestions | null>;
+
   setVisibility(id: string, visibility: QuizVisibility): Promise<void>;
 
   publish(id: string, visibility: QuizVisibility, at: Date): Promise<void>;

@@ -6,6 +6,7 @@ import {
   IsArray,
   IsIn,
   IsInt,
+  IsNotEmpty,
   IsOptional,
   IsString,
   Max,
@@ -14,9 +15,11 @@ import {
   ValidateNested,
 } from 'class-validator';
 import {
+  MAX_QUIZ_QUESTIONS,
   QUIZ_STATUSES,
   QUIZ_VISIBILITIES,
   type DuplicateQuizRequest,
+  type ImportQuestionsFileRequest,
   type PublishQuizRequest,
   type QuestionInput,
   type QuizQuery,
@@ -70,9 +73,11 @@ export class SaveQuizDto implements SaveQuizRequest {
   @MaxLength(500, { message: 'Mô tả tối đa 500 ký tự.' })
   description!: string;
 
-  @ApiProperty({ type: [QuestionInputDto], maxItems: 100 })
+  @ApiProperty({ type: [QuestionInputDto], maxItems: MAX_QUIZ_QUESTIONS })
   @IsArray()
-  @ArrayMaxSize(100, { message: 'Một quiz tối đa 100 câu.' })
+  @ArrayMaxSize(MAX_QUIZ_QUESTIONS, {
+    message: `Một quiz tối đa ${MAX_QUIZ_QUESTIONS} câu.`,
+  })
   @ValidateNested({ each: true })
   @Type(() => QuestionInputDto)
   questions!: QuestionInputDto[];
@@ -103,5 +108,25 @@ export class DuplicateQuizDto implements DuplicateQuizRequest {
   @IsOptional()
   @IsString()
   @MaxLength(120)
+  title?: string;
+}
+
+export class ImportQuestionsDto implements ImportQuestionsFileRequest {
+  @ApiProperty({ example: 'csc10004-cau-hoi.xlsx', maxLength: 255 })
+  @IsString()
+  @IsNotEmpty({ message: 'Thiếu tên file.' })
+  @MaxLength(255, { message: 'Tên file tối đa 255 ký tự.' })
+  fileName!: string;
+
+  @ApiProperty({ description: 'Nội dung file mã hoá Base64 (tối đa 2 MB).' })
+  @IsString()
+  @IsNotEmpty({ message: 'Thiếu nội dung file.' })
+  @MaxLength(3_000_000, { message: 'File vượt quá giới hạn 2 MB.' })
+  contentBase64!: string;
+
+  @ApiPropertyOptional({ maxLength: 120 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120, { message: 'Tên quiz tối đa 120 ký tự.' })
   title?: string;
 }
