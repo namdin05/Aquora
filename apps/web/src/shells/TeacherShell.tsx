@@ -10,7 +10,7 @@ import { AccountMenu } from './AccountMenu';
 import { Bell_, Brand, JoinPinNav } from './parts';
 
 export type TeacherNav =
-  'Quiz' | 'Hoạt động' | 'Lớp' | 'Thành viên' | 'Tài khoản';
+  'Quiz' | 'Hoạt động' | 'Lớp' | 'Môn học' | 'Thành viên' | 'Tài khoản';
 
 /**
  * Teacher workspace (≥1024): thanh bên 256px, nội dung một cột rộng tối đa 1120px.
@@ -46,7 +46,10 @@ export function TeacherShell({
           { label: 'Hoạt động', icon: Play, to: P.activities },
           // Lớp chỉ có trong tổ chức.
           ...(orgTeacher
-            ? [{ label: 'Lớp' as const, icon: Users, to: P.classes }]
+            ? [
+                { label: 'Môn học' as const, icon: BookOpen, to: P.subjects },
+                { label: 'Lớp' as const, icon: Users, to: P.classes },
+              ]
             : []),
         ];
   const tail: typeof items = [
