@@ -320,3 +320,7 @@ Kiểm tra giấy và chấm bằng ảnh phiếu (BRD v0.7 BR-13, BR-TEA-10, RB
 Phiếu `NEEDS_REVIEW` có `issues`: `STUDENT_ID_UNREADABLE`, `VERSION_UNREADABLE`, `NOT_IN_ROSTER`, `DUPLICATE_STUDENT`, `LOW_CONFIDENCE`, `MULTIPLE_MARKS`, `WRONG_EXAM`. `marks[p]` luôn theo vị trí in trên phiếu (câu p của mã đề, ô 0 là A); kết quả (`PaperScore`) theo câu gốc. Request mẫu: `apps/api/http/paper-exams.http`.
 
 Mã màn P-01 (Khám phá quiz công khai, `/explore`) và P-02 (Tự chơi, `/practice/[quizId]`) là mã mới cho hai màn thêm ngày 06/11/2026; cần bổ sung vào bản đồ màn hình ở `docs/design/02`.
+
+### Hiển thị bảng điểm lớp và điểm cá nhân (F16)
+
+Trên web, chi tiết lớp có bảng điểm và nút tải Excel có xác thực. Trang `/learn/grades` chỉ hiện điểm của người đăng nhập ở các lớp chưa bị loại. Các cột xếp theo mốc công bố; ô chưa tham gia là `null`, không tính vào trung bình. Câu khảo sát và trả lời mở không tính vào số câu chấm được. Excel giữ MSSV dạng chữ và giữ ô chưa tham gia trống.

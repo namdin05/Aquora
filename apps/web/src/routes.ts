@@ -59,6 +59,7 @@ export const P = {
   attempt: (aid: string) => `/learn/assignments/${aid}`, // S-03
   attemptDo: (aid: string) => `/learn/assignments/${aid}/attempt`, // S-04, S-05, S-08
   attemptResult: (aid: string) => `/learn/assignments/${aid}/result`, // S-06, S-07
+  myGrades: '/learn/grades', // S-12 Điểm của tôi
   history: '/learn/history', // S-09
 
   // Quản trị tổ chức
