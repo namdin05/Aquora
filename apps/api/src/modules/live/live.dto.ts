@@ -7,6 +7,7 @@ import {
   IsInt,
   IsNotEmpty,
   IsOptional,
+  IsObject,
   IsString,
   IsUUID,
   Length,
@@ -80,7 +81,7 @@ export class CreateLiveDto implements CreateLiveRequest {
   @ApiProperty({
     enum: LIVE_KINDS,
     description:
-      'OPEN: ai có PIN cũng vào. CLASS: chỉ người trong danh sách lớp (RB-22).',
+      'OPEN: nhập tên. CLASS: vào bằng PIN và biểu mẫu, gắn kết quả theo MSSV (F14).',
   })
   @IsIn(LIVE_KINDS)
   kind!: LiveKind;
@@ -133,6 +134,10 @@ export class LiveRoomParamsDto {
 }
 
 export class JoinLiveDto implements JoinLiveRequest {
+  @IsOptional()
+  @IsString()
+  @MaxLength(256)
+  participantToken?: string;
   @Allow()
   @ApiPropertyOptional({ description: 'Giá trị biểu mẫu vào live lớp.' })
   formAnswers?: LiveFormAnswers;
@@ -140,7 +145,7 @@ export class JoinLiveDto implements JoinLiveRequest {
     minLength: 1,
     maxLength: 16,
     description:
-      'Bắt buộc với live mở; live lớp bỏ trống thì dùng tên tài khoản (RB-40).',
+      'Tên hiển thị 1–16 ký tự. Live lớp ưu tiên trường tên của biểu mẫu, rồi tên tài khoản hoặc tên này (RB-40).',
   })
   @IsOptional()
   @IsString()
@@ -163,14 +168,24 @@ export class UpdateParticipantDto implements UpdateParticipantRequest {
 }
 
 export class LiveAnswerDto implements LiveAnswerRequest {
-  @Allow()
-  response?: import('@aquora/contracts').AnswerValue;
-  @ApiProperty({ minimum: 0, maximum: 3, description: 'Lựa chọn 0 đến 3' })
+  @ApiPropertyOptional({
+    minimum: 0,
+    maximum: 3,
+    description: 'Lựa chọn 0 đến 3',
+  })
   @IsOptional()
   @IsInt()
   @Min(0, { message: 'Lựa chọn từ 0 đến 3.' })
   @Max(3, { message: 'Lựa chọn từ 0 đến 3.' })
   choice?: number;
+
+  @ApiPropertyOptional({
+    type: Object,
+    description: 'Câu trả lời theo dạng câu hỏi.',
+  })
+  @IsOptional()
+  @IsObject()
+  response?: LiveAnswerRequest['response'];
 }
 
 export class ModerateLiveAnswerDto {

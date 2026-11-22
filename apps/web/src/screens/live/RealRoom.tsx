@@ -2,9 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
+  AnswerValue,
   LeaderboardView,
   ParticipantStateView,
-  AnswerValue,
 } from '@aquora/contracts';
 import { useNavigate, useParams } from '@/lib/router';
 import { GuestShell } from '../../shells';
@@ -160,7 +160,7 @@ export default function RealRoom() {
       setBusy(false);
     }
   };
-  const answer = async (response: AnswerValue) => {
+  const answer = async (value: number | AnswerValue) => {
     if (
       !token ||
       !state?.question ||
@@ -178,14 +178,14 @@ export default function RealRoom() {
     mutationVersion.current++;
     setBusy(true);
     try {
-      const result = await liveApi.answerValue(sid, token, index, response);
+      const result = await liveApi.answer(sid, token, index, value);
       mutationVersion.current++;
       setState((current) =>
         current?.question?.index === index
           ? {
               ...current,
               myChoice: result.choice,
-              myResponse: result.response,
+              myResponse: result.response ?? null,
               participant: { ...current.participant, answeredCurrent: true },
             }
           : current,

@@ -14,7 +14,7 @@ App di động cho giảng viên chấm bài kiểm tra trên giấy (Epic E13).
    ```
 
 5. Mở app:
-   - **Xem nhanh giao diện:** bấm `w` để mở bản web (react-native-web). SecureStore không có trên web nên phiên lưu bằng localStorage; bản web không phát hành.
+   - **Xem nhanh giao diện:** bấm `w` để mở bản web (react-native-web). SecureStore không có trên web nên phiên lưu bằng localStorage; `expo-file-system` cũng không có nên hàng đợi ảnh chỉ giữ trong bộ nhớ (đóng tab là mất) và không có bộ nhớ đệm khi mất mạng; bản web không phát hành.
    - **Điện thoại thật:** cài bản dev build (mục 3) rồi quét QR của Metro. Điện thoại không gọi được `localhost` của máy tính: đặt `EXPO_PUBLIC_API_URL` bằng IP LAN, ví dụ `http://192.168.1.10:3333/api/v1`, và thêm địa chỉ đó vào `WEB_ORIGIN` của API nếu chạy bản web.
    - **Simulator iOS, emulator Android:** cần Xcode hoặc Android Studio; `pnpm nx run-ios @aquora/mobile`, `pnpm nx run-android @aquora/mobile`.
 
@@ -97,6 +97,7 @@ Trước buổi pilot: mở Sentry → Alerts, tạo cảnh báo email khi có c
 - [ ] Bản build cài được trên máy của 2 giảng viên pilot (một iPhone qua TestFlight hoặc máy đăng ký, một Android qua APK), đăng nhập được.
 - [ ] Quét thử 5 phiếu in thật trên mạng trường; tắt Wi-Fi giữa chừng rồi bật lại, không mất phiếu.
 - [ ] Sentry nhận được một lỗi thử (bản `preview`) và không có MSSV, họ tên trong sự kiện.
+- [ ] Nếu buổi pilot chấm tự luận có AI: đã xác nhận điều khoản Gemini API không dùng dữ liệu để huấn luyện và ghi vào `docs/operations/data-policy.md` (RB-80).
 - [ ] Gửi giảng viên hướng dẫn ở `docs/operations/huong-dan-app-giang-vien.md` và số liên hệ hỗ trợ trong buổi.
 
 ## 4. Quét phiếu trắc nghiệm (F27)
@@ -104,12 +105,15 @@ Trước buổi pilot: mở Sentry → Alerts, tạo cảnh báo email khi có c
 Luồng: Lớp của tôi → lớp → bài kiểm tra giấy (đang nhận phiếu) → **Quét phiếu**. Căn cứ: BRD v0.9 RB-71 đến RB-74, NFR-13.
 
 - **Chụp:** camera sau, khung A4 có bốn góc để đặt bốn mốc đen của phiếu. Bật "Tự chụp" thì app chụp khi máy đứng yên khoảng 0,7 giây (đọc gia tốc kế), và chỉ chụp tiếp khi đã thấy máy di chuyển sang phiếu khác. Nút chụp tay luôn dùng được.
-- **Hàng đợi** (`src/scan/queue.ts`): chụp xong ảnh chuyển vào `Documents/scan-queue/` của app, danh sách lưu ở `queue.json` trước khi tải lên, nên tắt app không mất ảnh. Có mạng thì gửi lần lượt; mất mạng thì giữ, thử lại sau 2, 5, 15, 30 rồi 60 giây, và chạy lại ngay khi có mạng hoặc mở lại app. Tải lên xong thì xoá ảnh; ảnh quá 7 ngày chưa gửi được thì xoá (màn bài báo trước 24 giờ).
+- **Hàng đợi** (`src/scan/queue.ts`): chụp xong ảnh chuyển vào `Documents/scan-queue/` của app, danh sách lưu ở `queue.json` trước khi tải lên, nên tắt app không mất ảnh. Có mạng thì gửi lần lượt; mất mạng thì giữ, thử lại sau 2, 5, 15, 30 rồi 60 giây, và chạy lại ngay khi có mạng hoặc mở lại app. Tải lên xong thì xoá ảnh; ảnh quá 7 ngày chưa gửi được thì xoá. Màn "Lớp của tôi" và màn bài báo trước khi còn dưới 24 giờ, báo khi ảnh đã bị xoá, và liệt kê ảnh máy chủ từ chối kèm lý do (`src/components/queue-notices.tsx`).
+- **Theo tài khoản:** mỗi ảnh ghi tài khoản đã chụp; app chỉ gửi ảnh của tài khoản đang đăng nhập (máy dùng chung không gửi nhầm, không bị xoá vì `NOT_OWNER`). Đăng xuất khi còn ảnh chờ thì app hỏi lại; ảnh được giữ và gửi khi chủ của nó đăng nhập lại.
+- **Mất mạng khi mở app** (`src/lib/offline.ts`, `local-cache.ts`): `/me` lỗi mạng mà đã từng đăng nhập thì dùng hồ sơ lưu trong Keychain/Keystore, có mạng lại thì tự nạp lại; chỉ đăng xuất khi máy chủ trả 401 hoặc tài khoản không còn là giảng viên. Danh sách lớp, bài và đề được lưu trên máy để mở màn quét khi mất mạng; phiếu, bài làm, MSSV, họ tên sinh viên không lưu. Đăng xuất thì xoá hết bộ nhớ đệm.
+- **Đếm phiếu:** màn bài và hàng chờ tải đủ mọi trang phiếu (bài hơn 100 phiếu vẫn đếm đúng số chờ xem lại và số sinh viên chưa có phiếu).
 - **Không trùng phiếu:** mỗi ảnh có `clientUploadId` sinh lúc chụp; máy chủ gặp lại mã này thì trả phiếu đã có (`docs/backend/paper-exams.md` mục 4).
 - **Ảnh không đọc được mốc góc** (`PAPER_SHEET_UNREADABLE`) hay bài không còn nhận phiếu: bỏ ảnh, báo giảng viên chụp lại; không thử lại.
 - **Kết quả:** thẻ dưới màn quét hiện phiếu vừa chấm (MSSV, tên, mã đề, điểm thang 10) hoặc lý do chờ xem lại. Màn bài có danh sách phiếu, số sinh viên chưa có phiếu và hàng chờ xem lại; mở phiếu để xem ảnh, sửa MSSV, mã đề, ô tô rồi xác nhận hoặc loại.
 
-Giới hạn hiện tại: tự chụp dựa vào việc máy đứng yên, chưa tự nhận ra bốn mốc góc ngay trên máy; ảnh thiếu mốc góc bị máy chủ từ chối trong vài giây và app báo chụp lại. Nhận mốc góc trên máy cần VisionCamera và frame processor (ADR-0006), làm khi có bộ ảnh thử của F31.
+Giới hạn hiện tại: tự chụp dựa vào việc máy đứng yên, chưa tự nhận ra bốn mốc góc ngay trên máy; ảnh thiếu mốc góc bị máy chủ từ chối trong vài giây và app báo chụp lại. Nhận mốc góc trên máy cần VisionCamera và frame processor (ADR-0006). RB-72 ghi "tự chụp khi thấy đủ bốn mốc góc và ảnh đủ nét": chủ dự án cần chốt v1.0 chấp nhận cách tự chụp hiện tại (ghi vào BRD) hay làm nhận mốc góc.
 
 ## 5. Chụp và duyệt bài tự luận (F30)
 

@@ -88,6 +88,14 @@ export class LiveController {
     );
   }
 
+  @Get('live-sessions/:sessionId/join-profile')
+  getJoinProfile(
+    @CurrentUser() user: AuthUser,
+    @Param('sessionId', ParseUUIDPipe) sessionId: string,
+  ) {
+    return this.live.getJoinProfile(user, sessionId);
+  }
+
   @Post('live-sessions')
   @ApiOperation({
     summary:

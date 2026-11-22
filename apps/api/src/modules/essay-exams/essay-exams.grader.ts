@@ -23,6 +23,8 @@ export interface EssayGradeUsage {
   /** Số token tính phí (vào cộng ra, kể cả token suy nghĩ). */
   units: number;
   costUsd: number;
+  /** Số lần gửi yêu cầu, kể cả thử lại khi lỗi 429, 5xx, mạng (RB-81). */
+  attempts: number;
 }
 
 export interface EssayGradeSuggestion {
@@ -47,6 +49,8 @@ export class EssayGraderError extends Error {
       | 'NOT_CONFIGURED',
     message: string,
     readonly usage: EssayGradeUsage | null = null,
+    /** Mã HTTP Gemini trả ở lần gửi cuối (429, 503…) khi API_ERROR; null khi lỗi mạng hay lỗi khác. */
+    readonly httpStatus: number | null = null,
   ) {
     super(message);
     this.name = 'EssayGraderError';
@@ -309,8 +313,10 @@ export class GeminiEssayGrader implements EssayGrader {
 
     let response:
       Awaited<ReturnType<GoogleGenAI['models']['generateContent']>> | undefined;
+    let attempts = 0;
     for (let attempt = 0; ; attempt++) {
       try {
+        attempts = attempt + 1;
         response = await client.models.generateContent(request);
         break;
       } catch (error) {
@@ -319,7 +325,18 @@ export class GeminiEssayGrader implements EssayGrader {
             error instanceof ApiError
               ? `${error.status} ${error.message}`
               : String(error);
-          throw new EssayGraderError('API_ERROR', message);
+          // Lỗi trước khi mô hình trả lời không tính phí; vẫn ghi số lần đã gửi vào nhật ký.
+          throw new EssayGraderError(
+            'API_ERROR',
+            message,
+            {
+              model: this.model,
+              units: 0,
+              costUsd: 0,
+              attempts: attempt + 1,
+            },
+            error instanceof ApiError ? error.status : null,
+          );
         }
         await new Promise((r) => setTimeout(r, this.retryDelays[attempt]));
       }
@@ -333,6 +350,7 @@ export class GeminiEssayGrader implements EssayGrader {
         (meta.candidatesTokenCount ?? 0) +
         (meta.thoughtsTokenCount ?? 0),
       costUsd: estimateCostUsd(this.model, meta),
+      attempts,
     };
     const finish = response.candidates?.[0]?.finishReason;
     if (response.promptFeedback?.blockReason || finish === FinishReason.SAFETY)

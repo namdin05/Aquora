@@ -1,18 +1,20 @@
 import { Inject, Injectable } from '@nestjs/common';
 import {
-  isGradedType,
   type ActivityReport,
   type ActivityView,
+  type AnyQuestionSnapshot,
   type HistoryItem,
   type LeaderboardView,
   type Paginated,
-  type AnyQuestionSnapshot,
+  isGradedType,
+  questionTypeOf,
   type AnswerValue,
 } from '@aquora/contracts';
 import {
   defaultScorer,
   type ScoreResult,
   type Scorer,
+  type StoredAnswer,
 } from '../../common/scoring';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { hashToken } from '../../common/auth/participant-token.decorator';
@@ -51,19 +53,21 @@ function choicesByQuestionIndex(
     choice: number | null;
     response?: unknown;
   }[],
-): (number | AnswerValue | null)[] {
-  return questions.map(
-    (_, index) =>
-      (answers.find((a) => a.questionIndex === index)
-        ?.response as AnswerValue | null) ??
-      answers.find((a) => a.questionIndex === index)?.choice ??
-      null,
+): StoredAnswer[] {
+  return questions.map((_, index) =>
+    (() => {
+      const answer = answers.find((a) => a.questionIndex === index);
+      if (!answer) return null;
+      return answer.response === null || answer.response === undefined
+        ? answer.choice
+        : (answer.response as AnswerValue);
+    })(),
   );
 }
 
 function toQuestionStats(
   questions: readonly AnyQuestionSnapshot[],
-  participantChoices: readonly (readonly (number | AnswerValue | null)[])[],
+  participantChoices: readonly (readonly StoredAnswer[])[],
   denominator: number,
 ) {
   return questions.map((question, index) =>
@@ -133,7 +137,7 @@ export function rankRows<T extends { score: number }>(
  * Mô-đun này không có hàm mẫu đã làm: đọc list() và get() ở quizzes.service.ts trước khi viết.
  * Dùng sẵn: paginate, toSkipTake (common/http/paginated.ts); hashToken (common/auth/participant-token.decorator.ts);
  * AppError (common/errors/app-error.ts); các hàm đổi dữ liệu ở reports.mapper.ts.
- * Bản chụp câu hỏi (`questions` Json của live và bài giao) ép kiểu sang AnyQuestionSnapshot[] trước khi chấm.
+ * Bản chụp câu hỏi (`questions` Json của live và bài giao) ép kiểu sang QuestionSnapshot[] trước khi chấm.
  */
 @Injectable()
 export class ReportsService {
@@ -241,16 +245,14 @@ export class ReportsService {
         session.hideAvatars,
       );
 
+    const gradedQuestionCount = questions.filter((q) =>
+      isGradedType(questionTypeOf(q)),
+    ).length;
     return {
       sessionId: session.id,
-      ...(questions.some(
-        (question) => !isGradedType(question.type ?? 'SINGLE_CHOICE'),
-      )
-        ? {
-            gradedQuestionCount: questions.filter((question) =>
-              isGradedType(question.type ?? 'SINGLE_CHOICE'),
-            ).length,
-          }
+      // Phiên có câu khảo sát hoặc trả lời mở: người chơi tính tỷ lệ đúng trên số câu có chấm.
+      ...(gradedQuestionCount < questions.length
+        ? { gradedQuestionCount }
         : {}),
       rows: visible.rows.map(toRow),
       me: visible.me ? toRow(visible.me) : null,
@@ -298,12 +300,25 @@ export class ReportsService {
       };
     });
     const denominator = scored.length;
-    const participantRows = scored.map(({ participant, result }) =>
-      toParticipantResultRow(
+    const participantRows = scored.map(({ participant, result }) => ({
+      ...toParticipantResultRow(
         { id: participant.id, name: participant.name, status: null },
         result,
       ),
-    );
+      ...(session.kind === 'CLASS'
+        ? {
+            studentLink: {
+              accountId: participant.linkedAccountId ?? null,
+              studentId: participant.linkedStudentId ?? null,
+              status: participant.linkedAccountId
+                ? ('MATCHED' as const)
+                : participant.matchIgnored
+                  ? ('IGNORED' as const)
+                  : ('UNMATCHED' as const),
+            },
+          }
+        : {}),
+    }));
 
     return {
       activityId: session.id,
@@ -312,15 +327,9 @@ export class ReportsService {
       className: session.classroom?.name ?? null,
       advanceMode: session.advanceMode,
       questionCount: questions.length,
-      ...(questions.some(
-        (question) => !isGradedType(question.type ?? 'SINGLE_CHOICE'),
-      )
-        ? {
-            gradedQuestionCount: questions.filter((question) =>
-              isGradedType(question.type ?? 'SINGLE_CHOICE'),
-            ).length,
-          }
-        : {}),
+      gradedQuestionCount: questions.filter((q) =>
+        isGradedType(questionTypeOf(q)),
+      ).length,
       denominator,
       recipientCount: null,
       averageScore: averageScoreOf(
@@ -330,9 +339,7 @@ export class ReportsService {
       averageAccuracy: averageAccuracyOf(
         scored.map(({ result }) => result),
         denominator,
-        questions.filter((question) =>
-          isGradedType(question.type ?? 'SINGLE_CHOICE'),
-        ).length,
+        questions.filter((q) => isGradedType(questionTypeOf(q))).length,
       ),
       participants: rankRows(participantRows),
       questions: toQuestionStats(
@@ -412,6 +419,9 @@ export class ReportsService {
       className: assignment.classroom?.name ?? null,
       advanceMode: null,
       questionCount: questions.length,
+      gradedQuestionCount: questions.filter((q) =>
+        isGradedType(questionTypeOf(q)),
+      ).length,
       denominator,
       recipientCount: assignment.recipients.length,
       averageScore: averageScoreOf(
@@ -421,7 +431,7 @@ export class ReportsService {
       averageAccuracy: averageAccuracyOf(
         scored.map(({ result }) => result),
         denominator,
-        questions.length,
+        questions.filter((q) => isGradedType(questionTypeOf(q))).length,
       ),
       participants: participantRows,
       questions: toQuestionStats(
@@ -468,11 +478,20 @@ export class ReportsService {
       ...(form?.fields ?? []).map(
         (field) => answers.get(participant.id)?.[field.id] ?? '',
       ),
+      ...(session?.kind === 'CLASS'
+        ? [
+            participant.studentLink?.studentId ?? '',
+            participant.studentLink?.status ?? 'UNMATCHED',
+          ]
+        : []),
     ]);
     return toCsv([
       [
         ...REPORT_CSV_HEADER,
         ...(form?.fields ?? []).map((field) => field.label),
+        ...(session?.kind === 'CLASS'
+          ? ['MSSV đã gắn', 'Trạng thái ghép']
+          : []),
       ],
       ...rows,
     ]);

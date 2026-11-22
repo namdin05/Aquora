@@ -1,7 +1,7 @@
 import type {
   AvatarInput,
-  AnyQuestionSnapshot,
   AnswerValue,
+  AnyQuestionSnapshot,
   LiveForm,
   LiveFormAnswers,
 } from '@aquora/contracts';
@@ -50,6 +50,9 @@ export interface CreateLiveData {
 }
 
 export interface NewParticipantData {
+  linkedAt?: Date;
+  linkedAccountId?: string;
+  linkedStudentId?: string;
   sessionId: string;
   /** null: khách không đăng nhập. */
   accountId: string | null;
@@ -75,8 +78,8 @@ export interface LiveAnswerData {
   participantId: string;
   questionIndex: number;
   choice: number | null;
-  response?: AnswerValue;
-  correct: boolean;
+  response?: AnswerValue | null;
+  correct: boolean | null;
   /** POINTS_PER_CORRECT nếu đúng, 0 nếu sai; không có điểm tốc độ (RB-17). */
   points: number;
   answeredAt: Date;
@@ -97,6 +100,38 @@ export interface LiveRepository {
     index: number,
     at: Date | null,
   ): Promise<boolean>;
+  listStudents(
+    classId: string,
+  ): Promise<{ accountId: string; studentId: string | null; name: string }[]>;
+  findStudent(
+    classId: string,
+    filter: { studentId?: string; accountId?: string },
+  ): Promise<{
+    accountId: string;
+    studentId: string;
+    name: string;
+    email: string;
+  } | null>;
+  findParticipantByIdentifier(
+    sessionId: string,
+    identifier: string,
+  ): Promise<ParticipantWithAnswers | null>;
+  consumeRejoin(
+    participantId: string,
+    tokenHash: string,
+  ): Promise<ParticipantWithAnswers | null>;
+  allowRejoin(
+    sessionId: string,
+    participantId: string,
+    at: Date,
+  ): Promise<boolean>;
+  matchParticipant(
+    sessionId: string,
+    participantId: string,
+    accountId: string | null,
+    studentId: string | null,
+    at: Date,
+  ): Promise<void>;
   // ---------- Dữ liệu của mô-đun khác (chỉ đọc) ----------
 
   /** Quiz kèm câu hỏi theo position; null nếu không có. */

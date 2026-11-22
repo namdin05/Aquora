@@ -1,6 +1,6 @@
 // Nhóm live (SCRUM-94). REST là nguồn sự thật; Socket.IO chỉ báo có thay đổi (docs/adr/0003-realtime-live.md).
 import type { Id, IsoDate, WithServerTime } from './http';
-import type { AnyQuestionForPlayer, AnswerValue } from './question-types';
+import type { AnswerValue, AnyQuestionForPlayer } from './question-types';
 import type { LiveAdvanceMode, LiveKind, LiveSessionStatus } from './statuses';
 
 /** Biểu mẫu vào live lớp. ID ổn định để câu trả lời không phụ thuộc thứ tự trường. */
@@ -75,6 +75,13 @@ export interface UpdateLiveRequest {
 }
 
 export interface ParticipantView {
+  /** Chỉ host nhận thông tin gắn kết quả với danh sách lớp. */
+  studentLink?: {
+    accountId: Id | null;
+    studentId: string | null;
+    status: 'MATCHED' | 'UNMATCHED' | 'IGNORED';
+  };
+  rejoinAllowed?: boolean;
   id: Id;
   name: string;
   avatar: AvatarInput;
@@ -135,7 +142,10 @@ export interface LiveHostView extends WithServerTime {
   currentIndex: number | null;
   /** Host thấy đáp án sau khi câu khoá (không chiếu trước, RB-16). */
   currentQuestion:
-    (AnyQuestionForPlayer & { correctIndex: number | null }) | null;
+    | (AnyQuestionForPlayer & {
+        correctIndex?: number | null;
+      })
+    | null;
   questionStartedAt: IsoDate | null;
   /** Mốc khoá câu theo giờ máy chủ (RB-26). */
   questionEndsAt: IsoDate | null;
@@ -158,6 +168,8 @@ export interface LiveRoomLookup {
 
 /** POST /live-sessions/{id}/participants */
 export interface JoinLiveRequest {
+  /** Token đã lưu trên cùng trình duyệt, dùng để khôi phục đúng người chơi. */
+  participantToken?: string;
   /** 1 đến 16 ký tự (RB-40); live lớp dùng tên tài khoản nếu bỏ trống. */
   name?: string;
   /** Bỏ trống để máy chủ gán ngẫu nhiên (RB-35). */
@@ -173,6 +185,12 @@ export interface LiveQuestionResults {
   total: number;
   distribution: { label: string; count: number }[];
   responses: { participantId: Id; text: string; hidden: boolean }[];
+}
+
+export interface LiveJoinProfile {
+  name: string;
+  email: string;
+  studentId: string | null;
 }
 
 export interface JoinLiveResponse {
@@ -195,10 +213,11 @@ export interface ParticipantStateView extends WithServerTime {
   questionCount: number;
   /** Câu hiện tại của người này, không có đáp án (RB-16). */
   question: AnyQuestionForPlayer | null;
-  myResponse?: AnswerValue | null;
   questionEndsAt: IsoDate | null;
   /** Lựa chọn đã gửi cho câu hiện tại; không nói đúng sai trước khi kết thúc. */
   myChoice: number | null;
+  /** Câu trả lời dạng khác choice, nếu có. */
+  myResponse?: AnswerValue | null;
   kicked: boolean;
 }
 

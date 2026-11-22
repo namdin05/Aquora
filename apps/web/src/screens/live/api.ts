@@ -1,6 +1,5 @@
 import { authHeaders } from '@/lib/api';
 import type {
-  AnswerValue,
   LiveQuestionResults,
   CreateLiveRequest,
   CreateLiveResponse,
@@ -14,9 +13,12 @@ import type {
   QuizDetail,
   ClassSummary,
   Paginated,
+  ClassMemberView,
+  LiveJoinProfile,
   UpdateParticipantRequest,
   LiveAnswerResponse,
   LeaderboardView,
+  AnswerValue,
 } from '@aquora/contracts';
 
 const apiUrl =
@@ -94,16 +96,21 @@ export const liveApi = {
       { method: 'PATCH', body: JSON.stringify({ hidden }) },
       'host',
     ),
-  answerValue: (
-    id: string,
-    token: string,
-    index: number,
-    response: AnswerValue,
-  ) =>
-    request<LiveAnswerResponse>(
-      `/live-sessions/${id}/participants/me/answers/${index}`,
-      { method: 'PUT', body: JSON.stringify({ response }) },
-      token,
+  joinProfile: (id: string) =>
+    request<LiveJoinProfile>(`/live-sessions/${id}/join-profile`, {}, 'host'),
+  roster: (classId: string) =>
+    request<ClassMemberView[]>(`/classes/${classId}/members`, {}, 'host'),
+  allowRejoin: (id: string, participantId: string) =>
+    request<void>(
+      `/live-sessions/${id}/participants/${participantId}/allow-rejoin`,
+      { method: 'POST' },
+      'host',
+    ),
+  matchStudent: (id: string, participantId: string, accountId: string | null) =>
+    request<ParticipantView>(
+      `/live-sessions/${id}/participants/${participantId}/link`,
+      { method: 'PATCH', body: JSON.stringify({ accountId }) },
+      'host',
     ),
   classes: () =>
     request<Paginated<ClassSummary>>(
@@ -180,10 +187,22 @@ export const liveApi = {
       { method: 'PATCH', body: JSON.stringify(data) },
       token,
     ),
-  answer: (id: string, token: string, index: number, choice: number) =>
+  answer: (
+    id: string,
+    token: string,
+    index: number,
+    answer: number | AnswerValue,
+  ) =>
     request<LiveAnswerResponse>(
       `/live-sessions/${id}/participants/me/answers/${index}`,
-      { method: 'PUT', body: JSON.stringify({ choice }) },
+      {
+        method: 'PUT',
+        body: JSON.stringify(
+          typeof answer === 'number'
+            ? { choice: answer }
+            : { response: answer },
+        ),
+      },
       token,
     ),
   /** Bảng xếp hạng cuối phiên của người chơi: top 10 và dòng của mình (G-05, RB-28, RB-29). */

@@ -125,7 +125,7 @@ export default function SheetScreen() {
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
-      <Stack.Screen options={{ title: s.studentId ?? 'Phiếu' }} />
+      <Stack.Screen options={{ title: 'Phiếu' }} />
       <Card>
         <View style={styles.row}>
           <Text style={[text.h3, { flex: 1 }]}>{sheetSummary(s)}</Text>
@@ -146,12 +146,21 @@ export default function SheetScreen() {
           </Text>
         ) : null}
       </Card>
-      <Image
-        source={{ uri: s.imageUrl }}
-        style={styles.image}
-        resizeMode="contain"
-        accessibilityLabel="Ảnh phiếu trả lời"
-      />
+      {s.imageUrl ? (
+        <Image
+          source={{ uri: s.imageUrl }}
+          style={styles.image}
+          resizeMode="contain"
+          accessibilityLabel="Ảnh phiếu trả lời"
+        />
+      ) : (
+        <Card>
+          <Text style={text.muted}>
+            Ảnh phiếu đã được xoá 30 ngày sau khi công bố điểm; kết quả chấm giữ
+            nguyên.
+          </Text>
+        </Card>
+      )}
       {editable ? (
         <Card>
           <TextField

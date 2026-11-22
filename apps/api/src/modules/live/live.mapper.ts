@@ -1,4 +1,3 @@
-import { toQuestionForPlayer as mapQuestion } from '../../common/questions';
 import type {
   AvatarInput,
   LiveHostView,
@@ -6,10 +5,11 @@ import type {
   ParticipantStateView,
   ParticipantView,
   AnyQuestionForPlayer,
-  AnswerValue,
   AnyQuestionSnapshot,
   LiveForm,
 } from '@aquora/contracts';
+import { toQuestionForPlayer as toPlayerQuestion } from '../../common/questions';
+import type { AnswerValue } from '@aquora/contracts';
 import type {
   LiveParticipant,
   LiveSession,
@@ -42,7 +42,7 @@ export function toQuestionForPlayer(
   snapshot: AnyQuestionSnapshot,
   index: number,
 ): AnyQuestionForPlayer {
-  return mapQuestion(snapshot, index);
+  return toPlayerQuestion(snapshot, index);
 }
 
 /** Mẫu đã làm: kết quả tìm phòng theo PIN (G-01, G-07). Chỉ phòng CHỜ nhận người mới (RB-06, RB-07). */
@@ -179,9 +179,8 @@ export function toParticipantState(
           ?.choice ?? null)
       : null,
     myResponse: current
-      ? ((participant.answers.find(
-          (answer) => answer.questionIndex === current.index,
-        )?.response as AnswerValue | null) ?? null)
+      ? ((participant.answers.find((a) => a.questionIndex === current.index)
+          ?.response as AnswerValue | null | undefined) ?? null)
       : null,
     kicked: participant.kickedAt !== null,
     serverTime: serverTime.toISOString(),

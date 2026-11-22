@@ -7,6 +7,7 @@ import type {
   LiveSessionStatus,
 } from './statuses';
 import type { AvatarInput } from './live';
+import type { AnswerGrade, QuestionType } from './question-types';
 
 export const ACTIVITY_TYPES = ['LIVE', 'ASSIGNMENT'] as const;
 export type ActivityType = (typeof ACTIVITY_TYPES)[number];
@@ -48,8 +49,9 @@ export interface LeaderboardRow {
 
 /** GET /live-sessions/{id}/leaderboard: host thấy toàn bộ; người chơi thấy top 10 và hạng mình (RB-29). */
 export interface LeaderboardView {
-  gradedQuestionCount?: number;
   sessionId: Id;
+  /** Số câu có chấm điểm; chỉ có khi phiên chứa câu khảo sát hoặc trả lời mở. */
+  gradedQuestionCount?: number;
   rows: LeaderboardRow[];
   me: LeaderboardRow | null;
   total: number;
@@ -58,16 +60,25 @@ export interface LeaderboardView {
 export interface QuestionStat {
   index: number;
   text: string;
-  correctIndex: number;
+  type?: QuestionType;
+  correctIndex?: number;
   /** Số người chọn từng lựa chọn A, B, C, D. */
   choiceCounts: [number, number, number, number];
   answeredCount: number;
   correctCount: number;
   /** Tỷ lệ đúng = đúng / mẫu số (RB-18, RB-30). */
   accuracy: number;
+  answerDistribution?: { label: string; count: number; percentage: number }[];
+  openEndedAnswers?: string[];
+  grade?: AnswerGrade;
 }
 
 export interface ParticipantResultRow {
+  studentLink?: {
+    accountId: Id | null;
+    studentId: string | null;
+    status: 'MATCHED' | 'UNMATCHED' | 'IGNORED';
+  };
   id: Id;
   /** Live: hạng theo điểm (RB-28). Bài giao: null. */
   rank: number | null;
@@ -86,13 +97,13 @@ export interface ParticipantResultRow {
  * Chỉ chủ hoạt động, sau ENDED hoặc CLOSED; bài OPEN trả RESULT_NOT_PUBLISHED.
  */
 export interface ActivityReport {
-  gradedQuestionCount?: number;
   activityId: Id;
   type: ActivityType;
   title: string;
   className: string | null;
   advanceMode: LiveAdvanceMode | null;
   questionCount: number;
+  gradedQuestionCount?: number;
   /**
    * Bài giao: số lượt chốt; live: số người tham gia được tính.
    * Bằng 0 nghĩa là chưa có dữ liệu: UI không diễn giải accuracy = 0 như tỷ lệ đúng có mẫu số.
