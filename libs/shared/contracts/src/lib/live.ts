@@ -1,6 +1,32 @@
 // Nhóm live (SCRUM-94). REST là nguồn sự thật; Socket.IO chỉ báo có thay đổi (docs/adr/0003-realtime-live.md).
 import type { Id, IsoDate, QuestionForPlayer, WithServerTime } from './http';
+import type { AnswerValue } from './question-types';
 import type { LiveAdvanceMode, LiveKind, LiveSessionStatus } from './statuses';
+
+/** Biểu mẫu vào live lớp. ID ổn định để câu trả lời không phụ thuộc thứ tự trường. */
+export type LiveFormFieldType =
+  'NUMBER' | 'LETTERS' | 'TEXT' | 'EMAIL' | 'SELECT';
+export interface LiveFormField {
+  id: string;
+  type: LiveFormFieldType;
+  label: string;
+  placeholder?: string;
+  required: boolean;
+  minLength?: number;
+  maxLength?: number;
+  minValue?: number;
+  maxValue?: number;
+  options?: string[];
+  identifier?: boolean;
+  displayName?: boolean;
+}
+export interface LiveForm {
+  fields: LiveFormField[];
+}
+export type LiveFormAnswers = Record<string, string>;
+export interface UpdateLiveFormRequest {
+  form: LiveForm;
+}
 
 /** Nhân vật chọn từ danh mục cố định (RB-35). */
 export interface AvatarInput {
@@ -26,6 +52,8 @@ export interface CreateLiveRequest {
   advanceMode?: LiveAdvanceMode;
   /** Giây mỗi câu, 10 đến 300, mặc định 30 (RB-25). */
   questionDuration?: number;
+  /** Bỏ trống để chụp mẫu mặc định của lớp. */
+  form?: LiveForm;
 }
 
 export interface CreateLiveResponse {
@@ -55,6 +83,39 @@ export interface ParticipantView {
   currentIndex: number;
   answeredCurrent: boolean;
   finished: boolean;
+  /** Chỉ endpoint của host trả giá trị biểu mẫu. */
+  formAnswers?: LiveFormAnswers;
+  /**
+   * Live lớp, chỉ host thấy (F14, RB-58): sinh viên được gắn kết quả. null là "Ngoài danh sách".
+   * Live mở: không có trường này.
+   */
+  linkedStudent?: LinkedStudent | null;
+}
+
+/** Sinh viên trong danh sách lớp được gắn với một người tham gia live lớp (RB-58). */
+export interface LinkedStudent {
+  accountId: Id;
+  name: string;
+  studentId: string | null;
+  /** true: giảng viên ghép tay; false: tự gắn vì mã định danh khớp MSSV. */
+  manual: boolean;
+}
+
+/** PATCH /live-sessions/{id}/participants/{participantId}/link: ghép tay sau phiên; null là bỏ gắn (F14, RB-58). */
+export interface LinkParticipantRequest {
+  accountId: Id | null;
+}
+
+/** GET /live-sessions/{id}/roster: đối chiếu người tham gia với danh sách lớp (F14). Chỉ live lớp, chỉ host. */
+export interface LiveRosterView {
+  sessionId: Id;
+  classId: Id;
+  /** Người tham gia đã gắn sinh viên. */
+  linked: (ParticipantView & { linkedStudent: LinkedStudent })[];
+  /** Người tham gia "Ngoài danh sách": mã định danh không khớp MSSV nào trong lớp. */
+  outsideRoster: ParticipantView[];
+  /** Sinh viên trong lớp chưa có người tham gia nào được gắn. */
+  absent: { accountId: Id; name: string; studentId: string | null }[];
 }
 
 /** GET /live-sessions/{id} (T-05 đến T-07) */
@@ -64,6 +125,7 @@ export interface LiveHostView extends WithServerTime {
   title: string;
   kind: LiveKind;
   classId: Id | null;
+  form: LiveForm | null;
   advanceMode: LiveAdvanceMode;
   questionDuration: number;
   status: LiveSessionStatus;
@@ -90,6 +152,7 @@ export interface LiveRoomLookup {
   title: string;
   /** false khi phòng đã chạy hoặc đã kết thúc (RB-06, RB-07). */
   joinable: boolean;
+  form: LiveForm | null;
 }
 
 /** POST /live-sessions/{id}/participants */
@@ -98,6 +161,7 @@ export interface JoinLiveRequest {
   name?: string;
   /** Bỏ trống để máy chủ gán ngẫu nhiên (RB-35). */
   avatar?: AvatarInput;
+  formAnswers?: LiveFormAnswers;
 }
 
 export interface JoinLiveResponse {
@@ -128,13 +192,19 @@ export interface ParticipantStateView extends WithServerTime {
 
 /** PUT /live-sessions/{id}/participants/me/answers/{questionIndex} */
 export interface LiveAnswerRequest {
+  /** SINGLE_CHOICE, TRUE_FALSE (0 Đúng, 1 Sai), POLL. */
   choice: number;
+  /** Dạng khác (F19 chuyển sang: gửi response, bỏ choice). Đặc tả: docs/backend/question-types.md mục 4. */
+  response?: AnswerValue;
 }
 
 export interface LiveAnswerResponse {
   /** ACCEPTED: ghi nhận lần đầu. DUPLICATE: đã ghi nhận trước đó, giữ đáp án cũ (RB-09, RB-10). */
   outcome: 'ACCEPTED' | 'DUPLICATE';
-  choice: number;
+  /** null khi câu không phải dạng chọn một (dạng mới, F19): khi đó đọc response. */
+  choice: number | null;
+  /** Dạng khác SINGLE_CHOICE, TRUE_FALSE, POLL (F19); null với câu chọn một. */
+  response?: AnswerValue | null;
   answeredAt: IsoDate;
 }
 

@@ -1,4 +1,6 @@
 import { Injectable } from '@nestjs/common';
+import type { LiveForm } from '@aquora/contracts';
+import { Prisma } from '../../generated/prisma/client';
 import type {
   Account,
   ClassMember,
@@ -38,7 +40,8 @@ export class ClassesPrismaRepository implements ClassesRepository {
     const include = {
       _count: { select: { members: { where: { removedAt: null } } } },
     } as const;
-    const [items, total] = await this.prisma.db.$transaction([
+    // Chạy song song, không bọc giao dịch: BEGIN và COMMIT tốn thêm hai lượt đi về database.
+    const [items, total] = await Promise.all([
       this.prisma.db.classroom.findMany({
         where,
         orderBy: filter.orderBy,
@@ -84,6 +87,17 @@ export class ClassesPrismaRepository implements ClassesRepository {
     return this.prisma.db.classroom.update({
       where: { id },
       data: { name },
+      include: {
+        org: { select: { name: true } },
+        _count: { select: { members: { where: { removedAt: null } } } },
+      },
+    });
+  }
+
+  setLiveForm(id: string, form: LiveForm): Promise<ClassroomWithStats> {
+    return this.prisma.db.classroom.update({
+      where: { id },
+      data: { liveForm: form as unknown as Prisma.InputJsonValue },
       include: {
         org: { select: { name: true } },
         _count: { select: { members: { where: { removedAt: null } } } },

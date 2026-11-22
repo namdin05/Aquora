@@ -5,6 +5,7 @@ import type {
   MemberStatus,
   Organization,
 } from '../../generated/prisma/client';
+import type { LiveForm } from '@aquora/contracts';
 
 /** Một dòng ở trang Lớp học (T-11): kèm số người học đang trong lớp (removedAt null). */
 export type ClassListItem = Classroom & { _count: { members: number } };
@@ -87,6 +88,7 @@ export interface ClassesRepository {
 
   /** Đổi tên lớp. */
   rename(id: string, name: string): Promise<ClassroomWithStats>;
+  setLiveForm(id: string, form: LiveForm): Promise<ClassroomWithStats>;
 
   /** Ghi archivedAt; lớp và lịch sử hoạt động giữ nguyên. */
   archive(id: string, at: Date): Promise<ClassroomWithStats>;

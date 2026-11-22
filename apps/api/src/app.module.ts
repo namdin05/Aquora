@@ -9,6 +9,7 @@ import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { SupabaseAdminModule } from './infrastructure/supabase/supabase-admin.module';
 import { MailModule } from './infrastructure/mail/mail.module';
 import { ClockModule } from './infrastructure/clock/clock.module';
+import { AuditModule } from './infrastructure/audit/audit.module';
 import { HealthModule } from './modules/health/health.module';
 import { QuizzesModule } from './modules/quizzes/quizzes.module';
 import { AccountsModule } from './modules/accounts/accounts.module';
@@ -19,6 +20,12 @@ import { ClassesModule } from './modules/classes/classes.module';
 import { AssignmentsModule } from './modules/assignments/assignments.module';
 import { LiveModule } from './modules/live/live.module';
 import { ReportsModule } from './modules/reports/reports.module';
+import { PaperExamsModule } from './modules/paper-exams/paper-exams.module';
+import { SubjectsModule } from './modules/subjects/subjects.module';
+import { GradebookModule } from './modules/gradebook/gradebook.module';
+import { EssayExamsModule } from './modules/essay-exams/essay-exams.module';
+import { GamesModule } from './modules/games/games.module';
+import { ExamRoomsModule } from './modules/exam-rooms/exam-rooms.module';
 
 @Module({
   imports: [
@@ -33,6 +40,7 @@ import { ReportsModule } from './modules/reports/reports.module';
     SupabaseAdminModule,
     MailModule,
     ClockModule,
+    AuditModule,
     HealthModule,
     QuizzesModule,
     AccountsModule,
@@ -43,6 +51,12 @@ import { ReportsModule } from './modules/reports/reports.module';
     AssignmentsModule,
     LiveModule,
     ReportsModule,
+    PaperExamsModule,
+    SubjectsModule,
+    GradebookModule,
+    EssayExamsModule,
+    GamesModule,
+    ExamRoomsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: SupabaseJwtGuard },

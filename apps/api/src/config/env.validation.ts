@@ -3,6 +3,7 @@ import {
   IsBooleanString,
   IsEnum,
   IsInt,
+  IsNumber,
   IsOptional,
   IsString,
   IsUrl,
@@ -72,6 +73,63 @@ export class Env {
   @IsOptional()
   @IsBooleanString()
   AUTH_DEV_BYPASS?: string;
+
+  /**
+   * SMTP gửi email của API (lời mời, kích hoạt, thông báo thêm vào lớp; docs/operations/email.md). Bỏ trống
+   * SMTP_HOST thì in email ra log (ConsoleMailService). Email đặt lại mật khẩu do Supabase Auth gửi bằng SMTP riêng.
+   */
+  @IsOptional()
+  @IsString()
+  SMTP_HOST?: string;
+
+  @IsOptional()
+  @IsInt()
+  SMTP_PORT?: number;
+
+  @IsOptional()
+  @IsString()
+  SMTP_USER?: string;
+
+  @IsOptional()
+  @IsString()
+  SMTP_PASSWORD?: string;
+
+  /** Địa chỉ người gửi, ví dụ "Aquora <no-reply@aquora.vn>". */
+  @IsOptional()
+  @IsString()
+  MAIL_FROM?: string;
+
+  /**
+   * Khoá Gemini API cho gợi ý điểm tự luận (F29, RB-80). Chỉ ở máy chủ, không commit. Bỏ trống thì không gọi AI: mọi
+   * câu chuyển "Cần chấm tay" (RB-79).
+   */
+  @IsOptional()
+  @IsString()
+  GEMINI_API_KEY?: string;
+
+  /** Mô hình Gemini chấm tự luận; mặc định gemini-4-hydrogen (ADR-0007). */
+  @IsOptional()
+  @IsString()
+  ESSAY_AI_MODEL?: string;
+
+  /** Mức suy nghĩ của mô hình: minimal, low, medium, high, xhigh; bỏ trống thì theo mặc định của mô hình. */
+  @IsOptional()
+  @IsString()
+  ESSAY_AI_THINKING?: string;
+
+  /** Hạn mức chi phí AI mỗi bài và mỗi tháng (USD); mặc định AI_GRADING_LIMITS ở contracts (RB-81). */
+  @IsOptional()
+  @IsNumber()
+  ESSAY_AI_BUDGET_EXAM_USD?: number;
+
+  @IsOptional()
+  @IsNumber()
+  ESSAY_AI_BUDGET_MONTH_USD?: number;
+
+  /** Hộp thư hỗ trợ nhận báo cáo quiz vi phạm (RB-67, F38). Bỏ trống thì chỉ lưu báo cáo, không gửi email. */
+  @IsOptional()
+  @IsString()
+  SUPPORT_EMAIL?: string;
 }
 
 export function validateEnv(raw: Record<string, unknown>): Env {
@@ -95,6 +153,8 @@ export function validateEnv(raw: Record<string, unknown>): Env {
       );
     if (env.AUTH_DEV_BYPASS === 'true')
       problems.push('AUTH_DEV_BYPASS: không được bật ở production');
+    if (env.SMTP_HOST && !env.MAIL_FROM)
+      problems.push('MAIL_FROM: bắt buộc khi có SMTP_HOST');
   }
 
   if (problems.length)

@@ -15,6 +15,7 @@ import type {
   Paginated,
   RotateCodeResponse,
 } from '@aquora/contracts';
+import { validateLiveForm, type LiveForm } from '@aquora/contracts';
 import type { AuthUser } from '../../common/auth/auth-user';
 import {
   hashToken,
@@ -161,6 +162,19 @@ export class ClassesService {
     return toClassDetail(classroom);
   }
 
+  async setLiveForm(
+    user: AuthUser,
+    classId: string,
+    form: LiveForm,
+  ): Promise<ClassDetail> {
+    const classroom = await this.findOwned(user, classId);
+    this.assertNotArchived(classroom.archivedAt !== null);
+    const issues = validateLiveForm(form);
+    if (issues.length)
+      throw new AppError('VALIDATION_FAILED', 'Biểu mẫu chưa hợp lệ.', issues);
+    return toClassDetail(await this.repo.setLiveForm(classId, form));
+  }
+
   /**
    * PATCH /classes/{id} — đổi tên lớp (T-12).
    * Quy tắc: chủ lớp (findOwned); lớp lưu trữ chỉ xem, sửa thì CLASS_ARCHIVED (T-12 ẩn nút sửa).
@@ -279,8 +293,7 @@ export class ClassesService {
    * Quy tắc:
    * - cần vai trò Người học ở ít nhất một tổ chức: policy.assertLearner(user), sai thì ORG_ROLE_REQUIRED (RB-46);
    * - lớp tài khoản đang là thành viên (removedAt null) ở mọi tổ chức, mới vào trước, gồm cả lớp lưu trữ
-   *   (S-11 hiện riêng nhóm lưu trữ). MyClassView chưa có cờ archived: hỏi chủ dự án trước khi thêm vào
-   *   @aquora/contracts. Trả mảng, không phân trang.
+   *   (S-11 hiện riêng nhóm lưu trữ theo cờ `archived` của MyClassView). Trả mảng, không phân trang.
    */
   async listMine(user: AuthUser): Promise<MyClassView[]> {
     this.policy.assertLearner(user);
