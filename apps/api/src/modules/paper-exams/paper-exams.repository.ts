@@ -117,6 +117,8 @@ export interface NewPaperSheet {
   result: Prisma.InputJsonValue | null;
   issues: PaperSheetIssue[];
   scannedAt: Date;
+  /** Mã app sinh lúc chụp (RB-73); null khi tải từ web. */
+  clientUploadId: string | null;
 }
 
 export interface PaperSheetPatch {
@@ -159,6 +161,12 @@ export interface PaperExamsRepository {
     examId: string,
     studentId: string,
   ): Promise<PaperSheet[]>;
+  /** Phiếu của bài có mã tải lên này (RB-73); null khi chưa có. */
+  findSheetByClientUploadId(
+    examId: string,
+    clientUploadId: string,
+  ): Promise<PaperSheetWithExam | null>;
+  /** Trùng (examId, clientUploadId) thì ném lỗi Prisma P2002; service xử lý. */
   createSheet(data: NewPaperSheet): Promise<PaperSheetWithExam>;
   updateSheet(id: string, patch: PaperSheetPatch): Promise<PaperSheetWithExam>;
   /** Cập nhật kết quả nhiều phiếu trong một giao dịch (chấm lại khi sửa đáp án, RB-52). */
@@ -166,4 +174,13 @@ export interface PaperExamsRepository {
     updates: { id: string; result: Prisma.InputJsonValue | null }[],
   ): Promise<void>;
   deleteSheet(id: string): Promise<void>;
+
+  // ---------- Xoá ảnh 30 ngày sau khi công bố (RB-53, SCRUM-184) ----------
+
+  /** Bài đã công bố trước `before` mà chưa xoá ảnh. */
+  listExamsToPurge(before: Date): Promise<string[]>;
+  /** Đường dẫn ảnh mọi phiếu của bài, kể cả phiếu đã loại. */
+  listSheetImagePaths(examId: string): Promise<string[]>;
+  /** Ghi mốc đã xoá ảnh của bài; điểm và phiếu giữ nguyên. */
+  markImagesPurged(examId: string, at: Date): Promise<void>;
 }

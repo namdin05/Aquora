@@ -64,6 +64,8 @@ Nhận dạng chạy ở API (`SharpSheetRecognizer`, `paper-exams.recognizer.ts
 - Có mã đề thì chấm. Có lý do nào thì `NEEDS_REVIEW`, không thì `CONFIRMED`.
 - Giảng viên sửa ở `PATCH /paper-sheets/{id}`: đánh giá lại, sửa ô thì bỏ lý do ô mờ. Xác nhận cần mã đề, MSSV và không trùng phiếu khác; MSSV ngoài lớp vẫn xác nhận được nhưng không vào bảng điểm.
 
+Gửi từ app (F27, BRD v0.9 RB-73): app sinh `clientUploadId` (UUID) lúc chụp và gửi kèm ảnh. Máy chủ lưu mã này ở `paper_sheets.client_upload_id` (unique theo bài); gửi lại cùng mã sau khi mất mạng giữa chừng thì trả phiếu đã có, không nhận dạng lại. Hai lần gửi cùng mã chạy song song thì lần thua xoá ảnh vừa lưu và trả phiếu của lần thắng. Web không gửi mã này.
+
 Tiêu chí của F22: bộ 40 ảnh thử chụp bằng điện thoại, nhiều điều kiện ánh sáng, đọc đúng ít nhất 98% ô tô; mọi phiếu đọc sai đều nằm trong hàng chờ.
 
 ## 5. Ảnh phiếu
@@ -74,7 +76,7 @@ Tiêu chí của F22: bộ 40 ảnh thử chụp bằng điện thoại, nhiều
 - Giảng viên xem ảnh qua URL ký có hạn 10 phút (`PaperSheetDetail.imageUrl`); không lưu URL này.
 - Trước khi lưu, ảnh được xoay theo EXIF, thu nhỏ cạnh dài về 2000 điểm ảnh, nén JPEG và **bỏ toàn bộ metadata** (EXIF, vị trí GPS của điện thoại).
 - Tạo bucket trên từng dự án Supabase (dev, staging, release): **Storage → New bucket**, tên `paper-sheets`, **tắt Public bucket**, giới hạn kích thước tệp 5 MB, MIME `image/jpeg`. Chưa có bucket thì endpoint quét trả `503 FILE_STORAGE_UNAVAILABLE`.
-- Thời hạn giữ ảnh: [Cần chốt] ở BRD v0.7 (đề xuất xoá ảnh 30 ngày sau khi công bố, giữ kết quả).
+- Thời hạn giữ ảnh: xoá ảnh 30 ngày sau khi công bố, giữ kết quả (đã chốt ở BRD v0.9 RB-53). `PaperSheetsService.purgeExpiredImages` chạy khi API khởi động và mỗi 6 giờ: bài `PUBLISHED` có `published_at` quá `PAPER_SHEET_IMAGE_RETENTION_DAYS` (30) ngày thì xoá ảnh mọi phiếu (kể cả phiếu đã loại) trong bucket và ghi `paper_exams.images_purged_at`; phiếu, điểm, kết quả giữ nguyên, `GET /paper-sheets/{id}` trả `imageUrl: null`. Bài tự luận có tiến trình tương tự (`essay-exams.md` mục 3c). Ảnh phiếu trắc nghiệm không gửi ra bên ngoài; chỉ vùng câu trả lời của phiếu tự luận được gửi tới nhà cung cấp AI theo RB-80 (F29).
 
 ## 6. Bảng dữ liệu
 

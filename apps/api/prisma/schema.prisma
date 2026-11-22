@@ -118,6 +118,86 @@ enum PaperSheetSource {
   UPLOAD
 }
 
+/// Lý do báo cáo quiz công khai (RB-67).
+enum QuizReportReason {
+  SPAM
+  INAPPROPRIATE
+  COPYRIGHT
+  INCORRECT
+  OTHER
+}
+
+/// RB-75: NHÁP → ĐANG NHẬN BÀI → ĐÃ CÔNG BỐ.
+enum EssayExamStatus {
+  DRAFT
+  COLLECTING
+  PUBLISHED
+}
+
+/// Bài làm của một sinh viên (DR-21).
+/// Lý do một câu tự luận cần chấm tay (RB-79, RB-81).
+enum EssayManualReason {
+  LOW_CONFIDENCE
+  ILLEGIBLE
+  AI_ERROR
+  AI_DISABLED
+  BUDGET
+}
+
+/// Loại sự kiện trong lịch sử điểm từng câu (RB-82).
+enum EssayScoreEventKind {
+  /// AI gợi ý điểm (scores, comment, confidence).
+  AI_SUGGESTED
+  /// Câu chuyển chấm tay (reason).
+  MANUAL_REQUIRED
+  /// Giảng viên lưu điểm chốt (scores, comment, actorId).
+  LECTURER_SCORED
+  /// Gợi ý AI bị bỏ: chụp lại trang, trang chuyển sang bài khác hoặc sửa rubric.
+  SUGGESTION_CLEARED
+  /// Điểm chốt bị bỏ vì rubric của câu đổi (RB-75).
+  FINAL_CLEARED
+}
+
+/// Loại trò chơi lớp học (BRD v1.0 RB-84, RB-85).
+enum GameKind {
+  KEYWORD
+  PICTURE
+}
+
+/// Buổi thi đang diễn ra hay đã kết thúc (BRD v1.0 RB-91).
+enum ExamSeatingStatus {
+  OPEN
+  FINISHED
+}
+
+/// Điểm danh trong buổi thi (RB-91).
+enum ExamAttendance {
+  PRESENT
+  ABSENT
+  LATE
+}
+
+/// Cách xử lý vi phạm trong phòng thi (RB-91).
+enum ExamIncidentAction {
+  REMIND
+  RECORD
+  SUSPEND
+  OTHER
+}
+
+enum EssayScriptStatus {
+  INCOMPLETE
+  AI_PENDING
+  NEEDS_REVIEW
+  APPROVED
+}
+
+enum EssayPageStatus {
+  MATCHED
+  NEEDS_REVIEW
+  REJECTED
+}
+
 enum LiveStatus {
   WAITING
   RUNNING
@@ -129,12 +209,17 @@ enum LiveStatus {
 /// DR-01. id trùng auth.users.id của Supabase; dòng được tạo bởi trigger on_auth_user_created.
 /// Trạng thái xác minh email nằm ở auth.users (email_confirmed_at), không lưu lặp ở đây.
 model Account {
-  id          String   @id @db.Uuid
-  email       String   @unique
-  name        String
-  activeOrgId String?  @map("active_org_id") @db.Uuid
-  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt   DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  id              String    @id @db.Uuid
+  email           String    @unique
+  name            String
+  activeOrgId     String?   @map("active_org_id") @db.Uuid
+  /// Phiên bản điều khoản đã đồng ý và thời điểm đồng ý (RB-62, DR-17); null khi chưa đồng ý.
+  termsVersion    String?   @map("terms_version")
+  termsAcceptedAt DateTime? @map("terms_accepted_at") @db.Timestamptz(3)
+  /// Thời điểm xoá tài khoản (RB-63, RB-64); dòng giữ lại dưới tên ẩn danh để bảng điểm không đổi.
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   activeOrg          Organization?         @relation("ActiveOrganization", fields: [activeOrgId], references: [id], onDelete: SetNull)
   memberships        OrgMember[]           @relation("MemberAccount")
@@ -152,6 +237,14 @@ model Account {
   subjects           Subject[]
   paperExams         PaperExam[]
   paperSheets        PaperSheet[]          @relation("PaperSheetStudent")
+  quizReports        QuizReport[]
+  essayExams         EssayExam[]
+  essayScripts       EssayScript[]         @relation("EssayScriptStudent")
+  essayScoreEvents   EssayScoreEvent[]     @relation("EssayScoreEventActor")
+  games              Game[]
+  examRooms          ExamRoom[]
+  examSeatings       ExamSeating[]
+  examParticipations ExamParticipant[]
 
   @@map("accounts")
 }
@@ -224,20 +317,22 @@ model Notification {
 
 /// DR-02. Bản sửa của quiz đã xuất bản là một quiz nháp có revisionOfId (tối đa một bản sửa mỗi quiz).
 model Quiz {
-  id           String         @id @default(uuid()) @db.Uuid
-  ownerId      String         @map("owner_id") @db.Uuid
-  title        String
-  description  String         @default("")
-  status       QuizStatus     @default(DRAFT)
-  visibility   QuizVisibility @default(PRIVATE)
+  id             String         @id @default(uuid()) @db.Uuid
+  ownerId        String         @map("owner_id") @db.Uuid
+  title          String
+  description    String         @default("")
+  status         QuizStatus     @default(DRAFT)
+  visibility     QuizVisibility @default(PRIVATE)
   /// Số lượt tự chơi khi công khai (RB-45).
-  plays        Int            @default(0)
+  plays          Int            @default(0)
   /// Tăng mỗi lần lưu; client gửi kèm để phát hiện ghi đè (409 VERSION_CONFLICT).
-  version      Int            @default(1)
-  revisionOfId String?        @unique @map("revision_of_id") @db.Uuid
-  publishedAt  DateTime?      @map("published_at") @db.Timestamptz(3)
-  createdAt    DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
-  updatedAt    DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  version        Int            @default(1)
+  revisionOfId   String?        @unique @map("revision_of_id") @db.Uuid
+  publishedAt    DateTime?      @map("published_at") @db.Timestamptz(3)
+  /// Đội vận hành ẩn khỏi danh sách công khai sau báo cáo vi phạm (RB-68); khác null thì không bật Công khai lại được.
+  publicHiddenAt DateTime?      @map("public_hidden_at") @db.Timestamptz(3)
+  createdAt      DateTime       @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt      DateTime       @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
 
   owner        Account       @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   questions    Question[]
@@ -247,6 +342,7 @@ model Quiz {
   liveSessions LiveSession[]
   paperExams   PaperExam[]
   subjects     SubjectQuiz[]
+  reports      QuizReport[]
 
   @@index([ownerId])
   @@index([visibility, status])
@@ -336,6 +432,8 @@ model Classroom {
   assignments  Assignment[]
   liveSessions LiveSession[]
   paperExams   PaperExam[]
+  essayExams   EssayExam[]
+  examSeatings ExamSeating[]
 
   @@index([ownerId])
   @@index([subjectId])
@@ -555,15 +653,19 @@ model PaperExam {
   createdAt        DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
   lockedAt         DateTime?        @map("locked_at") @db.Timestamptz(3)
   publishedAt      DateTime?        @map("published_at") @db.Timestamptz(3)
+  /// Đã xoá ảnh mọi phiếu (30 ngày sau khi công bố, RB-53); điểm giữ nguyên.
+  imagesPurgedAt   DateTime?        @map("images_purged_at") @db.Timestamptz(3)
 
-  owner     Account            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
-  classroom Classroom          @relation(fields: [classId], references: [id], onDelete: Cascade)
-  quiz      Quiz               @relation(fields: [quizId], references: [id], onDelete: Restrict)
-  versions  PaperExamVersion[]
-  sheets    PaperSheet[]
+  owner        Account            @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  classroom    Classroom          @relation(fields: [classId], references: [id], onDelete: Cascade)
+  quiz         Quiz               @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  versions     PaperExamVersion[]
+  sheets       PaperSheet[]
+  examSeatings ExamSeating[]
 
   @@index([ownerId])
   @@index([classId])
+  @@index([status, publishedAt])
   @@map("paper_exams")
 }
 
@@ -587,33 +689,355 @@ model PaperExamVersion {
 
 /// DR-15. Một phiếu đã quét. Ảnh nằm ở Supabase Storage (bucket riêng tư), chỉ lưu đường dẫn (RB-53).
 model PaperSheet {
-  id          String           @id @default(uuid()) @db.Uuid
-  examId      String           @map("exam_id") @db.Uuid
-  versionId   String?          @map("version_id") @db.Uuid
+  id             String           @id @default(uuid()) @db.Uuid
+  examId         String           @map("exam_id") @db.Uuid
+  versionId      String?          @map("version_id") @db.Uuid
   /// MSSV đọc được hoặc giảng viên sửa; 8 chữ số.
-  studentId   String?          @map("student_id")
+  studentId      String?          @map("student_id")
   /// Sinh viên khớp MSSV trong danh sách lớp (RB-49).
-  accountId   String?          @map("account_id") @db.Uuid
-  source      PaperSheetSource
-  imagePath   String           @map("image_path")
-  status      PaperSheetStatus @default(NEEDS_REVIEW)
+  accountId      String?          @map("account_id") @db.Uuid
+  source         PaperSheetSource
+  imagePath      String           @map("image_path")
+  status         PaperSheetStatus @default(NEEDS_REVIEW)
   /// PaperRecognition: kết quả thô của phần nhận dạng.
-  recognition Json
+  recognition    Json
   /// Ô đã chốt theo vị trí in (number[][]); ban đầu bằng recognition.marks.
-  marks       Json
+  marks          Json
   /// PaperScore; null khi chưa chấm được (thiếu mã đề).
-  result      Json?
+  result         Json?
   /// PaperSheetIssue[]: lý do phải xem lại (RB-50).
-  issues      String[]
-  scannedAt   DateTime         @default(now()) @map("scanned_at") @db.Timestamptz(3)
-  reviewedAt  DateTime?        @map("reviewed_at") @db.Timestamptz(3)
-  reviewedBy  String?          @map("reviewed_by") @db.Uuid
+  issues         String[]
+  scannedAt      DateTime         @default(now()) @map("scanned_at") @db.Timestamptz(3)
+  reviewedAt     DateTime?        @map("reviewed_at") @db.Timestamptz(3)
+  reviewedBy     String?          @map("reviewed_by") @db.Uuid
+  /// Mã do app sinh lúc chụp (RB-73): gửi lại cùng ảnh từ hàng đợi thì trả phiếu đã có, không tạo phiếu thứ hai.
+  clientUploadId String?          @map("client_upload_id") @db.Uuid
 
   exam    PaperExam         @relation(fields: [examId], references: [id], onDelete: Cascade)
   version PaperExamVersion? @relation(fields: [versionId], references: [id], onDelete: SetNull)
   account Account?          @relation("PaperSheetStudent", fields: [accountId], references: [id], onDelete: SetNull)
 
+  @@unique([examId, clientUploadId])
   @@index([examId, status])
   @@index([examId, studentId])
   @@map("paper_sheets")
+}
+
+/// Báo cáo quiz công khai vi phạm (RB-67, DR-18). Mỗi tài khoản báo cáo một quiz một lần.
+model QuizReport {
+  id         String           @id @default(uuid()) @db.Uuid
+  quizId     String           @map("quiz_id") @db.Uuid
+  reporterId String           @map("reporter_id") @db.Uuid
+  reason     QuizReportReason
+  /// Tối đa 500 ký tự; rỗng khi không ghi.
+  note       String           @default("")
+  createdAt  DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  quiz     Quiz    @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  reporter Account @relation(fields: [reporterId], references: [id], onDelete: Cascade)
+
+  @@unique([quizId, reporterId])
+  @@index([createdAt])
+  @@map("quiz_reports")
+}
+
+/// Nhật ký thao tác quan trọng (NFR-07, RB-69, DR-19). Không khoá ngoại để dòng còn lại khi tài khoản, lớp hay quiz bị
+/// xoá. Không ghi email, tên, đáp án hay token. action lấy từ AUDIT_ACTIONS ở @aquora/contracts.
+model AuditLog {
+  id       String   @id @default(uuid()) @db.Uuid
+  /// null khi thao tác do hệ thống hoặc đội vận hành chạy script.
+  actorId  String?  @map("actor_id") @db.Uuid
+  action   String
+  targetId String?  @map("target_id") @db.Uuid
+  orgId    String?  @map("org_id") @db.Uuid
+  at       DateTime @default(now()) @db.Timestamptz(3)
+
+  @@index([at])
+  @@index([actorId, at])
+  @@index([targetId])
+  @@map("audit_logs")
+}
+
+/// Bài kiểm tra tự luận trên giấy (BR-TEA-15, RB-75, DR-20). Câu và rubric ở EssayQuestion.
+model EssayExam {
+  id                 String          @id @default(uuid()) @db.Uuid
+  ownerId            String          @map("owner_id") @db.Uuid
+  classId            String          @map("class_id") @db.Uuid
+  title              String
+  status             EssayExamStatus @default(DRAFT)
+  /// Tắt thì không gọi AI, giảng viên chấm tay toàn bộ (NFR-14).
+  aiEnabled          Boolean         @default(true) @map("ai_enabled")
+  /// Số trang in một bộ phiếu, tính từ essayLayout khi lưu câu.
+  pageCount          Int             @default(0) @map("page_count")
+  createdAt          DateTime        @default(now()) @map("created_at") @db.Timestamptz(3)
+  lockedAt           DateTime?       @map("locked_at") @db.Timestamptz(3)
+  publishedAt        DateTime?       @map("published_at") @db.Timestamptz(3)
+  /// Đã xoá ảnh trang và ảnh vùng trả lời (30 ngày sau khi công bố, RB-53); điểm giữ nguyên.
+  imagesPurgedAt     DateTime?       @map("images_purged_at") @db.Timestamptz(3)
+  /// Lần gần nhất đã báo chủ bài chạm hạn mức chi phí AI (RB-81); báo lại khi sang tháng mới.
+  aiBudgetNotifiedAt DateTime?       @map("ai_budget_notified_at") @db.Timestamptz(3)
+
+  owner     Account         @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  classroom Classroom       @relation(fields: [classId], references: [id], onDelete: Cascade)
+  questions EssayQuestion[]
+  scripts   EssayScript[]
+  pages     EssayPage[]
+  aiCalls   AiCall[]
+
+  @@index([ownerId, createdAt])
+  @@index([classId])
+  @@index([status, publishedAt])
+  @@map("essay_exams")
+}
+
+/// Một câu tự luận: nội dung, điểm tối đa, đáp án mẫu, rubric (RB-75).
+model EssayQuestion {
+  id           String @id @default(uuid()) @db.Uuid
+  examId       String @map("exam_id") @db.Uuid
+  position     Int
+  text         String
+  /// Bước 0,25; bằng tổng điểm tiêu chí.
+  maxPoints    Float  @map("max_points")
+  sampleAnswer String @default("") @map("sample_answer")
+  /// EssayCriterion[]: { description, points }.
+  rubric       Json
+  answerLines  Int    @map("answer_lines")
+
+  exam EssayExam @relation(fields: [examId], references: [id], onDelete: Cascade)
+
+  @@unique([examId, position])
+  @@map("essay_questions")
+}
+
+/// Bài làm của một sinh viên trong một bài tự luận (DR-21).
+model EssayScript {
+  id         String            @id @default(uuid()) @db.Uuid
+  examId     String            @map("exam_id") @db.Uuid
+  /// MSSV đọc từ QR hoặc lưới tô, hoặc giảng viên sửa.
+  studentId  String?           @map("student_id")
+  accountId  String?           @map("account_id") @db.Uuid
+  status     EssayScriptStatus @default(INCOMPLETE)
+  /// Tổng điểm đã duyệt, thang 10 (RB-82).
+  grade10    Float?
+  approvedBy String?           @map("approved_by") @db.Uuid
+  approvedAt DateTime?         @map("approved_at") @db.Timestamptz(3)
+  createdAt  DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  exam        EssayExam         @relation(fields: [examId], references: [id], onDelete: Cascade)
+  account     Account?          @relation("EssayScriptStudent", fields: [accountId], references: [id], onDelete: SetNull)
+  pages       EssayPage[]
+  answers     EssayAnswer[]
+  scoreEvents EssayScoreEvent[]
+
+  @@unique([examId, studentId])
+  @@index([examId, status])
+  @@map("essay_scripts")
+}
+
+/// Một ảnh trang phiếu tự luận đã quét (RB-76, RB-77). Ảnh ở kho riêng tư, xoá 30 ngày sau khi công bố (RB-53).
+model EssayPage {
+  id             String          @id @default(uuid()) @db.Uuid
+  examId         String          @map("exam_id") @db.Uuid
+  scriptId       String?         @map("script_id") @db.Uuid
+  pageNumber     Int?            @map("page_number")
+  imagePath      String          @map("image_path")
+  qrPayload      String?         @map("qr_payload")
+  studentIdRead  String?         @map("student_id_read")
+  status         EssayPageStatus @default(NEEDS_REVIEW)
+  /// Lý do chờ xem lại: không đọc được QR, MSSV, trang của bài khác (RB-77).
+  issues         String[]
+  /// Mã app sinh lúc chụp; gửi lại cùng mã thì trả trang đã có (như RB-73).
+  clientUploadId String?         @map("client_upload_id") @db.Uuid
+  scannedAt      DateTime        @default(now()) @map("scanned_at") @db.Timestamptz(3)
+
+  exam   EssayExam    @relation(fields: [examId], references: [id], onDelete: Cascade)
+  script EssayScript? @relation(fields: [scriptId], references: [id], onDelete: SetNull)
+
+  @@unique([examId, clientUploadId])
+  @@index([scriptId])
+  @@map("essay_pages")
+}
+
+/// Câu trả lời của một câu trong bài làm: chữ AI chép, điểm gợi ý, điểm chốt và người duyệt (RB-78, RB-82).
+model EssayAnswer {
+  id            String             @id @default(uuid()) @db.Uuid
+  scriptId      String             @map("script_id") @db.Uuid
+  questionIndex Int                @map("question_index")
+  /// Ảnh vùng trả lời đã cắt (kho riêng tư).
+  regionPath    String?            @map("region_path")
+  transcript    String?
+  /// EssayCriterionScore[]
+  aiScores      Json?              @map("ai_scores")
+  aiComment     String?            @map("ai_comment")
+  aiConfidence  Float?             @map("ai_confidence")
+  needsManual   Boolean            @default(false) @map("needs_manual")
+  /// Lý do cần chấm tay; null khi needsManual = false.
+  manualReason  EssayManualReason? @map("manual_reason")
+  /// EssayCriterionScore[]
+  finalScores   Json?              @map("final_scores")
+  finalComment  String?            @map("final_comment")
+  reviewedBy    String?            @map("reviewed_by") @db.Uuid
+  reviewedAt    DateTime?          @map("reviewed_at") @db.Timestamptz(3)
+
+  script EssayScript @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+
+  @@unique([scriptId, questionIndex])
+  @@map("essay_answers")
+}
+
+/// Lịch sử điểm từng câu (RB-82): mỗi lần AI gợi ý, câu chuyển chấm tay, giảng viên lưu điểm hay điểm bị bỏ là một
+/// dòng; không sửa, không xoá (trừ khi xoá bài làm hay bài).
+model EssayScoreEvent {
+  id            String              @id @default(uuid()) @db.Uuid
+  scriptId      String              @map("script_id") @db.Uuid
+  questionIndex Int                 @map("question_index")
+  kind          EssayScoreEventKind
+  /// EssayCriterionScore[]; có ở AI_SUGGESTED, LECTURER_SCORED.
+  scores        Json?
+  comment       String?
+  confidence    Float?
+  reason        EssayManualReason?
+  /// Giảng viên thực hiện; null khi AI hoặc hệ thống.
+  actorId       String?             @map("actor_id") @db.Uuid
+  at            DateTime            @default(now()) @db.Timestamptz(3)
+
+  script EssayScript @relation(fields: [scriptId], references: [id], onDelete: Cascade)
+  actor  Account?    @relation("EssayScoreEventActor", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([scriptId, questionIndex, at])
+  @@map("essay_score_events")
+}
+
+/// Nhật ký mỗi lần gọi AI (RB-81, DR-22). Không lưu ảnh, chữ viết hay danh tính sinh viên. Xoá bài thì giữ dòng
+/// (examId thành null) để tổng chi phí tháng không giảm.
+model AiCall {
+  id            String   @id @default(uuid()) @db.Uuid
+  examId        String?  @map("exam_id") @db.Uuid
+  questionIndex Int      @map("question_index")
+  model         String
+  /// Số token hoặc số ảnh tính phí.
+  units         Int
+  /// Chi phí ước tính (USD).
+  costUsd       Float    @map("cost_usd")
+  ok            Boolean
+  errorCode     String?  @map("error_code")
+  /// Số lần gửi yêu cầu, kể cả các lần thử lại khi lỗi 429, 5xx, mạng.
+  attempts      Int      @default(1)
+  at            DateTime @default(now()) @db.Timestamptz(3)
+
+  exam EssayExam? @relation(fields: [examId], references: [id], onDelete: SetNull)
+
+  @@index([examId, at])
+  @@index([at])
+  @@map("ai_calls")
+}
+
+// ---------- Trò chơi lớp học (E14, v1.1) ----------
+
+/// DR-23. Trò chơi trình chiếu của giảng viên (RB-83). content là GameContent ở @aquora/contracts; bản nháp lưu được
+/// khi còn lỗi, chỉ trình chiếu khi hợp lệ (RB-86). Không lưu tiến độ lượt chơi.
+model Game {
+  id        String   @id @default(uuid()) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  kind      GameKind
+  title     String
+  content   Json
+  /// Lật tranh: ảnh trong kho riêng tư (RB-85); null khi chưa tải hay là Ô chữ.
+  imagePath String?  @map("image_path")
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner Account @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId, updatedAt])
+  @@map("games")
+}
+
+// ---------- Phòng thi (E14, v1.1) ----------
+
+/// DR-24. Sơ đồ phòng của giảng viên (RB-87); layout là RoomLayout ở @aquora/contracts.
+model ExamRoom {
+  id        String   @id @default(uuid()) @db.Uuid
+  ownerId   String   @map("owner_id") @db.Uuid
+  name      String
+  layout    Json
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  owner Account @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+
+  @@index([ownerId])
+  @@map("exam_rooms")
+}
+
+/// DR-25. Buổi thi của một lớp trên bản sao sơ đồ phòng (RB-88); gắn bài kiểm tra giấy tuỳ chọn để gán mã đề (RB-90)
+/// và đối chiếu phiếu (RB-92).
+model ExamSeating {
+  id               String            @id @default(uuid()) @db.Uuid
+  ownerId          String            @map("owner_id") @db.Uuid
+  classId          String            @map("class_id") @db.Uuid
+  paperExamId      String?           @map("paper_exam_id") @db.Uuid
+  title            String
+  roomName         String            @map("room_name")
+  /// Bản sao RoomLayout lúc tạo buổi; sửa sơ đồ gốc không ảnh hưởng.
+  layout           Json
+  startsAt         DateTime?         @map("starts_at") @db.Timestamptz(3)
+  durationMin      Int?              @map("duration_min")
+  /// SeatingOrder, SeatingSpacing của lần xếp gần nhất.
+  seatOrder        String?           @map("seat_order")
+  seatSpacing      String?           @map("seat_spacing")
+  versionConflicts Int               @default(0) @map("version_conflicts")
+  note             String            @default("")
+  status           ExamSeatingStatus @default(OPEN)
+  finishedAt       DateTime?         @map("finished_at") @db.Timestamptz(3)
+  createdAt        DateTime          @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  owner        Account           @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  classroom    Classroom         @relation(fields: [classId], references: [id], onDelete: Cascade)
+  paperExam    PaperExam?        @relation(fields: [paperExamId], references: [id], onDelete: SetNull)
+  participants ExamParticipant[]
+  incidents    ExamIncident[]
+
+  @@index([ownerId, createdAt])
+  @@index([classId])
+  @@index([paperExamId])
+  @@map("exam_seatings")
+}
+
+/// Một sinh viên dự thi: ghế, mã đề được gán, điểm danh (DR-25). Tên và MSSV chụp lúc thêm vào buổi.
+model ExamParticipant {
+  id          String          @id @default(uuid()) @db.Uuid
+  seatingId   String          @map("seating_id") @db.Uuid
+  accountId   String          @map("account_id") @db.Uuid
+  name        String
+  studentId   String?         @map("student_id")
+  seatIndex   Int?            @map("seat_index")
+  /// Mã đề được gán theo ghế, ví dụ "101" (RB-90).
+  versionCode String?         @map("version_code")
+  attendance  ExamAttendance?
+  arrivedAt   DateTime?       @map("arrived_at") @db.Timestamptz(3)
+
+  seating ExamSeating @relation(fields: [seatingId], references: [id], onDelete: Cascade)
+  account Account     @relation(fields: [accountId], references: [id], onDelete: Cascade)
+
+  @@unique([seatingId, accountId])
+  @@unique([seatingId, seatIndex])
+  @@map("exam_participants")
+}
+
+/// DR-26. Vi phạm ghi trong buổi thi (RB-91).
+model ExamIncident {
+  id        String             @id @default(uuid()) @db.Uuid
+  seatingId String             @map("seating_id") @db.Uuid
+  accountId String?            @map("account_id") @db.Uuid
+  behavior  String
+  action    ExamIncidentAction
+  note      String             @default("")
+  createdBy String             @map("created_by") @db.Uuid
+  at        DateTime           @default(now()) @db.Timestamptz(3)
+
+  seating ExamSeating @relation(fields: [seatingId], references: [id], onDelete: Cascade)
+
+  @@index([seatingId, at])
+  @@map("exam_incidents")
 }
