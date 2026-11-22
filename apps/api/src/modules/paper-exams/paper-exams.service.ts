@@ -1,13 +1,21 @@
-import { Inject, Injectable, NotImplementedException } from '@nestjs/common';
+import { Inject, Injectable } from '@nestjs/common';
+import * as ExcelJS from 'exceljs';
 import {
+  gradeAnswer,
+  gradePaperSheet,
+  paperAnswerValue,
   PAPER_LIMITS,
   PAPER_QUESTION_TYPES,
   questionTypeOf,
+  toOriginalAnswers,
   type AnyQuestionSnapshot,
   type Paginated,
   type PaperExamDetail,
   type PaperExamResults,
   type PaperExamSummary,
+  type PaperQuestionStat,
+  type PaperResultRow,
+  type PaperScore,
   type PublishPaperExamResponse,
 } from '@aquora/contracts';
 import type { Prisma } from '../../generated/prisma/client';
@@ -381,9 +389,125 @@ export class PaperExamsService {
     dto: UpdatePaperAnswerKeyDto,
   ): Promise<PaperExamDetail> {
     const exam = await this.findOwned(user, examId);
-    throw new NotImplementedException(
-      `TODO(SCRUM-158): sửa đáp án câu ${index} của bài ${exam.id} thành ${JSON.stringify(dto)} và chấm lại`,
-    );
+    this.policy.assertScanning(exam);
+
+    const questions = exam.questions as unknown as AnyQuestionSnapshot[];
+    if (index < 0 || index >= questions.length)
+      throw new AppError('NOT_FOUND', 'Không tìm thấy câu hỏi.');
+
+    const question = questions[index];
+    const type = questionTypeOf(question);
+    const errors: { field: string; message: string }[] = [];
+
+    if (type === 'SINGLE_CHOICE') {
+      const optCount =
+        'options' in question && Array.isArray(question.options)
+          ? question.options.length
+          : 4;
+      if (
+        dto.correctIndex === undefined ||
+        dto.correctIndexes !== undefined ||
+        dto.correct !== undefined
+      ) {
+        errors.push({
+          field: 'correctIndex',
+          message: 'Câu một đáp án cần correctIndex.',
+        });
+      } else if (dto.correctIndex < 0 || dto.correctIndex >= optCount) {
+        errors.push({
+          field: 'correctIndex',
+          message: `Đáp án đúng từ A đến ${String.fromCharCode(64 + optCount)}.`,
+        });
+      }
+    } else if (type === 'MULTIPLE_CHOICE') {
+      const optCount =
+        'options' in question && Array.isArray(question.options)
+          ? question.options.length
+          : 4;
+      if (
+        !Array.isArray(dto.correctIndexes) ||
+        dto.correctIndexes.length === 0 ||
+        dto.correctIndex !== undefined ||
+        dto.correct !== undefined
+      ) {
+        errors.push({
+          field: 'correctIndexes',
+          message:
+            'Câu nhiều đáp án cần danh sách correctIndexes ít nhất 1 đáp án.',
+        });
+      } else if (dto.correctIndexes.some((k) => k < 0 || k >= optCount)) {
+        errors.push({
+          field: 'correctIndexes',
+          message: `Các đáp án đúng phải từ A đến ${String.fromCharCode(64 + optCount)}.`,
+        });
+      }
+    } else if (type === 'TRUE_FALSE') {
+      if (
+        typeof dto.correct !== 'boolean' ||
+        dto.correctIndex !== undefined ||
+        dto.correctIndexes !== undefined
+      ) {
+        errors.push({
+          field: 'correct',
+          message: 'Câu Đúng/Sai cần correct là true hoặc false.',
+        });
+      }
+    }
+
+    if (errors.length > 0) {
+      throw new AppError(
+        'VALIDATION_FAILED',
+        'Trường đáp án không khớp dạng câu.',
+        errors,
+      );
+    }
+
+    const updated: AnyQuestionSnapshot = { ...question };
+    if (type === 'SINGLE_CHOICE') {
+      (updated as { correctIndex: number }).correctIndex = dto.correctIndex!;
+    } else if (type === 'MULTIPLE_CHOICE') {
+      (updated as { correctIndexes: number[] }).correctIndexes = [
+        ...dto.correctIndexes!,
+      ].sort((a, b) => a - b);
+    } else if (type === 'TRUE_FALSE') {
+      (updated as { correct: boolean }).correct = dto.correct!;
+    }
+
+    const newQuestions = questions.map((q, i) => (i === index ? updated : q));
+
+    // Chấm lại mọi phiếu có mã đề
+    const allSheets = await this.repo.listAllSheets(exam.id);
+    const updates = allSheets.map((sheet) => {
+      const version = sheet.versionId
+        ? sheet.exam.versions.find((v) => v.id === sheet.versionId)
+        : null;
+      if (version && sheet.marks) {
+        const result = gradePaperSheet(
+          newQuestions,
+          toOriginalAnswers(
+            {
+              questionOrder: version.questionOrder,
+              optionOrders: version.optionOrders as number[][],
+            },
+            sheet.marks as unknown as number[][],
+          ),
+        );
+        return {
+          id: sheet.id,
+          result: result as unknown as Prisma.InputJsonValue,
+        };
+      }
+      return { id: sheet.id, result: null };
+    });
+
+    const [saved] = await Promise.all([
+      this.repo.updateExam(exam.id, {
+        questions: newQuestions as unknown as Prisma.InputJsonValue,
+      }),
+      this.repo.updateSheetResults(updates),
+    ]);
+
+    return toPaperExamDetail(saved);
   }
 
   /**
@@ -393,17 +517,220 @@ export class PaperExamsService {
    */
   async results(user: AuthUser, examId: string): Promise<PaperExamResults> {
     const exam = await this.findOwned(user, examId);
-    throw new NotImplementedException(
-      `TODO(SCRUM-158): tổng hợp kết quả bài ${exam.id}`,
+    const questions = exam.questions as unknown as AnyQuestionSnapshot[];
+
+    const [allSheets, roster] = await Promise.all([
+      this.repo.listAllSheets(exam.id),
+      this.repo.listRoster(exam.classId),
+    ]);
+
+    const confirmed = allSheets.filter((s) => s.status === 'CONFIRMED');
+
+    // Duplicate detection among CONFIRMED sheets (G6)
+    const studentIdCounts = new Map<string, number>();
+    const accountIdCounts = new Map<string, number>();
+    for (const s of confirmed) {
+      if (s.studentId)
+        studentIdCounts.set(
+          s.studentId,
+          (studentIdCounts.get(s.studentId) ?? 0) + 1,
+        );
+      if (s.accountId)
+        accountIdCounts.set(
+          s.accountId,
+          (accountIdCounts.get(s.accountId) ?? 0) + 1,
+        );
+    }
+
+    const rows: PaperResultRow[] = confirmed.map((sheet) => {
+      const version = sheet.versionId
+        ? sheet.exam.versions.find((v) => v.id === sheet.versionId)
+        : null;
+      const isDuplicate = Boolean(
+        (sheet.studentId && (studentIdCounts.get(sheet.studentId) ?? 0) > 1) ||
+        (sheet.accountId && (accountIdCounts.get(sheet.accountId) ?? 0) > 1),
+      );
+      return {
+        sheetId: sheet.id,
+        studentId: sheet.studentId,
+        accountId: sheet.accountId,
+        name: sheet.account?.name ?? null,
+        versionCode: version?.code ?? null,
+        status: sheet.status,
+        result: sheet.result as unknown as PaperScore | null,
+        duplicate: isDuplicate,
+      };
+    });
+
+    // Thống kê từng câu theo câu và lựa chọn gốc (toOriginalAnswers)
+    const questionStats: PaperQuestionStat[] = questions.map((q, qi) => {
+      const type = questionTypeOf(q);
+      const optCount =
+        type === 'TRUE_FALSE'
+          ? 2
+          : 'options' in q && Array.isArray(q.options)
+            ? q.options.length
+            : 4;
+      const optionCounts = new Array<number>(optCount).fill(0);
+      let answeredCount = 0;
+      let correctCount = 0;
+
+      for (const sheet of confirmed) {
+        const version = sheet.versionId
+          ? sheet.exam.versions.find((v) => v.id === sheet.versionId)
+          : null;
+        if (!version || !sheet.marks) continue;
+        const originalAnswers = toOriginalAnswers(
+          {
+            questionOrder: version.questionOrder,
+            optionOrders: version.optionOrders as number[][],
+          },
+          sheet.marks as unknown as number[][],
+        );
+        const ans = originalAnswers[qi] ?? [];
+        if (ans.length > 0) {
+          answeredCount++;
+          ans.forEach((k) => {
+            if (k >= 0 && k < optCount) optionCounts[k]++;
+          });
+          const grade = gradeAnswer(q, paperAnswerValue(q, ans));
+          if (grade === 'CORRECT') correctCount++;
+        }
+      }
+
+      const accuracy =
+        answeredCount > 0
+          ? Math.round((correctCount / answeredCount) * 100) / 100
+          : 0;
+
+      // mostChosenWrong: lựa chọn sai bị tô nhiều nhất
+      let mostChosenWrong: number | null = null;
+      let maxWrongCount = 0;
+      if (type === 'SINGLE_CHOICE') {
+        const correctIdx = (q as { correctIndex: number }).correctIndex;
+        optionCounts.forEach((cnt, k) => {
+          if (k !== correctIdx && cnt > maxWrongCount) {
+            maxWrongCount = cnt;
+            mostChosenWrong = k;
+          }
+        });
+      } else if (type === 'MULTIPLE_CHOICE') {
+        const correctSet = new Set(
+          (q as { correctIndexes: number[] }).correctIndexes ?? [],
+        );
+        optionCounts.forEach((cnt, k) => {
+          if (!correctSet.has(k) && cnt > maxWrongCount) {
+            maxWrongCount = cnt;
+            mostChosenWrong = k;
+          }
+        });
+      } else if (type === 'TRUE_FALSE') {
+        const correctIdx = (q as { correct: boolean }).correct ? 0 : 1;
+        const wrongIdx = correctIdx === 0 ? 1 : 0;
+        if (optionCounts[wrongIdx] > 0) {
+          mostChosenWrong = wrongIdx;
+        }
+      }
+
+      return {
+        index: qi,
+        text: q.text,
+        type,
+        answeredCount,
+        correctCount,
+        accuracy,
+        optionCounts,
+        mostChosenWrong,
+      };
+    });
+
+    const validScores = confirmed
+      .map((s) => s.result as unknown as PaperScore | null)
+      .filter((r): r is PaperScore => r !== null);
+    const averageGrade10 =
+      validScores.length > 0
+        ? Math.round(
+            (validScores.reduce((sum, s) => sum + s.grade10, 0) /
+              validScores.length) *
+              100,
+          ) / 100
+        : 0;
+    const averageAccuracy =
+      validScores.length > 0
+        ? Math.round(
+            (validScores.reduce((sum, s) => sum + s.accuracy, 0) /
+              validScores.length) *
+              100,
+          ) / 100
+        : 0;
+
+    const confirmedAccountIds = new Set(
+      confirmed
+        .map((s) => s.accountId)
+        .filter((id): id is string => Boolean(id)),
     );
+    const confirmedStudentIds = new Set(
+      confirmed
+        .map((s) => s.studentId)
+        .filter((id): id is string => Boolean(id)),
+    );
+    const missingStudents = roster
+      .filter(
+        (r) =>
+          !confirmedAccountIds.has(r.accountId) &&
+          (!r.studentId || !confirmedStudentIds.has(r.studentId)),
+      )
+      .map((r) => ({
+        accountId: r.accountId,
+        name: r.name,
+        studentId: r.studentId,
+      }));
+
+    return {
+      examId: exam.id,
+      title: exam.title,
+      questionCount: questions.length,
+      sheetCount: allSheets.length,
+      confirmedCount: confirmed.length,
+      averageGrade10,
+      averageAccuracy,
+      rows,
+      questions: questionStats,
+      missingStudents,
+    };
   }
 
   /** GET /paper-exams/{id}/results.xlsx — xuất Excel: MSSV, họ tên, mã đề, số câu đúng, điểm thang 10 (F23). */
   async exportResults(user: AuthUser, examId: string): Promise<Buffer> {
-    const exam = await this.findOwned(user, examId);
-    throw new NotImplementedException(
-      `TODO(SCRUM-158): xuất Excel kết quả bài ${exam.id}`,
-    );
+    const data = await this.results(user, examId);
+    const workbook = new ExcelJS.Workbook();
+    const worksheet = workbook.addWorksheet('Kết quả');
+
+    worksheet.columns = [
+      { header: 'MSSV', key: 'studentId', width: 14 },
+      { header: 'Họ tên', key: 'name', width: 28 },
+      { header: 'Mã đề', key: 'versionCode', width: 10 },
+      { header: 'Số câu đúng', key: 'correctCount', width: 14 },
+      { header: 'Điểm (thang 10)', key: 'grade10', width: 16 },
+    ];
+
+    // Cột MSSV kiểu chữ để giữ số 0 đầu
+    worksheet.getColumn('studentId').numFmt = '@';
+
+    for (const row of data.rows) {
+      worksheet.addRow({
+        studentId: row.studentId ?? '',
+        name: row.name ?? '',
+        versionCode: row.versionCode ?? '',
+        correctCount: row.result?.correctCount ?? '',
+        grade10: row.result?.grade10 ?? '',
+      });
+    }
+
+    worksheet.getRow(1).font = { bold: true };
+
+    const buffer = await workbook.xlsx.writeBuffer();
+    return Buffer.from(buffer);
   }
 
   /**
@@ -417,9 +744,88 @@ export class PaperExamsService {
     examId: string,
   ): Promise<PublishPaperExamResponse> {
     const exam = await this.findOwned(user, examId);
-    throw new NotImplementedException(
-      `TODO(SCRUM-158): công bố điểm bài ${exam.id} vào bảng điểm lớp ${exam.classId}`,
+
+    // Idempotent khi đã PUBLISHED
+    if (exam.status === 'PUBLISHED') {
+      const allSheets = await this.repo.listAllSheets(exam.id);
+      const gradedCount = allSheets.filter(
+        (s) => s.status === 'CONFIRMED' && s.accountId !== null,
+      ).length;
+      return {
+        publishedAt: exam.publishedAt!.toISOString(),
+        gradedCount,
+      };
+    }
+
+    this.policy.assertScanning(exam);
+
+    const allSheets = await this.repo.listAllSheets(exam.id);
+
+    // G15: cần ít nhất một phiếu CONFIRMED
+    const confirmed = allSheets.filter((s) => s.status === 'CONFIRMED');
+    if (confirmed.length === 0) {
+      throw new AppError(
+        'PAPER_SHEETS_NEED_REVIEW',
+        'Chưa có phiếu nào được xác nhận. Cần ít nhất một phiếu CONFIRMED để công bố.',
+      );
+    }
+
+    // Còn phiếu NEEDS_REVIEW thì chặn
+    const needsReview = allSheets.filter((s) => s.status === 'NEEDS_REVIEW');
+    if (needsReview.length > 0) {
+      throw new AppError(
+        'PAPER_SHEETS_NEED_REVIEW',
+        `Còn ${needsReview.length} phiếu chờ xem lại. Xử lý hết trước khi công bố.`,
+        needsReview.map((s) => ({
+          field: s.id,
+          message: 'Phiếu chờ xem lại.',
+        })),
+      );
+    }
+
+    // G6: phát hiện 2+ phiếu không bị loại cùng studentId hoặc accountId
+    const nonRejected = allSheets.filter((s) => s.status !== 'REJECTED');
+    const studentIdCounts = new Map<string, number>();
+    const accountIdCounts = new Map<string, number>();
+    for (const s of nonRejected) {
+      if (s.studentId)
+        studentIdCounts.set(
+          s.studentId,
+          (studentIdCounts.get(s.studentId) ?? 0) + 1,
+        );
+      if (s.accountId)
+        accountIdCounts.set(
+          s.accountId,
+          (accountIdCounts.get(s.accountId) ?? 0) + 1,
+        );
+    }
+    const duplicateSheets = nonRejected.filter(
+      (s) =>
+        (s.studentId && (studentIdCounts.get(s.studentId) ?? 0) > 1) ||
+        (s.accountId && (accountIdCounts.get(s.accountId) ?? 0) > 1),
     );
+    if (duplicateSheets.length > 0) {
+      throw new AppError(
+        'PAPER_SHEETS_NEED_REVIEW',
+        'Có phiếu trùng MSSV chưa được xử lý. Giữ lại một phiếu, loại các phiếu còn lại.',
+        duplicateSheets.map((s) => ({
+          field: s.id,
+          message: `Trùng MSSV ${s.studentId ?? ''} với phiếu khác.`,
+        })),
+      );
+    }
+
+    const now = this.clock.now();
+    await this.repo.updateExam(exam.id, {
+      status: 'PUBLISHED',
+      publishedAt: now,
+    });
+
+    const gradedCount = confirmed.filter((s) => s.accountId !== null).length;
+    return {
+      publishedAt: now.toISOString(),
+      gradedCount,
+    };
   }
 
   /** Khung dựng sẵn: không có thì PAPER_EXAM_NOT_FOUND; không phải chủ bài thì NOT_OWNER (RB-19). */
