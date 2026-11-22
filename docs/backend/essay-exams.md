@@ -38,7 +38,7 @@ Bộ thử: ảnh tổng hợp vẽ theo bố cục, xoay nghiêng, nền bàn (
 
 1. Chủ bài, bài `COLLECTING`; ảnh JPEG hoặc PNG tối đa 10 MB. Có `clientUploadId` đã nhận thì trả trang cũ; hai lần gửi song song thì lần thua xoá ảnh của mình.
 2. Đọc trang (mục 3). Không thấy mốc góc thì `422 ESSAY_PAGE_UNREADABLE`, không lưu gì.
-3. Có MSSV và không phải trang của bài khác: tìm hoặc tạo bài làm (`essay_scripts`, unique bài + MSSV), khớp tài khoản theo danh sách lớp. Thiếu MSSV hoặc trang của bài khác: trang `NEEDS_REVIEW`, không gắn bài làm (F30 xử lý).
+3. Chỉ gom khi MSSV đáng tin và đúng lớp: có MSSV (QR in sẵn tên, hoặc ô tô rõ, không `LOW_CONFIDENCE`), không phải trang của bài khác, MSSV có trong danh sách lớp, bài làm của MSSV chưa duyệt. Khi đó tìm hoặc tạo bài làm (`essay_scripts`, unique bài + MSSV) gắn tài khoản của sinh viên. Còn lại trang `NEEDS_REVIEW`, không tạo bài làm, không đụng ảnh của bài khác; lý do thêm `NOT_IN_ROSTER` (MSSV ngoài lớp) hoặc `SCRIPT_APPROVED` (bài đã duyệt). Có MSSV đúng lớp mà không đọc được QR (không biết số trang): trang gắn vào bài làm nhưng ở `NEEDS_REVIEW`.
 4. Lưu ảnh trang và ảnh vùng trả lời từng câu vào kho riêng tư `paper-sheets` (RB-53); chụp lại trang thì thay ảnh vùng và xoá gợi ý cũ.
 5. Đủ mọi trang in (`page_count`) thì bài làm sang `AI_PENDING` và vào hàng đợi.
 
@@ -48,8 +48,9 @@ Hàng đợi `EssayGradingQueue` (`essay-exams.grading.ts`), chạy nền trong 
 - Trước mỗi lần gọi: tổng chi phí của bài (`ESSAY_AI_BUDGET_EXAM_USD`, mặc định 5) hoặc của tháng (`ESSAY_AI_BUDGET_MONTH_USD`, mặc định 100) chạm hạn mức thì dừng, câu còn lại chấm tay (RB-81).
 - Gọi `EssayGrader.suggest` (Gemini, ADR-0007) với ảnh vùng trả lời, nội dung câu, đáp án mẫu, rubric (RB-80); ghi `ai_calls` mỗi lần, kể cả khi lỗi (mô hình, token, chi phí ước tính, mã lỗi).
 - Độ tin cậy dưới `ESSAY_LIMITS.confidenceThreshold` (0,7), chữ không đọc được, bị từ chối, bị cắt hay lỗi: câu `needs_manual` (RB-79).
-- Xong mọi câu thì bài làm sang `NEEDS_REVIEW` để giảng viên duyệt (F30). API khởi động lại thì nhặt lại bài `AI_PENDING`.
-- Sửa rubric hay đáp án mẫu khi `COLLECTING`: xoá gợi ý chưa duyệt, đưa bài làm về `AI_PENDING` và gợi ý lại (RB-75).
+- Đọc lại bài làm trước mỗi lần gọi: AI vừa bị tắt thì câu còn lại chấm tay, không gọi thêm (AC-28); rubric, đáp án mẫu hay ảnh vùng đổi trong lúc chờ AI thì bỏ gợi ý đó.
+- Chỉ chuyển `NEEDS_REVIEW` khi mọi câu có ảnh đã có gợi ý hoặc cờ chấm tay. Xếp hàng lại một bài đang chấm thì bài được chấm thêm một lượt khi lượt hiện tại xong. API khởi động lại thì nhặt lại bài `AI_PENDING`.
+- Sửa rubric hay đáp án mẫu khi `COLLECTING` (RB-75): câu đổi số tiêu chí hay điểm tiêu chí thì xoá điểm chốt của câu đó ở mọi bài làm, bài đã duyệt về `NEEDS_REVIEW` và bỏ điểm thang 10; chỉ đổi mô tả thì giữ điểm chốt. Sau đó xoá gợi ý của các câu chưa có điểm chốt, đưa bài về `AI_PENDING` và gợi ý lại.
 - Không ghi chữ, ảnh hay danh tính sinh viên vào log.
 
 Cấu hình (`apps/api/.env`, Render): `GEMINI_API_KEY` (bí mật, chỉ máy chủ), `ESSAY_AI_MODEL` (mặc định `gemini-4-hydrogen`), `ESSAY_AI_THINKING` (mức suy nghĩ, bỏ trống theo mặc định của mô hình), `ESSAY_AI_BUDGET_EXAM_USD`, `ESSAY_AI_BUDGET_MONTH_USD`.
@@ -60,10 +61,10 @@ Cấu hình (`apps/api/.env`, Render): `GEMINI_API_KEY` (bí mật, chỉ máy c
 - `GET /essay-scripts/{id}`: mỗi câu một dòng (kể cả câu thiếu trang, khi đó "Cần chấm tay"): chữ AI chép, điểm AI gợi ý, độ tin cậy, điểm chốt, nhận xét; URL ảnh vùng trả lời 10 phút (RB-53).
 - `PATCH /essay-scripts/{id}` (`ReviewEssayScriptRequest`):
   - Điểm phải đủ mọi tiêu chí của câu, mỗi tiêu chí một lần, từ 0 đến điểm tiêu chí, bước 0,25; sai thì `422 ESSAY_SCORES_INVALID` kèm từng trường.
-  - `approve: true`: câu chưa sửa nhận điểm AI gợi ý (và nhận xét AI); câu "Cần chấm tay" chưa có điểm chốt thì `422 ESSAY_SCORES_INVALID` (RB-79). Ghi người duyệt, thời điểm, `grade10 = tổng điểm / tổng điểm tối đa × 10` làm tròn hai chữ số; điểm AI gợi ý giữ nguyên làm lịch sử (RB-82).
+  - `approve: true`: câu chưa sửa nhận điểm AI gợi ý (và nhận xét AI); câu "Cần chấm tay" chưa có điểm chốt, hay điểm chốt không khớp rubric hiện tại, thì `422 ESSAY_SCORES_INVALID` (RB-79). Ghi người duyệt, thời điểm, `grade10 = tổng điểm / tổng điểm tối đa × 10` làm tròn hai chữ số; điểm AI gợi ý giữ nguyên làm lịch sử (RB-82).
   - Bài làm đang `AI_PENDING` thì `409 ESSAY_SCRIPT_NOT_READY`; sửa điểm bài đã duyệt mà không duyệt lại thì bài về `NEEDS_REVIEW`.
 - `POST /essay-exams/{id}/approve-confident`: duyệt các bài `NEEDS_REVIEW` mà mọi câu có gợi ý AI, không "Cần chấm tay", độ tin cậy từ 0,7; trả số bài đã duyệt và bỏ qua (RB-79).
-- `GET /essay-exams/{id}/pages?status=NEEDS_REVIEW` và `PATCH /essay-pages/{id}` (RB-77): gán trang chờ cho một MSSV có trong danh sách lớp và số trang (từ 1 đến số trang in), máy chủ cắt vùng câu theo trang đã gán và xếp hàng gợi ý khi bài đủ trang; hoặc `reject: true` để bỏ trang (chụp nhầm, trang của bài khác). Trang đã khớp thì không xử lý lại. Bài làm đã duyệt thì không nhận thêm trang.
+- `GET /essay-exams/{id}/pages?status=NEEDS_REVIEW` và `PATCH /essay-pages/{id}` (RB-77): gán trang chờ cho một MSSV có trong danh sách lớp và số trang (từ 1 đến số trang in), máy chủ cắt vùng câu theo trang đã gán và xếp hàng gợi ý khi bài đủ trang; hoặc `reject: true` để bỏ trang (chụp nhầm, trang của bài khác). Trang đã khớp (`MATCHED`) cũng chuyển hay bỏ được khi gom nhầm sinh viên: máy chủ gỡ ảnh vùng và gợi ý của các câu trên trang khỏi bài làm cũ, bài cũ không còn trang và chưa có điểm chốt thì bị xoá, còn thiếu trang thì về `INCOMPLETE`. Bài làm đã duyệt không nhận thêm trang và không cho chuyển trang của nó đi (`409 ESSAY_SCRIPT_NOT_READY`); rời trạng thái đã duyệt thì điểm thang 10, người và lúc duyệt bị xoá cùng lúc.
 - `POST /essay-exams/{id}/publish`: chưa có bài làm, còn bài chưa duyệt hoặc còn trang chờ thì `409 ESSAY_SCRIPTS_NEED_REVIEW` (thông báo nói rõ còn bao nhiêu). Công bố thì `PUBLISHED`, ghi `published_at`; bảng điểm lớp có cột `ESSAY_EXAM` (thang 10) từ bài làm đã duyệt có tài khoản (RB-60, RB-82). Sau công bố không sửa điểm.
 - `GET /essay-exams/{id}/my-result`: sinh viên xem điểm từng câu, từng tiêu chí và nhận xét giảng viên đã duyệt; không có độ tin cậy, điểm AI gợi ý hay chữ AI chép (RB-78). Bài chưa công bố thì `404 ESSAY_EXAM_NOT_FOUND`.
 - Xoá ảnh (RB-53): `EssayGradingQueue.purgeExpiredImages` chạy khi API khởi động và mỗi 6 giờ, xoá ảnh trang và ảnh vùng trả lời của bài đã công bố quá `ESSAY_LIMITS.imageRetentionDays` (30) ngày, ghi `essay_exams.images_purged_at`; điểm và nhận xét giữ nguyên. Sau đó URL ảnh trả `null`.
