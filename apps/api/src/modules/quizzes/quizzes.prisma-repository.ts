@@ -3,7 +3,6 @@ import { Prisma, type QuizVisibility } from '../../generated/prisma/client';
 import { AppError } from '../../common/errors/app-error';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type {
-  QuestionData,
   QuizContent,
   QuizListFilter,
   QuizListItem,
@@ -31,7 +30,8 @@ export class QuizzesPrismaRepository implements QuizzesRepository {
         ? { title: { contains: filter.q, mode: 'insensitive' as const } }
         : {}),
     };
-    const [items, total] = await this.prisma.db.$transaction([
+    // Chạy song song, không bọc giao dịch: BEGIN và COMMIT tốn thêm hai lượt đi về database.
+    const [items, total] = await Promise.all([
       this.prisma.db.quiz.findMany({
         where,
         orderBy: filter.orderBy,
@@ -87,6 +87,8 @@ export class QuizzesPrismaRepository implements QuizzesRepository {
           revisionOfId,
           questions: {
             create: content.questions.map((question, position) => ({
+              type: question.type,
+              details: question.details ?? Prisma.DbNull,
               text: question.text,
               options: [...question.options],
               correctIndex: question.correctIndex,
@@ -152,44 +154,8 @@ export class QuizzesPrismaRepository implements QuizzesRepository {
         data: content.questions.map((question, position) => ({
           quizId: id,
           position,
-          text: question.text,
-          options: [...question.options],
-          correctIndex: question.correctIndex,
-        })),
-      });
-      return tx.quiz.findUniqueOrThrow({
-        where: { id },
-        include: withQuestions,
-      });
-    });
-  }
-
-  appendQuestions(
-    id: string,
-    questions: QuestionData[],
-    replaceExisting = false,
-  ): Promise<QuizWithQuestions | null> {
-    return this.prisma.db.$transaction(async (tx) => {
-      const updated = await tx.quiz.updateMany({
-        where: { id, status: 'DRAFT' },
-        data: { version: { increment: 1 } },
-      });
-      if (updated.count === 0) return null;
-      let startPosition = 0;
-      if (replaceExisting) {
-        await tx.question.deleteMany({ where: { quizId: id } });
-      } else {
-        const last = await tx.question.findFirst({
-          where: { quizId: id },
-          orderBy: { position: 'desc' },
-          select: { position: true },
-        });
-        startPosition = last ? last.position + 1 : 0;
-      }
-      await tx.question.createMany({
-        data: questions.map((question, index) => ({
-          quizId: id,
-          position: startPosition + index,
+          type: question.type,
+          details: question.details ?? Prisma.DbNull,
           text: question.text,
           options: [...question.options],
           correctIndex: question.correctIndex,
@@ -306,6 +272,8 @@ export class QuizzesPrismaRepository implements QuizzesRepository {
         data: revision.questions.map((question, position) => ({
           quizId: targetId,
           position,
+          type: question.type,
+          details: question.details ?? Prisma.DbNull,
           text: question.text,
           options: [...question.options],
           correctIndex: question.correctIndex,

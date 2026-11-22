@@ -39,6 +39,7 @@ export function toClassDetail(classroom: ClassroomWithStats): ClassDetail {
     ...toClassSummary(classroom),
     orgId: classroom.orgId,
     orgName: classroom.org.name,
+    liveForm: classroom.liveForm as ClassDetail['liveForm'],
   };
 }
 
@@ -46,10 +47,13 @@ export function toClassDetail(classroom: ClassroomWithStats): ClassDetail {
 export function toClassMemberView(
   member: ClassMemberWithAccount,
 ): ClassMemberView {
+  const orgMember = member.account.memberships?.[0];
   return {
     accountId: member.accountId,
     name: member.account.name,
     email: member.account.email,
+    studentId: orgMember?.studentId ?? null,
+    status: orgMember?.status === 'INACTIVE' ? 'INACTIVE' : 'JOINED',
     joinedAt: member.joinedAt.toISOString(),
   };
 }

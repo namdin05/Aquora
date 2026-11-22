@@ -14,7 +14,6 @@ import {
 } from '@nestjs/common';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type {
-  ImportQuestionsPreviewResponse,
   Paginated,
   QuizDetail,
   QuizSummary,
@@ -24,7 +23,6 @@ import type { AuthUser } from '../../common/auth/auth-user';
 import { CurrentUser } from '../../common/auth/current-user.decorator';
 import {
   DuplicateQuizDto,
-  ImportQuestionsDto,
   PublishQuizDto,
   QuizQueryDto,
   SaveQuizDto,
@@ -54,42 +52,6 @@ export class QuizzesController {
   @ApiOperation({ summary: 'Tạo quiz nháp (T-01, RB-43)' })
   create(@CurrentUser() user: AuthUser): Promise<QuizDetail> {
     return this.quizzes.create(user);
-  }
-
-  @Post('import/preview')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Xem trước câu hỏi nhập từ file .json, .csv, .xlsx (F9, RB-43)',
-  })
-  previewImport(
-    @CurrentUser() user: AuthUser,
-    @Body() dto: ImportQuestionsDto,
-  ): Promise<ImportQuestionsPreviewResponse> {
-    return this.quizzes.previewImport(user, dto);
-  }
-
-  @Post('import')
-  @ApiOperation({
-    summary: 'Tạo quiz nháp mới từ file câu hỏi (F9, T-01, RB-43)',
-  })
-  importAsNewQuiz(
-    @CurrentUser() user: AuthUser,
-    @Body() dto: ImportQuestionsDto,
-  ): Promise<QuizDetail> {
-    return this.quizzes.importAsNewQuiz(user, dto);
-  }
-
-  @Post(':quizId/questions/import')
-  @HttpCode(HttpStatus.OK)
-  @ApiOperation({
-    summary: 'Thêm câu hỏi từ file vào cuối quiz nháp đang mở (F9, T-02)',
-  })
-  importIntoQuiz(
-    @CurrentUser() user: AuthUser,
-    @Param('quizId', ParseUUIDPipe) quizId: string,
-    @Body() dto: ImportQuestionsDto,
-  ): Promise<QuizDetail> {
-    return this.quizzes.importIntoQuiz(user, quizId, dto);
   }
 
   @Get(':quizId')

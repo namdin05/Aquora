@@ -1,5 +1,12 @@
 import { Injectable } from '@nestjs/common';
-import type { ClassMember, Classroom } from '../../generated/prisma/client';
+import type { LiveForm } from '@aquora/contracts';
+import { Prisma } from '../../generated/prisma/client';
+import type {
+  Account,
+  ClassMember,
+  Classroom,
+  MemberStatus,
+} from '../../generated/prisma/client';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
 import type {
   ClassesRepository,
@@ -9,6 +16,7 @@ import type {
   ClassroomWithStats,
   MyClassItem,
   NewClassroom,
+  OrgMemberStudentInfo,
 } from './classes.repository';
 
 @Injectable()
@@ -32,7 +40,8 @@ export class ClassesPrismaRepository implements ClassesRepository {
     const include = {
       _count: { select: { members: { where: { removedAt: null } } } },
     } as const;
-    const [items, total] = await this.prisma.db.$transaction([
+    // Chạy song song, không bọc giao dịch: BEGIN và COMMIT tốn thêm hai lượt đi về database.
+    const [items, total] = await Promise.all([
       this.prisma.db.classroom.findMany({
         where,
         orderBy: filter.orderBy,
@@ -85,6 +94,17 @@ export class ClassesPrismaRepository implements ClassesRepository {
     });
   }
 
+  setLiveForm(id: string, form: LiveForm): Promise<ClassroomWithStats> {
+    return this.prisma.db.classroom.update({
+      where: { id },
+      data: { liveForm: form as unknown as Prisma.InputJsonValue },
+      include: {
+        org: { select: { name: true } },
+        _count: { select: { members: { where: { removedAt: null } } } },
+      },
+    });
+  }
+
   archive(id: string, at: Date): Promise<ClassroomWithStats> {
     return this.prisma.db.classroom.update({
       where: { id },
@@ -103,7 +123,18 @@ export class ClassesPrismaRepository implements ClassesRepository {
   listMembers(classId: string): Promise<ClassMemberWithAccount[]> {
     return this.prisma.db.classMember.findMany({
       where: { classId, removedAt: null },
-      include: { account: { select: { name: true, email: true } } },
+      include: {
+        account: {
+          select: {
+            name: true,
+            email: true,
+            memberships: {
+              where: { org: { classes: { some: { id: classId } } } },
+              select: { studentId: true, status: true },
+            },
+          },
+        },
+      },
       orderBy: { account: { name: 'asc' } },
     });
   }
@@ -150,6 +181,267 @@ export class ClassesPrismaRepository implements ClassesRepository {
         },
       },
       orderBy: { joinedAt: 'desc' },
+    });
+  }
+
+  findOrgMemberByStudentId(
+    orgId: string,
+    studentId: string,
+  ): Promise<OrgMemberStudentInfo | null> {
+    return this.prisma.db.orgMember.findFirst({
+      where: { orgId, studentId },
+      select: {
+        id: true,
+        orgId: true,
+        accountId: true,
+        studentId: true,
+        email: true,
+        name: true,
+        status: true,
+        activationTokenHash: true,
+      },
+    });
+  }
+
+  findOrgMemberByEmail(
+    orgId: string,
+    email: string,
+  ): Promise<OrgMemberStudentInfo | null> {
+    return this.prisma.db.orgMember.findFirst({
+      where: { orgId, email: { equals: email, mode: 'insensitive' } },
+      select: {
+        id: true,
+        orgId: true,
+        accountId: true,
+        studentId: true,
+        email: true,
+        name: true,
+        status: true,
+        activationTokenHash: true,
+      },
+    });
+  }
+
+  findAccountByEmail(
+    email: string,
+  ): Promise<Pick<Account, 'id' | 'name' | 'email'> | null> {
+    return this.prisma.db.account.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+      select: { id: true, name: true, email: true },
+    });
+  }
+
+  findOrgMembersByStudentIds(
+    orgId: string,
+    studentIds: string[],
+  ): Promise<OrgMemberStudentInfo[]> {
+    if (studentIds.length === 0) return Promise.resolve([]);
+    return this.prisma.db.orgMember.findMany({
+      where: { orgId, studentId: { in: studentIds } },
+      select: {
+        id: true,
+        orgId: true,
+        accountId: true,
+        studentId: true,
+        email: true,
+        name: true,
+        status: true,
+        activationTokenHash: true,
+      },
+    });
+  }
+
+  findOrgMembersByEmails(
+    orgId: string,
+    emails: string[],
+  ): Promise<OrgMemberStudentInfo[]> {
+    if (emails.length === 0) return Promise.resolve([]);
+    return this.prisma.db.orgMember.findMany({
+      where: { orgId, email: { in: emails, mode: 'insensitive' } },
+      select: {
+        id: true,
+        orgId: true,
+        accountId: true,
+        studentId: true,
+        email: true,
+        name: true,
+        status: true,
+        activationTokenHash: true,
+      },
+    });
+  }
+
+  findAccountsByEmails(
+    emails: string[],
+  ): Promise<Pick<Account, 'id' | 'name' | 'email'>[]> {
+    if (emails.length === 0) return Promise.resolve([]);
+    return this.prisma.db.account.findMany({
+      where: { email: { in: emails, mode: 'insensitive' } },
+      select: { id: true, name: true, email: true },
+    });
+  }
+
+  private async importOneStudent(
+    tx: Parameters<Parameters<typeof this.prisma.db.$transaction>[0]>[0],
+    params: {
+      orgId: string;
+      classId: string;
+      accountId: string;
+      studentId: string;
+      name: string;
+      email: string;
+      status: MemberStatus;
+      invitedById: string;
+      at: Date;
+      expiresAt: Date;
+      activationTokenHash: string | null;
+    },
+  ): Promise<{ isNewMember: boolean; orgMemberId: string }> {
+    const existingOrgMember = await tx.orgMember.findFirst({
+      where: {
+        orgId: params.orgId,
+        email: { equals: params.email, mode: 'insensitive' },
+      },
+    });
+
+    let isNewMember = false;
+    let orgMemberId: string;
+    if (!existingOrgMember) {
+      isNewMember = true;
+      const created = await tx.orgMember.create({
+        data: {
+          orgId: params.orgId,
+          accountId: params.accountId,
+          studentId: params.studentId,
+          name: params.name,
+          email: params.email.toLowerCase(),
+          role: 'LEARNER',
+          status: params.status,
+          invitedById: params.invitedById,
+          invitedAt: params.at,
+          expiresAt: params.expiresAt,
+          activationTokenHash: params.activationTokenHash,
+        },
+      });
+      orgMemberId = created.id;
+    } else {
+      orgMemberId = existingOrgMember.id;
+      if (!existingOrgMember.studentId && params.studentId) {
+        await tx.orgMember.update({
+          where: { id: existingOrgMember.id },
+          data: { studentId: params.studentId },
+        });
+      }
+    }
+
+    await tx.classMember.upsert({
+      where: {
+        classId_accountId: {
+          classId: params.classId,
+          accountId: params.accountId,
+        },
+      },
+      create: {
+        classId: params.classId,
+        accountId: params.accountId,
+        joinedAt: params.at,
+      },
+      update: { removedAt: null, joinedAt: params.at },
+    });
+
+    return { isNewMember, orgMemberId };
+  }
+
+  async importStudentToClass(params: {
+    orgId: string;
+    classId: string;
+    accountId: string;
+    studentId: string;
+    name: string;
+    email: string;
+    status: MemberStatus;
+    invitedById: string;
+    at: Date;
+    expiresAt: Date;
+    activationTokenHash: string | null;
+  }): Promise<{ isNewMember: boolean; orgMemberId: string }> {
+    return this.prisma.db.$transaction((tx) =>
+      this.importOneStudent(tx, params),
+    );
+  }
+
+  async importStudentsToClassBatch(
+    paramsList: {
+      orgId: string;
+      classId: string;
+      accountId: string;
+      studentId: string;
+      name: string;
+      email: string;
+      status: MemberStatus;
+      invitedById: string;
+      at: Date;
+      expiresAt: Date;
+      activationTokenHash: string | null;
+    }[],
+  ): Promise<{ isNewMember: boolean; orgMemberId: string }[]> {
+    return this.prisma.db.$transaction(async (tx) => {
+      const results: { isNewMember: boolean; orgMemberId: string }[] = [];
+      for (const params of paramsList) {
+        results.push(await this.importOneStudent(tx, params));
+      }
+      return results;
+    });
+  }
+
+  async findUnactivatedMembers(
+    classId: string,
+    orgId: string,
+    accountId?: string,
+  ): Promise<
+    { accountId: string; email: string; name: string; orgMemberId: string }[]
+  > {
+    const where: { classId: string; removedAt: null; accountId?: string } = {
+      classId,
+      removedAt: null,
+    };
+    if (accountId) where.accountId = accountId;
+
+    const classMembers = await this.prisma.db.classMember.findMany({
+      where,
+      include: {
+        account: {
+          select: {
+            id: true,
+            name: true,
+            email: true,
+            memberships: {
+              where: { orgId, status: 'INACTIVE' },
+              select: { id: true },
+            },
+          },
+        },
+      },
+    });
+
+    return classMembers
+      .filter((cm) => (cm.account.memberships?.length ?? 0) > 0)
+      .map((cm) => ({
+        accountId: cm.account.id,
+        name: cm.account.name,
+        email: cm.account.email,
+        orgMemberId: cm.account.memberships![0].id,
+      }));
+  }
+
+  async updateActivationToken(
+    orgMemberId: string,
+    tokenHash: string,
+    expiresAt: Date,
+  ): Promise<void> {
+    await this.prisma.db.orgMember.update({
+      where: { id: orgMemberId },
+      data: { activationTokenHash: tokenHash, expiresAt },
     });
   }
 }

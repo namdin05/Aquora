@@ -7,9 +7,12 @@ import type {
   Paginated,
   QuizSummary,
   RotateCodeResponse,
+  LiveForm,
 } from '@aquora/contracts';
+import { validateLiveForm } from '@aquora/contracts';
+import FormEditor from '../live/FormEditor';
 import { Link, useNavigate, useParams } from '@/lib/router';
-import { Link2, QrCode, RefreshCw, Users } from 'lucide-react';
+import { Link2, Mail, QrCode, RefreshCw, Upload, Users } from 'lucide-react';
 import { TeacherShell } from '../../shells';
 import {
   Button,
@@ -33,8 +36,11 @@ import {
   getClassAssignments,
   getClassMembers,
   isClassForbidden,
+  resendActivation,
+  resendAllActivations,
   ts,
 } from './classApi';
+import { ImportStudentsDialog } from './ImportStudentsDialog';
 
 type Act = {
   id: string;
@@ -78,7 +84,9 @@ export default function ClassDetail() {
   const [removing, setRemoving] = useState<ClassMemberView | null>(null);
   const [archive, setArchive] = useState(false);
   const [picker, setPicker] = useState(false);
+  const [importing, setImporting] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [formDraft, setFormDraft] = useState<LiveForm | null>(null);
 
   const assignments = q.data?.assignments;
   const acts = useMemo<Act[]>(
@@ -131,6 +139,20 @@ export default function ClassDetail() {
     }
   };
 
+  const handleResendOne = (member: ClassMemberView) => {
+    void run(async () => {
+      await resendActivation(cls.id, member.accountId);
+      toast(`Đã gửi lại email kích hoạt cho ${member.name} (${member.email})`);
+    }, 'Không gửi lại được email kích hoạt.');
+  };
+
+  const handleResendAll = () => {
+    void run(async () => {
+      const res = await resendAllActivations(cls.id);
+      toast(`Đã gửi lại email kích hoạt cho ${res.resentCount} sinh viên`);
+    }, 'Không gửi lại được email kích hoạt.');
+  };
+
   const link = `${BASE_URL}${P.joinClass(cls.code)}`;
   const shortLink = link.replace(/^https?:\/\//, '');
   const copy = () => {
@@ -152,15 +174,79 @@ export default function ClassDetail() {
       active="Lớp"
       {...head(
         cls.archived ? undefined : (
-          <Button
-            onClick={() => setPicker(true)}
-            disabled={published.length === 0}
-          >
-            Giao bài cho lớp
-          </Button>
+          <div style={{ display: 'flex', gap: 8 }}>
+            <Button variant="secondary" to={P.essayExams(cls.id)}>
+              Bài tự luận
+            </Button>
+            <Button variant="secondary" to={P.classTools(cls.id)}>
+              Chọn người, chia nhóm
+            </Button>
+            <Button
+              variant="secondary"
+              icon={Upload}
+              onClick={() => setImporting(true)}
+            >
+              Nhập sinh viên
+            </Button>
+            <Button
+              onClick={() => setPicker(true)}
+              disabled={published.length === 0}
+            >
+              Giao bài cho lớp
+            </Button>
+          </div>
         ),
       )}
     >
+      <Card style={{ padding: 20, marginBottom: 20 }}>
+        <h2 className="h3">Biểu mẫu vào live của lớp</h2>
+        <p className="sm muted">
+          Mẫu này được chụp khi mở phiên; bạn có thể chỉnh riêng từng phiên.
+        </p>
+        {formDraft === null ? (
+          <>
+            <p>
+              {cls.liveForm
+                ? `${cls.liveForm.fields.length} trường đã lưu`
+                : 'Chưa đặt biểu mẫu mặc định.'}
+            </p>
+            {!cls.archived && (
+              <Button
+                onClick={() =>
+                  setFormDraft(structuredClone(cls.liveForm ?? { fields: [] }))
+                }
+              >
+                Chỉnh biểu mẫu
+              </Button>
+            )}
+          </>
+        ) : (
+          <>
+            <FormEditor value={formDraft} onChange={setFormDraft} />
+            <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+              <Button
+                disabled={busy || validateLiveForm(formDraft).length > 0}
+                onClick={() =>
+                  void run(async () => {
+                    const saved = await api<ClassDetailView>(
+                      `/classes/${classId}/live-form`,
+                      { method: 'PATCH', body: { form: formDraft } },
+                    );
+                    setCls(saved);
+                    setFormDraft(null);
+                    toast('Đã lưu biểu mẫu live của lớp');
+                  }, 'Không lưu được biểu mẫu.')
+                }
+              >
+                Lưu biểu mẫu
+              </Button>
+              <Button variant="secondary" onClick={() => setFormDraft(null)}>
+                Hủy
+              </Button>
+            </div>
+          </>
+        )}
+      </Card>
       {cls.archived ? (
         <Card style={{ padding: '20px 24px' }}>
           <span className="label muted">Mã tham gia</span>
@@ -246,12 +332,21 @@ export default function ClassDetail() {
             <EmptyState
               icon={Users}
               title="Chưa có người học nào"
-              text="Chia sẻ mã tham gia hoặc chiếu mã QR để người học vào lớp."
+              text="Chia sẻ mã tham gia, chiếu mã QR hoặc nhập danh sách sinh viên bằng file."
               action={
                 cls.archived ? undefined : (
-                  <Button icon={QrCode} onClick={() => setQr(true)}>
-                    Chiếu mã QR
-                  </Button>
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    <Button icon={QrCode} onClick={() => setQr(true)}>
+                      Chiếu mã QR
+                    </Button>
+                    <Button
+                      variant="secondary"
+                      icon={Upload}
+                      onClick={() => setImporting(true)}
+                    >
+                      Nhập sinh viên
+                    </Button>
+                  </div>
                 )
               }
             />
@@ -264,19 +359,48 @@ export default function ClassDetail() {
                   alignItems: 'center',
                   padding: '12px 16px',
                   borderBottom: '2px solid var(--border)',
+                  flexWrap: 'wrap',
+                  gap: 8,
                 }}
               >
-                <span className="label">Người học · {members.length}</span>
-                <span className="cap muted">
-                  Loại khỏi lớp không xoá kết quả cũ
-                </span>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+                  <span className="label">Người học · {members.length}</span>
+                  <span className="cap muted">
+                    Loại khỏi lớp không xoá kết quả cũ
+                  </span>
+                </div>
+                {!cls.archived && (
+                  <div style={{ display: 'flex', gap: 8 }}>
+                    {members.some((m) => m.status === 'INACTIVE') && (
+                      <Button
+                        size="sm"
+                        variant="secondary"
+                        icon={Mail}
+                        disabled={busy}
+                        onClick={handleResendAll}
+                      >
+                        Gửi lại tất cả chưa kích hoạt
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="secondary"
+                      icon={Upload}
+                      onClick={() => setImporting(true)}
+                    >
+                      Nhập sinh viên
+                    </Button>
+                  </div>
+                )}
               </div>
               <div style={{ maxHeight: 420, overflow: 'auto' }}>
                 <table className="table">
                   <thead>
                     <tr>
                       <th>Tên</th>
+                      <th>MSSV</th>
                       <th>Email</th>
+                      <th>Trạng thái</th>
                       <th>Tham gia</th>
                       <th />
                     </tr>
@@ -289,18 +413,73 @@ export default function ClassDetail() {
                             {m.name}
                           </Link>
                         </td>
+                        <td className="num">{m.studentId || '—'}</td>
                         <td className="muted">{m.email}</td>
+                        <td>
+                          {m.status === 'INACTIVE' ? (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                padding: '2px 8px',
+                                borderRadius: 4,
+                                fontSize: 12,
+                                fontWeight: 500,
+                                color: 'var(--warning, #b45309)',
+                                backgroundColor: '#fef3c7',
+                              }}
+                            >
+                              Chưa kích hoạt
+                            </span>
+                          ) : (
+                            <span
+                              style={{
+                                display: 'inline-flex',
+                                alignItems: 'center',
+                                gap: 4,
+                                padding: '2px 8px',
+                                borderRadius: 4,
+                                fontSize: 12,
+                                fontWeight: 500,
+                                color: 'var(--success, #059669)',
+                                backgroundColor: '#ecfdf5',
+                              }}
+                            >
+                              Đã kích hoạt
+                            </span>
+                          )}
+                        </td>
                         <td className="muted">Vào {dmy(ts(m.joinedAt))}</td>
                         <td style={{ textAlign: 'right' }}>
                           {!cls.archived && (
-                            <Button
-                              size="sm"
-                              variant="ghost"
-                              style={{ color: 'var(--danger)' }}
-                              onClick={() => setRemoving(m)}
+                            <div
+                              style={{
+                                display: 'inline-flex',
+                                gap: 6,
+                                alignItems: 'center',
+                              }}
                             >
-                              Loại khỏi lớp
-                            </Button>
+                              {m.status === 'INACTIVE' && (
+                                <Button
+                                  size="sm"
+                                  variant="ghost"
+                                  icon={Mail}
+                                  disabled={busy}
+                                  onClick={() => handleResendOne(m)}
+                                >
+                                  Gửi lại kích hoạt
+                                </Button>
+                              )}
+                              <Button
+                                size="sm"
+                                variant="ghost"
+                                style={{ color: 'var(--danger)' }}
+                                onClick={() => setRemoving(m)}
+                              >
+                                Loại khỏi lớp
+                              </Button>
+                            </div>
                           )}
                         </td>
                       </tr>
@@ -552,6 +731,14 @@ export default function ClassDetail() {
             ))}
           </ul>
         </Dialog>
+      )}
+      {importing && (
+        <ImportStudentsDialog
+          classId={cls.id}
+          className={cls.name}
+          onClose={() => setImporting(false)}
+          onSuccess={() => void q.reload()}
+        />
       )}
     </TeacherShell>
   );

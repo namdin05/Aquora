@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  IsArray,
   IsBoolean,
   IsNotEmpty,
   IsOptional,
@@ -8,11 +10,14 @@ import {
   Length,
   Matches,
   MaxLength,
+  ValidateNested,
 } from 'class-validator';
 import type {
   ClassQuery,
   CreateClassRequest,
   EnrollRequest,
+  ImportStudentRow,
+  ImportStudentsRequest,
   UpdateClassRequest,
 } from '@aquora/contracts';
 import { PageQueryDto } from '../../common/http/pagination.dto';
@@ -22,6 +27,34 @@ import { PageQueryDto } from '../../common/http/pagination.dto';
 
 const trim = ({ value }: { value: unknown }) =>
   typeof value === 'string' ? value.trim() : value;
+
+export class ImportStudentRowDto implements ImportStudentRow {
+  @ApiProperty({ example: '22120001' })
+  @Transform(trim)
+  @IsString({ message: 'MSSV phải là chữ số dạng chuỗi.' })
+  studentId!: string;
+
+  @ApiProperty({ example: 'Trần Minh Khoa' })
+  @Transform(trim)
+  @IsString({ message: 'Họ tên phải là chữ.' })
+  name!: string;
+
+  @ApiProperty({ example: 'khoa.tm@hcmus.edu.vn' })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim().toLowerCase() : value,
+  )
+  @IsString({ message: 'Email phải là chữ.' })
+  email!: string;
+}
+
+export class ImportStudentsDto implements ImportStudentsRequest {
+  @ApiProperty({ type: [ImportStudentRowDto], maxItems: 500 })
+  @IsArray({ message: 'Danh sách sinh viên phải là một mảng.' })
+  @ArrayMaxSize(500, { message: 'Tối đa 500 dòng.' })
+  @ValidateNested({ each: true })
+  @Type(() => ImportStudentRowDto)
+  students!: ImportStudentRowDto[];
+}
 
 /** `sort` cho phép createdAt, name (mặc định "-createdAt"); `q` tìm theo tên lớp. */
 export class ClassQueryDto extends PageQueryDto implements ClassQuery {

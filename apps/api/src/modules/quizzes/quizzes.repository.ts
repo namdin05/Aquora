@@ -1,3 +1,4 @@
+import type { QuestionData } from '../../common/questions';
 import type {
   Question,
   Quiz,
@@ -13,12 +14,6 @@ export type QuizListItem = Quiz & {
   _count: { questions: number; assignments: number; liveSessions: number };
   revision: { id: string } | null;
 };
-
-export interface QuestionData {
-  text: string;
-  options: string[];
-  correctIndex: number | null;
-}
 
 export interface QuizContent {
   title: string;
@@ -71,13 +66,6 @@ export interface QuizzesRepository {
     id: string,
     expectedVersion: number,
     content: QuizContent,
-  ): Promise<QuizWithQuestions | null>;
-
-  /** Nối thêm câu hỏi vào cuối quiz DRAFT và tăng version; `replaceExisting` thay thế câu trống mặc định. */
-  appendQuestions(
-    id: string,
-    questions: QuestionData[],
-    replaceExisting?: boolean,
   ): Promise<QuizWithQuestions | null>;
 
   setVisibility(id: string, visibility: QuizVisibility): Promise<void>;

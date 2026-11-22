@@ -1,5 +1,6 @@
 // Nhóm quiz (SCRUM-91) và quiz công khai (BR-GST-06, RB-45).
 import type { Id, IsoDate, QuestionForPlayer } from './http';
+import type { AnyQuestionInput } from './question-types';
 import type { QuizStatus, QuizVisibility } from './statuses';
 
 export interface QuestionInput {
@@ -42,7 +43,7 @@ export interface QuizDetail {
   version: number;
   /** Có giá trị khi đây là bản sửa của một quiz đã xuất bản. */
   revisionOfId: Id | null;
-  questions: (QuestionInput & { id: Id })[];
+  questions: (AnyQuestionInput & { id: Id })[];
   publishedAt: IsoDate | null;
   updatedAt: IsoDate;
 }
@@ -51,7 +52,7 @@ export interface QuizDetail {
 export interface SaveQuizRequest {
   title: string;
   description: string;
-  questions: QuestionInput[];
+  questions: AnyQuestionInput[];
   /** Version đang sửa; khác máy chủ thì trả 409 VERSION_CONFLICT. */
   version: number;
 }
@@ -75,7 +76,19 @@ export interface DuplicateQuizRequest {
 export interface QuizIssue {
   /** null: lỗi chung của quiz (ví dụ thiếu tên). */
   questionIndex: number | null;
-  field: 'title' | 'text' | 'options' | 'correctIndex' | 'questions';
+  field:
+    | 'title'
+    | 'text'
+    | 'options'
+    | 'correctIndex'
+    | 'questions'
+    | 'type'
+    | 'correctIndexes'
+    | 'correct'
+    | 'acceptedAnswers'
+    | 'items'
+    | 'pairs'
+    | 'maxLength';
   message: string;
 }
 
@@ -122,36 +135,83 @@ export interface PracticeAnswerResponse {
   correctIndex: number;
 }
 
-// ---------- Nhập câu hỏi từ file (F9, SCRUM-144) ----------
+// ---------- Báo cáo quiz công khai vi phạm (BR-15, RB-67, RB-68, F38) ----------
 
-export const MAX_QUIZ_QUESTIONS = 200;
-export const MAX_IMPORT_QUESTIONS = 200;
-export const MAX_IMPORT_FILE_BYTES = 2 * 1024 * 1024;
+export const QUIZ_REPORT_REASONS = [
+  'SPAM',
+  'INAPPROPRIATE',
+  'COPYRIGHT',
+  'INCORRECT',
+  'OTHER',
+] as const;
+export type QuizReportReason = (typeof QUIZ_REPORT_REASONS)[number];
 
-export const QUESTION_TYPES = ['SINGLE_CHOICE'] as const;
-export type QuestionType = (typeof QUESTION_TYPES)[number];
+/** Nhãn hiện ở hộp báo cáo; thứ tự như QUIZ_REPORT_REASONS. */
+export const QUIZ_REPORT_REASON_LABELS: Record<QuizReportReason, string> = {
+  SPAM: 'Spam hoặc quảng cáo',
+  INAPPROPRIATE: 'Nội dung không phù hợp',
+  COPYRIGHT: 'Vi phạm bản quyền',
+  INCORRECT: 'Sai kiến thức',
+  OTHER: 'Lý do khác',
+};
 
-/** POST /quizzes/import/preview, POST /quizzes/import, POST /quizzes/{id}/questions/import */
-export interface ImportQuestionsFileRequest {
-  fileName: string;
-  /** Nội dung file (.json, .csv, .xlsx) mã hoá Base64 (tối đa 2 MB sau giải mã). */
-  contentBase64: string;
-  /** Tên quiz khi tạo mới từ thư viện (tuỳ chọn). */
-  title?: string;
+export const QUIZ_REPORT_NOTE_MAX_LENGTH = 500;
+
+/** POST /public-quizzes/{quizId}/reports — cần đăng nhập. */
+export interface ReportQuizRequest {
+  reason: QuizReportReason;
+  /** Tuỳ chọn, tối đa QUIZ_REPORT_NOTE_MAX_LENGTH ký tự sau khi trim. */
+  note?: string;
 }
 
-export interface ImportQuestionRowError {
-  /** Số dòng trong file CSV/Excel (tính từ 1) hoặc vị trí câu trong mảng JSON (tính từ 1). */
+export interface QuizReportReceipt {
+  reportedAt: IsoDate;
+}
+
+// ---------- Nhập câu hỏi từ file (F9, BRD v0.7 BR-TEA-14, RB-61) ----------
+
+export const QUESTION_IMPORT_FORMATS = ['json', 'csv', 'xlsx'] as const;
+export type QuestionImportFormat = (typeof QUESTION_IMPORT_FORMATS)[number];
+
+/** Giới hạn mỗi lần nhập (RB-61). */
+export const QUESTION_IMPORT_LIMITS = {
+  maxBytes: 2 * 1024 * 1024,
+  maxQuestions: 200,
+} as const;
+
+/**
+ * Cột của file CSV, Excel (dòng đầu là tiêu đề, đúng tên dưới đây). JSON là mảng AnyQuestionInput.
+ * - `type`: SINGLE_CHOICE, MULTIPLE_CHOICE, TRUE_FALSE, FILL_IN, ORDERING, MATCHING, POLL, OPEN_ENDED; bỏ trống là SINGLE_CHOICE.
+ * - `text`: nội dung câu.
+ * - `option1` … `option6`: lựa chọn; ORDERING là các mục theo thứ tự đúng; MATCHING là "vế trái | vế phải".
+ * - `answer`: SINGLE_CHOICE "B" hoặc "2"; MULTIPLE_CHOICE "A,C"; TRUE_FALSE "Đúng" hoặc "Sai";
+ *   FILL_IN các đáp án chấp nhận cách nhau bằng "|"; dạng khác bỏ trống.
+ * Đặc tả đầy đủ và file mẫu: docs/backend/question-types.md mục 6.
+ */
+export const QUESTION_IMPORT_COLUMNS = [
+  'type',
+  'text',
+  'option1',
+  'option2',
+  'option3',
+  'option4',
+  'option5',
+  'option6',
+  'answer',
+] as const;
+
+export interface QuestionImportIssue {
+  /** Dòng trong file, tính cả dòng tiêu đề (dòng dữ liệu đầu tiên là 2); JSON là vị trí trong mảng, từ 1. */
   row: number;
+  field?: string;
   message: string;
 }
 
-export interface ImportQuestionsPreviewResponse {
-  fileName: string;
-  suggestedTitle: string;
-  totalRows: number;
-  validCount: number;
-  errorCount: number;
-  questions: QuestionInput[];
-  errors: ImportQuestionRowError[];
+/** POST /quizzes/import/preview (multipart `file`): đọc và kiểm tra, chưa ghi gì. */
+export interface QuestionImportPreview {
+  format: QuestionImportFormat;
+  /** Câu đọc được, theo thứ tự file; rỗng nếu file không đọc được. */
+  questions: AnyQuestionInput[];
+  /** Có phần tử nào thì nhập bị từ chối toàn bộ (RB-61). */
+  issues: QuestionImportIssue[];
 }

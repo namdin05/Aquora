@@ -1,16 +1,16 @@
 import type {
   DuplicateQuizRequest,
-  ImportQuestionsFileRequest,
-  ImportQuestionsPreviewResponse,
   Paginated,
-  QuestionInput,
+  AnyQuestionInput,
+  QuestionImportPreview,
+  QuestionImportFormat,
   QuizDetail,
   QuizSummary,
   QuizValidation,
   QuizVisibility,
   SaveQuizRequest,
 } from '@aquora/contracts';
-import { api, isApiError } from '../../lib/api';
+import { api, apiPath, authHeaders, ApiError, isApiError } from '../../lib/api';
 import { P } from '../../routes';
 
 /**
@@ -53,21 +53,6 @@ export const quizApi = {
   /** `id` là quiz gốc đã xuất bản, không phải id của bản sửa. */
   publishRevision: (id: string) =>
     api<QuizDetail>(`/quizzes/${id}/revision/publish`, { method: 'POST' }),
-  /** Xem trước câu hỏi nhập từ file .json, .csv, .xlsx (F9, SCRUM-144). */
-  previewImport: (body: ImportQuestionsFileRequest) =>
-    api<ImportQuestionsPreviewResponse>('/quizzes/import/preview', {
-      method: 'POST',
-      body,
-    }),
-  /** Tạo quiz nháp mới từ file câu hỏi (F9, T-01). */
-  importNewQuiz: (body: ImportQuestionsFileRequest) =>
-    api<QuizDetail>('/quizzes/import', { method: 'POST', body }),
-  /** Thêm câu hỏi từ file vào cuối quiz nháp đang mở (F9, T-02). */
-  importQuestionsToQuiz: (id: string, body: ImportQuestionsFileRequest) =>
-    api<QuizDetail>(`/quizzes/${id}/questions/import`, {
-      method: 'POST',
-      body,
-    }),
 };
 
 /** Trang Không có quyền dạng chung (C-06), dùng khi quiz không có hoặc thuộc người khác. */
@@ -82,8 +67,78 @@ export const isQuizForbidden = (e: unknown): boolean =>
   (isApiError(e, 'VALIDATION_FAILED') && e.fieldErrors.length === 0);
 
 /** Phần nội dung gửi lên khi lưu nháp (bỏ id câu hỏi phía máy khách). */
-export const toQuestionInput = (q: QuestionInput): QuestionInput => ({
-  text: q.text,
-  options: [...q.options] as QuestionInput['options'],
-  correctIndex: q.correctIndex,
-});
+export const toQuestionInput = (q: AnyQuestionInput): AnyQuestionInput => {
+  // Chỉ giữ trường của dạng đang soạn; loại id/key và trường của dạng trước.
+  const text = q.text;
+  switch (q.type) {
+    case undefined:
+    case 'SINGLE_CHOICE':
+      return {
+        type: 'SINGLE_CHOICE',
+        text,
+        options: [...q.options],
+        correctIndex: q.correctIndex,
+      };
+    case 'MULTIPLE_CHOICE':
+      return {
+        type: q.type,
+        text,
+        options: [...q.options],
+        correctIndexes: [...q.correctIndexes],
+      };
+    case 'TRUE_FALSE':
+      return { type: q.type, text, correct: q.correct };
+    case 'FILL_IN':
+      return {
+        type: q.type,
+        text,
+        acceptedAnswers: [...q.acceptedAnswers],
+        caseSensitive: q.caseSensitive,
+        ignoreDiacritics: q.ignoreDiacritics,
+        ignoreWhitespace: q.ignoreWhitespace,
+        numeric: q.numeric,
+      };
+    case 'ORDERING':
+      return { type: q.type, text, items: [...q.items] };
+    case 'MATCHING':
+      return { type: q.type, text, pairs: q.pairs.map((p) => ({ ...p })) };
+    case 'POLL':
+      return { type: q.type, text, options: [...q.options] };
+    case 'OPEN_ENDED':
+      return { type: q.type, text, maxLength: q.maxLength };
+  }
+};
+
+export async function importQuestions<T = QuestionImportPreview>(
+  path: string,
+  file: File,
+  extra: Record<string, string> = {},
+): Promise<T> {
+  const body = new FormData();
+  body.append('file', file);
+  for (const [key, value] of Object.entries(extra)) body.append(key, value);
+  const res = await fetch(apiPath(path), {
+    method: 'POST',
+    headers: await authHeaders(),
+    body,
+  });
+  const data = await res.json();
+  if (!res.ok)
+    throw new ApiError(
+      res.status,
+      data.code ?? 'HTTP_ERROR',
+      data.detail ?? 'Không nhập được file.',
+      data.errors ?? [],
+    );
+  return data as T;
+}
+export const importPreview = (file: File) =>
+  importQuestions('/quizzes/import/preview', file);
+export const importAsNewQuiz = (file: File, title?: string) =>
+  importQuestions<QuizDetail>('/quizzes/import', file, title ? { title } : {});
+export const importIntoQuiz = (id: string, version: number, file: File) =>
+  importQuestions<QuizDetail>(`/quizzes/${id}/import`, file, {
+    version: String(version),
+  });
+export const importTemplatePath = (format: QuestionImportFormat) =>
+  `/quizzes/import/templates/${format}`;
