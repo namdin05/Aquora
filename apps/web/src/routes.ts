@@ -44,6 +44,9 @@ export const P = {
   essayExam: (id: string) => `/teacher/essay-exams/${id}`, // F28: soạn câu và rubric
   essayReview: (id: string) => `/teacher/essay-exams/${id}/review`, // F30: bài làm, trang chờ, công bố
   essayScript: (id: string) => `/teacher/essay-scripts/${id}`, // F30: duyệt một bài làm
+  examRooms: '/teacher/exam-rooms', // F45: phòng thi (sơ đồ phòng, buổi thi)
+  examRoom: (id: string) => `/teacher/exam-rooms/${id}`, // F45: vẽ sơ đồ phòng
+  examSeating: (id: string) => `/teacher/exam-seatings/${id}`, // F45 đến F47: buổi thi
 
   // Host live (T-05 → T-07 theo trạng thái phiên)
   host: (sid: string) => `/host/${sid}`,
