@@ -47,6 +47,7 @@ const quiz = (patch: Partial<QuizWithQuestions> = {}): QuizWithQuestions => ({
   version: 1,
   revisionOfId: null,
   publishedAt: NOW,
+  publicHiddenAt: null,
   createdAt: NOW,
   updatedAt: NOW,
   questions: [],
