@@ -68,19 +68,20 @@ export class AssignmentsPolicy {
     recipient: AssignmentRecipientProgress | null,
   ): void {
     if (assignment.classId) {
+      const orgId = assignment.classroom?.orgId;
+      const isActivatedPending =
+        !!orgId &&
+        !!recipient?.account?.memberships.some(
+          (membership) =>
+            membership.orgId === orgId && membership.status === 'PENDING',
+        );
+      // Vai trò trước, danh sách sau: người không có vai trò Người học nhận ORG_ROLE_REQUIRED (RB-46).
+      if (!isActivatedPending) requireLearnerRole(user, orgId);
       if (!recipient)
         throw new AppError(
           'NOT_A_RECIPIENT',
           'Bạn không có trong danh sách được giao bài này.',
         );
-      const orgId = assignment.classroom?.orgId;
-      const isActivatedPending =
-        !!orgId &&
-        recipient.account?.memberships.some(
-          (membership) =>
-            membership.orgId === orgId && membership.status === 'PENDING',
-        );
-      if (!isActivatedPending) requireLearnerRole(user, orgId);
       return;
     }
 
