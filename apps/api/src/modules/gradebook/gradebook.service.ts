@@ -59,6 +59,7 @@ export class GradebookService {
       ASSIGNMENT: 'Bài về nhà',
       LIVE: 'Phiên trực tiếp',
       PAPER_EXAM: 'Kiểm tra giấy',
+      ESSAY_EXAM: 'Bài tự luận',
     };
     sheet.addRow([
       'STT',
