@@ -18,4 +18,5 @@ export * from './lib/operations';
 export * from './lib/essay-exams';
 export * from './lib/games';
 export * from './lib/exam-seating';
+export * from './lib/classroom-tools';
 export * from './lib/exam-clock';
