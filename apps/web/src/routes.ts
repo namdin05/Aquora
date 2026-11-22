@@ -38,8 +38,12 @@ export const P = {
   report: (id: string) => `/teacher/activities/${id}/report`, // T-09 (live_* hoặc asg_*)
   classes: '/teacher/classes', // T-11
   classDetail: (id: string) => `/teacher/classes/${id}`, // T-12
+  subjects: '/teacher/subjects', // F10
+  subjectDetail: (id: string) => `/teacher/subjects/${id}`,
   classLearner: (classId: string, accountId: string) =>
     `/teacher/classes/${classId}/learners/${accountId}`, // T-13
+  paperExams: (classId: string) => `/teacher/classes/${classId}/paper-exams`, // F21: bài kiểm tra giấy của lớp
+  paperExam: (id: string) => `/teacher/paper-exams/${id}`, // F21: tạo bài, mã đề, in đề và phiếu
   essayExams: (classId: string) => `/teacher/classes/${classId}/essay-exams`, // F28: bài tự luận của lớp
   classTools: (classId: string) => `/teacher/classes/${classId}/tools`, // F49: chọn người, chia nhóm
   essayExam: (id: string) => `/teacher/essay-exams/${id}`, // F28: soạn câu và rubric
@@ -71,6 +75,7 @@ export const P = {
   attempt: (aid: string) => `/learn/assignments/${aid}`, // S-03
   attemptDo: (aid: string) => `/learn/assignments/${aid}/attempt`, // S-04, S-05, S-08
   attemptResult: (aid: string) => `/learn/assignments/${aid}/result`, // S-06, S-07
+  myGrades: '/learn/grades', // S-12 Điểm của tôi
   history: '/learn/history', // S-09
   myEssayResult: (examId: string) => `/learn/essay-exams/${examId}`, // F30: điểm, nhận xét bài tự luận
 
