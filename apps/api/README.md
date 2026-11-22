@@ -4,6 +4,8 @@ Backend NestJS của Aquora. Kiến trúc và design pattern: [ADR-0002](../../d
 
 **Khung đã dựng sẵn đủ tệp.** Thành viên chỉ điền thân các hàm đánh dấu `TODO(SCRUM-xx)`, **không tạo, xoá hay đổi tên tệp** trong `src/`. CI chặn bằng `pnpm nx run api:check-structure`.
 
+Ngoại lệ: một số task phải sửa hàm đã làm xong (không có TODO), ví dụ live lớp sửa `LiveService.join`, dạng câu hỏi mới sửa `QuizzesService` và `common/scoring.ts`, nhật ký thao tác thêm điểm phát sự kiện ở nhiều service, quyền dữ liệu cá nhân sửa guard. Hàm nào được sửa thì ghi rõ trong mô tả hoặc bình luận của task trên Jira (danh sách theo lượt soát ở `docs/testing/soat-nghiep-vu-2026-11-21.md`); sửa luôn JSDoc "Quy tắc" và test của hàm đó. Vẫn không tạo, xoá hay đổi tên tệp.
+
 ## Chạy
 
 ```bash
@@ -18,7 +20,7 @@ Chưa có `apps/api/.env` thì API vẫn chạy: `/api/v1/health` báo `database
 
 ## Gọi thử API bằng REST Client
 
-Request mẫu cho đủ 79 endpoint nằm ở `apps/api/http/`, mỗi mô-đun một tệp (`accounts.http`, `quizzes.http`, `live.http`…). Mở bằng extension **REST Client** (`humao.rest-client`; VS Code gợi ý cài khi mở repo).
+Request mẫu cho mọi endpoint nằm ở `apps/api/http/`, mỗi mô-đun một tệp (`accounts.http`, `quizzes.http`, `live.http`…). Mở bằng extension **REST Client** (`humao.rest-client`; VS Code gợi ý cài khi mở repo).
 
 1. Chạy API (`pnpm nx serve api` hoặc Docker).
 2. Mở một tệp `.http`, chọn môi trường **local** (Ctrl+Alt+E, macOS Cmd+Alt+E). Biến chung (`baseUrl`, `supabaseUrl`, `publishableKey`, `seedPassword`) ở `.vscode/settings.json`.
@@ -56,7 +58,7 @@ apps/api/
     common/                                    auth (guard JWT Supabase, @CurrentUser, @Public, @ParticipantToken),
                                                access (quy tắc vai trò RB-43, RB-46), errors (AppError, định dạng lỗi),
                                                http (phân trang, ValidationPipe), state-machine.ts, events.ts
-    infrastructure/                            prisma, supabase (Admin API), mail, clock
+    infrastructure/                            prisma, supabase (Admin API), mail, clock, audit (ghi audit_logs từ EVENTS.auditAction)
     generated/prisma/                          Prisma Client sinh tự động (không commit, không sửa)
     modules/<mô-đun>/                          mỗi mô-đun đúng 9 tệp:
       <m>.controller.ts    route; gọi một hàm service; không nghiệp vụ
