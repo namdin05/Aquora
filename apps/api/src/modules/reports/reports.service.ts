@@ -2,15 +2,19 @@ import { Inject, Injectable } from '@nestjs/common';
 import {
   type ActivityReport,
   type ActivityView,
+  type AnyQuestionSnapshot,
   type HistoryItem,
   type LeaderboardView,
   type Paginated,
-  type QuestionSnapshot,
+  isGradedType,
+  questionTypeOf,
+  type AnswerValue,
 } from '@aquora/contracts';
 import {
   defaultScorer,
   type ScoreResult,
   type Scorer,
+  type StoredAnswer,
 } from '../../common/scoring';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { hashToken } from '../../common/auth/participant-token.decorator';
@@ -37,24 +41,33 @@ import {
 } from './reports.repository';
 
 /** Bản chụp câu hỏi lưu dạng Json; dữ liệu cũ hoặc hỏng thì coi như không có câu nào. */
-function toQuestionSnapshots(value: unknown): QuestionSnapshot[] {
-  return Array.isArray(value) ? (value as QuestionSnapshot[]) : [];
+function toQuestionSnapshots(value: unknown): AnyQuestionSnapshot[] {
+  return Array.isArray(value) ? (value as AnyQuestionSnapshot[]) : [];
 }
 
 /** Đáp án lưu trong DB chỉ có dòng cho câu đã tương tác; dựng lại mảng theo questionIndex. */
 function choicesByQuestionIndex(
-  questions: readonly QuestionSnapshot[],
-  answers: readonly { questionIndex: number; choice: number | null }[],
-): (number | null)[] {
-  return questions.map(
-    (_, index) =>
-      answers.find((a) => a.questionIndex === index)?.choice ?? null,
+  questions: readonly AnyQuestionSnapshot[],
+  answers: readonly {
+    questionIndex: number;
+    choice: number | null;
+    response?: unknown;
+  }[],
+): StoredAnswer[] {
+  return questions.map((_, index) =>
+    (() => {
+      const answer = answers.find((a) => a.questionIndex === index);
+      if (!answer) return null;
+      return answer.response === null || answer.response === undefined
+        ? answer.choice
+        : (answer.response as AnswerValue);
+    })(),
   );
 }
 
 function toQuestionStats(
-  questions: readonly QuestionSnapshot[],
-  participantChoices: readonly (readonly (number | null)[])[],
+  questions: readonly AnyQuestionSnapshot[],
+  participantChoices: readonly (readonly StoredAnswer[])[],
   denominator: number,
 ) {
   return questions.map((question, index) =>
@@ -280,12 +293,25 @@ export class ReportsService {
       };
     });
     const denominator = scored.length;
-    const participantRows = scored.map(({ participant, result }) =>
-      toParticipantResultRow(
+    const participantRows = scored.map(({ participant, result }) => ({
+      ...toParticipantResultRow(
         { id: participant.id, name: participant.name, status: null },
         result,
       ),
-    );
+      ...(session.kind === 'CLASS'
+        ? {
+            studentLink: {
+              accountId: participant.linkedAccountId ?? null,
+              studentId: participant.linkedStudentId ?? null,
+              status: participant.linkedAccountId
+                ? ('MATCHED' as const)
+                : participant.matchIgnored
+                  ? ('IGNORED' as const)
+                  : ('UNMATCHED' as const),
+            },
+          }
+        : {}),
+    }));
 
     return {
       activityId: session.id,
@@ -294,6 +320,9 @@ export class ReportsService {
       className: session.classroom?.name ?? null,
       advanceMode: session.advanceMode,
       questionCount: questions.length,
+      gradedQuestionCount: questions.filter((q) =>
+        isGradedType(questionTypeOf(q)),
+      ).length,
       denominator,
       recipientCount: null,
       averageScore: averageScoreOf(
@@ -303,7 +332,7 @@ export class ReportsService {
       averageAccuracy: averageAccuracyOf(
         scored.map(({ result }) => result),
         denominator,
-        questions.length,
+        questions.filter((q) => isGradedType(questionTypeOf(q))).length,
       ),
       participants: rankRows(participantRows),
       questions: toQuestionStats(
@@ -383,6 +412,9 @@ export class ReportsService {
       className: assignment.classroom?.name ?? null,
       advanceMode: null,
       questionCount: questions.length,
+      gradedQuestionCount: questions.filter((q) =>
+        isGradedType(questionTypeOf(q)),
+      ).length,
       denominator,
       recipientCount: assignment.recipients.length,
       averageScore: averageScoreOf(
@@ -392,7 +424,7 @@ export class ReportsService {
       averageAccuracy: averageAccuracyOf(
         scored.map(({ result }) => result),
         denominator,
-        questions.length,
+        questions.filter((q) => isGradedType(questionTypeOf(q))).length,
       ),
       participants: participantRows,
       questions: toQuestionStats(
@@ -439,11 +471,20 @@ export class ReportsService {
       ...(form?.fields ?? []).map(
         (field) => answers.get(participant.id)?.[field.id] ?? '',
       ),
+      ...(session?.kind === 'CLASS'
+        ? [
+            participant.studentLink?.studentId ?? '',
+            participant.studentLink?.status ?? 'UNMATCHED',
+          ]
+        : []),
     ]);
     return toCsv([
       [
         ...REPORT_CSV_HEADER,
         ...(form?.fields ?? []).map((field) => field.label),
+        ...(session?.kind === 'CLASS'
+          ? ['MSSV đã gắn', 'Trạng thái ghép']
+          : []),
       ],
       ...rows,
     ]);

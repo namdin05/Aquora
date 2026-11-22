@@ -40,6 +40,7 @@ import {
   resendAllActivations,
   ts,
 } from './classApi';
+import { ClassGradebook } from './ClassGradebook';
 import { ImportStudentsDialog } from './ImportStudentsDialog';
 
 type Act = {
@@ -181,6 +182,9 @@ export default function ClassDetail() {
             <Button variant="secondary" to={P.essayExams(cls.id)}>
               Bài tự luận
             </Button>
+            <Button variant="secondary" to={P.classTools(cls.id)}>
+              Chọn người, chia nhóm
+            </Button>
             <Button
               variant="secondary"
               icon={Upload}
@@ -198,6 +202,7 @@ export default function ClassDetail() {
         ),
       )}
     >
+      <ClassGradebook classId={classId} />
       <Card style={{ padding: 20, marginBottom: 20 }}>
         <h2 className="h3">Biểu mẫu vào live của lớp</h2>
         <p className="sm muted">

@@ -2,15 +2,18 @@ import {
   Inject,
   Injectable,
   Logger,
+  Optional,
   type OnModuleDestroy,
   type OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { EventEmitter2 } from '@nestjs/event-emitter';
 import {
   AI_GRADING_LIMITS,
   ESSAY_LIMITS,
   type EssayCriterion,
 } from '@aquora/contracts';
+import { EVENTS, type EssayAiBudgetReachedEvent } from '../../common/events';
 import type { Env } from '../../config/env.validation';
 import { ClockService } from '../../infrastructure/clock/clock.service';
 import {
@@ -25,6 +28,7 @@ import {
 import {
   ESSAY_EXAMS_REPOSITORY,
   type EssayExamsRepository,
+  type ScriptForGrading,
 } from './essay-exams.repository';
 
 /** Số bài làm gợi ý cùng lúc; mỗi bài gợi ý lần lượt từng câu để kiểm tra hạn mức trước mỗi lần gọi. */
@@ -33,6 +37,25 @@ const CONCURRENCY = 2;
 /** Chu kỳ dọn ảnh bài đã công bố quá hạn giữ ảnh (RB-53). */
 const PURGE_INTERVAL_MS = 6 * 60 * 60 * 1000;
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** Giờ Việt Nam (UTC+7, không đổi giờ theo mùa): hạn mức tháng tính từ 00:00 ngày 1 giờ Việt Nam (RB-81). */
+const VN_OFFSET_MS = 7 * 60 * 60 * 1000;
+
+/** Mô tả lỗi gợi ý để ghi log: mã lỗi, mã HTTP (nếu có), số lần gửi. Không có nội dung bài làm. */
+export function describeError(error: unknown): string {
+  if (!(error instanceof EssayGraderError)) return 'INTERNAL';
+  const parts: string[] = [error.code];
+  if (error.httpStatus !== null) parts.push(`HTTP ${error.httpStatus}`);
+  if (error.usage) parts.push(`${error.usage.attempts} lần gửi`);
+  return parts.join(', ');
+}
+
+/** Đầu tháng hiện tại theo giờ Việt Nam, dạng thời điểm UTC. */
+export function vnMonthStart(now: Date): Date {
+  const vn = new Date(now.getTime() + VN_OFFSET_MS);
+  return new Date(
+    Date.UTC(vn.getUTCFullYear(), vn.getUTCMonth(), 1) - VN_OFFSET_MS,
+  );
+}
 
 /**
  * Hàng đợi gợi ý điểm chạy nền trong tiến trình API (F29, BRD v0.9 RB-78 đến RB-81). Bài làm đủ trang ở trạng thái
@@ -45,6 +68,9 @@ export class EssayGradingQueue implements OnModuleInit, OnModuleDestroy {
   private readonly logger = new Logger(EssayGradingQueue.name);
   private readonly pending: string[] = [];
   private readonly queued = new Set<string>();
+  /** Bài đang chấm; xếp hàng lại lúc này thì đánh dấu chấm thêm một lượt sau khi xong (rubric đổi, thêm trang). */
+  private readonly active = new Set<string>();
+  private readonly rerun = new Set<string>();
   private running = 0;
   private purgeTimer: ReturnType<typeof setInterval> | null = null;
   private readonly budgetExam: number;
@@ -57,6 +83,7 @@ export class EssayGradingQueue implements OnModuleInit, OnModuleDestroy {
     private readonly images: PaperSheetImageStore,
     private readonly clock: ClockService,
     config: ConfigService<Env, true>,
+    @Optional() private readonly events?: EventEmitter2,
   ) {
     this.budgetExam =
       config.get('ESSAY_AI_BUDGET_EXAM_USD', { infer: true }) ??
@@ -105,8 +132,12 @@ export class EssayGradingQueue implements OnModuleInit, OnModuleDestroy {
     return examIds.length;
   }
 
-  /** Xếp hàng một bài làm; đã trong hàng thì bỏ qua. */
+  /** Xếp hàng một bài làm; đang chờ thì bỏ qua, đang chấm thì chấm thêm một lượt khi xong. */
   enqueue(scriptId: string): void {
+    if (this.active.has(scriptId)) {
+      this.rerun.add(scriptId);
+      return;
+    }
     if (this.queued.has(scriptId)) return;
     this.queued.add(scriptId);
     this.pending.push(scriptId);
@@ -117,13 +148,16 @@ export class EssayGradingQueue implements OnModuleInit, OnModuleDestroy {
     while (this.running < CONCURRENCY && this.pending.length) {
       const id = this.pending.shift() as string;
       this.running++;
+      this.active.add(id);
       this.gradeScript(id)
         .catch((error) =>
           this.logger.error(`Gợi ý bài làm ${id} lỗi: ${String(error)}`),
         )
         .finally(() => {
           this.running--;
+          this.active.delete(id);
           this.queued.delete(id);
+          if (this.rerun.delete(id)) this.enqueue(id);
           this.pump();
         });
     }
@@ -132,36 +166,73 @@ export class EssayGradingQueue implements OnModuleInit, OnModuleDestroy {
   /**
    * Gợi ý mọi câu chưa có điểm AI của một bài làm, rồi chuyển bài sang NEEDS_REVIEW.
    * Quy tắc:
-   * - AI tắt cho bài (NFR-14) hoặc chưa cấu hình khoá: mọi câu "Cần chấm tay" (RB-79), không gọi AI.
-   * - Trước mỗi lần gọi: tổng chi phí của bài hoặc của tháng chạm hạn mức thì dừng, câu còn lại chấm tay (RB-81).
-   * - Gửi chỉ ảnh vùng trả lời, nội dung câu, đáp án mẫu, rubric (RB-80); ghi ai_calls mỗi lần gọi, kể cả khi lỗi.
-   * - Độ tin cậy dưới ESSAY_LIMITS.confidenceThreshold, chữ không đọc được, bị từ chối hay lỗi: câu chấm tay (RB-79).
+   * - AI tắt cho bài (NFR-14) hoặc chưa cấu hình khoá: mọi câu "Cần chấm tay" lý do AI_DISABLED (RB-79), không gọi AI.
+   * - Trước mỗi lần gọi: tổng chi phí của bài hoặc của tháng (từ đầu tháng giờ Việt Nam) chạm hạn mức thì dừng, câu
+   *   còn lại chấm tay lý do BUDGET, báo chủ bài một thông báo (mỗi bài tối đa một lần mỗi tháng) (RB-81). Hai bài làm
+   *   chạy song song có thể vượt hạn mức tối đa CONCURRENCY lần gọi.
+   * - Gửi chỉ ảnh vùng trả lời, nội dung câu, đáp án mẫu, rubric (RB-80); ghi ai_calls mỗi lần gọi, kể cả khi lỗi, kèm
+   *   số lần gửi (thử lại khi 429, 5xx).
+   * - Độ tin cậy dưới ESSAY_LIMITS.confidenceThreshold (LOW_CONFIDENCE), chữ không đọc được (ILLEGIBLE), bị từ chối hay
+   *   lỗi (AI_ERROR): câu chấm tay (RB-79). Mọi gợi ý và cờ chấm tay vào lịch sử điểm của câu (RB-82).
+   * - Đọc lại bài trước mỗi lần gọi: AI vừa bị tắt thì câu còn lại chấm tay; rubric, đáp án mẫu hay ảnh đổi trong lúc
+   *   chờ AI thì bỏ gợi ý đó. Chỉ chuyển NEEDS_REVIEW khi mọi câu có ảnh đã có gợi ý hoặc cờ chấm tay.
    */
   async gradeScript(scriptId: string): Promise<void> {
-    const script = await this.repo.findScriptForGrading(scriptId);
-    if (!script || script.status !== 'AI_PENDING') return;
-    const todo = script.answers.filter(
-      (a) => a.regionPath && a.transcript === null && !a.needsManual,
-    );
+    const first = await this.repo.findScriptForGrading(scriptId);
+    if (!first || first.status !== 'AI_PENDING') return;
+    const waiting = (s: ScriptForGrading, skip: Set<string>) =>
+      s.answers.filter(
+        (a) =>
+          a.regionPath &&
+          a.transcript === null &&
+          !a.needsManual &&
+          !skip.has(a.id),
+      );
 
-    if (!script.exam.aiEnabled || !this.grader.configured) {
-      await this.repo.markManual(todo.map((a) => a.id));
-      await this.repo.setScriptStatus(script.id, 'NEEDS_REVIEW');
+    if (!first.exam.aiEnabled || !this.grader.configured) {
+      await this.repo.markManual(
+        waiting(first, new Set()).map((a) => a.id),
+        'AI_DISABLED',
+      );
+      await this.repo.setScriptStatus(first.id, 'NEEDS_REVIEW');
       return;
     }
 
-    for (let i = 0; i < todo.length; i++) {
-      const answer = todo[i];
-      if (await this.overBudget(script.exam.id)) {
-        this.logger.warn(
-          `Chạm hạn mức chi phí AI ở bài ${script.exam.id}; ${todo.length - i} câu chuyển chấm tay`,
+    // Đọc lại bài làm trước mỗi lần gọi: giảng viên có thể tắt AI, sửa rubric hay chụp lại trang trong lúc đang chấm.
+    const done = new Set<string>(); // đã lưu gợi ý hoặc đã đánh dấu chấm tay trong lượt này
+    const tried = new Set<string>(); // đã gọi AI trong lượt này (kể cả gợi ý bị bỏ vì rubric đổi)
+    for (;;) {
+      const script = await this.repo.findScriptForGrading(scriptId);
+      if (!script || script.status !== 'AI_PENDING') return;
+      const todo = waiting(script, tried);
+      if (!todo.length) break;
+      if (!script.exam.aiEnabled) {
+        await this.repo.markManual(
+          todo.map((a) => a.id),
+          'AI_DISABLED',
         );
-        await this.repo.markManual(todo.slice(i).map((a) => a.id));
+        todo.forEach((a) => done.add(a.id));
         break;
       }
+      const over = await this.overBudget(script.exam.id);
+      if (over) {
+        this.logger.warn(
+          `Chạm hạn mức chi phí AI (${over}) ở bài ${script.exam.id}; ${todo.length} câu chuyển chấm tay`,
+        );
+        await this.repo.markManual(
+          todo.map((a) => a.id),
+          'BUDGET',
+        );
+        todo.forEach((a) => done.add(a.id));
+        await this.notifyBudget(script.exam, over);
+        break;
+      }
+      const answer = todo[0];
+      tried.add(answer.id);
       const question = script.exam.questions[answer.questionIndex];
       if (!question) {
-        await this.repo.markManual([answer.id]);
+        await this.repo.markManual([answer.id], 'AI_ERROR');
+        done.add(answer.id);
         continue;
       }
       try {
@@ -180,16 +251,35 @@ export class EssayGradingQueue implements OnModuleInit, OnModuleDestroy {
           costUsd: s.usage.costUsd,
           ok: true,
           errorCode: null,
+          attempts: s.usage.attempts,
           at: this.clock.now(),
         });
+        // Rubric, đáp án mẫu hay ảnh vùng đổi trong lúc chờ AI: gợi ý này theo dữ liệu cũ, bỏ đi (lượt sau chấm lại).
+        const after = await this.repo.findScriptForGrading(scriptId);
+        const nowQuestion = after?.exam.questions[answer.questionIndex];
+        const nowAnswer = after?.answers.find((a) => a.id === answer.id);
+        if (
+          !nowQuestion ||
+          JSON.stringify(nowQuestion.rubric) !==
+            JSON.stringify(question.rubric) ||
+          nowQuestion.sampleAnswer !== question.sampleAnswer ||
+          nowAnswer?.regionPath !== answer.regionPath
+        )
+          continue;
+        const manualReason = !s.legible
+          ? 'ILLEGIBLE'
+          : s.confidence < ESSAY_LIMITS.confidenceThreshold
+            ? 'LOW_CONFIDENCE'
+            : null;
         await this.repo.saveSuggestion(answer.id, {
           transcript: s.transcript,
           aiScores: s.scores,
           aiComment: s.comment,
           aiConfidence: s.confidence,
-          needsManual:
-            !s.legible || s.confidence < ESSAY_LIMITS.confidenceThreshold,
+          needsManual: manualReason !== null,
+          manualReason,
         });
+        done.add(answer.id);
       } catch (error) {
         const usage = error instanceof EssayGraderError ? error.usage : null;
         await this.repo.recordAiCall({
@@ -201,27 +291,51 @@ export class EssayGradingQueue implements OnModuleInit, OnModuleDestroy {
           ok: false,
           errorCode:
             error instanceof EssayGraderError ? error.code : 'INTERNAL',
+          attempts: usage?.attempts ?? 1,
           at: this.clock.now(),
         });
-        await this.repo.markManual([answer.id]);
-        // Không ghi chữ, ảnh hay danh tính sinh viên vào log.
+        await this.repo.markManual([answer.id], 'AI_ERROR');
+        done.add(answer.id);
+        // Không ghi chữ, ảnh hay danh tính sinh viên vào log; chỉ mã lỗi, mã HTTP và số lần gửi.
         this.logger.warn(
-          `Gợi ý câu ${answer.questionIndex} của bài làm ${script.id} lỗi: ${error instanceof EssayGraderError ? error.code : 'INTERNAL'}`,
+          `Gợi ý câu ${answer.questionIndex} của bài làm ${script.id} lỗi: ${describeError(error)}`,
         );
       }
     }
-    await this.repo.setScriptStatus(script.id, 'NEEDS_REVIEW');
+    // Chỉ chuyển chờ duyệt khi mọi câu có ảnh đã có gợi ý hoặc cờ chấm tay; còn câu bị bỏ gợi ý thì giữ AI_PENDING
+    // để lượt sau (xếp hàng lại khi rubric đổi, hoặc khi API khởi động lại) chấm tiếp.
+    const last = await this.repo.findScriptForGrading(scriptId);
+    if (!last || last.status !== 'AI_PENDING') return;
+    if (waiting(last, done).length === 0)
+      await this.repo.setScriptStatus(last.id, 'NEEDS_REVIEW');
   }
 
-  private async overBudget(examId: string): Promise<boolean> {
-    const now = this.clock.now();
-    const monthStart = new Date(
-      Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1),
-    );
+  /** Hạn mức nào đã chạm: của bài, của tháng (giờ Việt Nam), hoặc null. */
+  private async overBudget(examId: string): Promise<'EXAM' | 'MONTH' | null> {
     const [exam, month] = await Promise.all([
       this.repo.sumAiCost(examId),
-      this.repo.sumAiCostSince(monthStart),
+      this.repo.sumAiCostSince(vnMonthStart(this.clock.now())),
     ]);
-    return exam >= this.budgetExam || month >= this.budgetMonth;
+    if (exam >= this.budgetExam) return 'EXAM';
+    if (month >= this.budgetMonth) return 'MONTH';
+    return null;
+  }
+
+  /** Báo chủ bài chạm hạn mức (RB-81); mỗi bài một lần mỗi tháng, ghi mốc để không báo lại mỗi bài làm. */
+  private async notifyBudget(
+    exam: ScriptForGrading['exam'],
+    scope: 'EXAM' | 'MONTH',
+  ): Promise<void> {
+    const now = this.clock.now();
+    if (exam.aiBudgetNotifiedAt && exam.aiBudgetNotifiedAt >= vnMonthStart(now))
+      return;
+    await this.repo.markBudgetNotified(exam.id, now);
+    const event: EssayAiBudgetReachedEvent = {
+      accountId: exam.ownerId,
+      examId: exam.id,
+      examTitle: exam.title,
+      scope,
+    };
+    this.events?.emit(EVENTS.essayAiBudgetReached, event);
   }
 }

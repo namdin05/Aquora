@@ -1,6 +1,8 @@
-import { Injectable, NotImplementedException } from '@nestjs/common';
+import { requireRegularAccount } from '../../common/access/org-access';
+import { Injectable } from '@nestjs/common';
 import {
   QUESTION_IMPORT_LIMITS,
+  type AnyQuestionInput,
   type QuestionImportFormat,
   type QuestionImportPreview,
   type QuizDetail,
@@ -35,9 +37,8 @@ export class QuizImportService {
     file: UploadedImportFile | undefined,
   ): Promise<QuestionImportPreview> {
     const { buffer, format } = this.readFile(file);
-    throw new NotImplementedException(
-      `TODO(SCRUM-144): xem trước ${buffer.length} byte (${format}) cho ${user.id} bằng parser.parse`,
-    );
+    requireRegularAccount(user);
+    return this.parser.parse(buffer, format);
   }
 
   /**
@@ -51,9 +52,23 @@ export class QuizImportService {
     title: string | undefined,
   ): Promise<QuizDetail> {
     const { buffer, format } = this.readFile(file);
-    throw new NotImplementedException(
-      `TODO(SCRUM-144): tạo quiz "${title ?? file?.originalname}" từ ${buffer.length} byte (${format}) qua ${this.quizzes.constructor.name}`,
-    );
+    requireRegularAccount(user);
+    const preview = await this.parser.parse(buffer, format);
+    this.assertValid(preview, preview.questions.length);
+    const draft = await this.quizzes.create(user);
+    try {
+      return await this.quizzes.save(user, draft.id, {
+        title: (
+          title?.trim() || file!.originalname.replace(/\.[^.]+$/, '')
+        ).slice(0, 120),
+        description: '',
+        questions: preview.questions,
+        version: draft.version,
+      });
+    } catch (error) {
+      await this.quizzes.remove(user, draft.id);
+      throw error;
+    }
   }
 
   /**
@@ -68,14 +83,40 @@ export class QuizImportService {
     file: UploadedImportFile | undefined,
   ): Promise<QuizDetail> {
     const { buffer, format } = this.readFile(file);
-    throw new NotImplementedException(
-      `TODO(SCRUM-144): thêm câu từ ${buffer.length} byte (${format}) vào quiz ${quizId} version ${version} của ${user.id}`,
-    );
+    requireRegularAccount(user);
+    const quiz = await this.quizzes.get(user, quizId);
+    const preview = await this.parser.parse(buffer, format);
+    // Quiz mới tạo chỉ có một câu trống mặc định: thay câu đó bằng câu trong file thay vì nối sau nó.
+    const kept =
+      quiz.questions.length === 1 && isBlankDefaultQuestion(quiz.questions[0])
+        ? []
+        : quiz.questions;
+    this.assertValid(preview, kept.length + preview.questions.length);
+    return this.quizzes.save(user, quizId, {
+      title: quiz.title,
+      description: quiz.description,
+      version,
+      questions: [...kept, ...preview.questions],
+    });
   }
 
   /** GET /quizzes/import/templates/{format} — file mẫu. */
   template(format: QuestionImportFormat): Promise<Buffer> {
     return this.parser.template(format);
+  }
+
+  private assertValid(preview: QuestionImportPreview, count: number): void {
+    if (preview.issues.length)
+      throw new AppError(
+        'QUIZ_INVALID',
+        'File có lỗi; chưa nhập câu nào.',
+        preview.issues.map((i) => ({
+          field: `row ${i.row}${i.field ? '.' + i.field : ''}`,
+          message: i.message,
+        })),
+      );
+    if (count > 100)
+      throw new AppError('QUIZ_INVALID', 'Một quiz tối đa 100 câu.');
   }
 
   /** Khung dựng sẵn: thiếu file hoặc sai định dạng thì IMPORT_FILE_INVALID; quá 2 MB thì IMPORT_FILE_TOO_LARGE. */
@@ -98,4 +139,15 @@ export class QuizImportService {
       );
     return { buffer: file.buffer, format };
   }
+}
+
+/** Câu mặc định do QuizzesService.create sinh ra: một đáp án, chưa nhập nội dung, lựa chọn hay đáp án đúng. */
+function isBlankDefaultQuestion(question: AnyQuestionInput): boolean {
+  if (question.type !== undefined && question.type !== 'SINGLE_CHOICE')
+    return false;
+  return (
+    question.text.trim() === '' &&
+    question.options.every((option) => option.trim() === '') &&
+    question.correctIndex === null
+  );
 }

@@ -98,6 +98,7 @@ export default function ActivityReport() {
   const { id } = parseId(rawId);
   const rows = report?.participants ?? [];
   const n = report?.questionCount ?? 0;
+  const gradedN = report?.gradedQuestionCount ?? n;
   const denominator = report?.denominator ?? 0;
   const expected = report?.recipientCount ?? denominator;
 
@@ -158,13 +159,20 @@ export default function ActivityReport() {
       sub={sub}
       actions={
         q.state === 'ready' ? (
-          <Button
-            variant="secondary"
-            icon={FileText}
-            onClick={() => void exportCsv()}
-          >
-            Xuất CSV
-          </Button>
+          <>
+            {live && rows.some((row) => row.studentLink) && (
+              <Button variant="secondary" to={P.host(id)}>
+                Ghép kết quả với danh sách lớp
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              icon={FileText}
+              onClick={() => void exportCsv()}
+            >
+              Xuất CSV
+            </Button>
+          </>
         ) : undefined
       }
     >
@@ -215,7 +223,7 @@ export default function ActivityReport() {
           <Stat
             label="Điểm trung bình"
             value={Math.round(report?.averageScore ?? 0)}
-            sub={`trên thang ${n * 100} điểm`}
+            sub={`trên thang ${gradedN * 100} điểm`}
           />
           <Stat
             label="Độ chính xác"
@@ -266,7 +274,18 @@ export default function ActivityReport() {
                   const badge = r.status ? ATTEMPT_BADGE[r.status] : undefined;
                   return (
                     <tr key={r.id}>
-                      <td className="md">{r.name}</td>
+                      <td className="md">
+                        {r.name}
+                        {r.studentLink && (
+                          <div className="sm muted">
+                            {r.studentLink.status === 'MATCHED'
+                              ? `MSSV ${r.studentLink.studentId}`
+                              : r.studentLink.status === 'IGNORED'
+                                ? 'Đã bỏ qua'
+                                : 'Ngoài danh sách'}
+                          </div>
+                        )}
+                      </td>
                       <td className={live ? 'num' : undefined}>
                         {badge ? <StatusBadge kind={badge} /> : r.rank}
                       </td>
@@ -323,6 +342,22 @@ export default function ActivityReport() {
                         đúng · {s.correctCount}/{denominator}
                       </span>
                     </span>
+                    {((s.answerDistribution?.length ?? 0) > 0 ||
+                      (s.openEndedAnswers?.length ?? 0) > 0) && (
+                      <span
+                        className="cap muted"
+                        style={{ gridColumn: '2 / -1' }}
+                      >
+                        {s.answerDistribution?.length
+                          ? s.answerDistribution
+                              .map(
+                                (choice) =>
+                                  `${choice.label}: ${choice.count} (${fmtPct(choice.percentage)})`,
+                              )
+                              .join(' · ')
+                          : `Câu trả lời mở: ${s.openEndedAnswers?.join(' · ')}`}
+                      </span>
+                    )}
                   </li>
                 );
               })}

@@ -4,6 +4,9 @@ import { useEffect, useState } from 'react';
 import { CheckCircle2, Save, TriangleAlert } from 'lucide-react';
 import {
   ESSAY_LIMITS,
+  incompleteScoreRows,
+  manualLabel,
+  scoreEventSummary,
   type EssayExamDetail,
   type EssayScriptDetail,
 } from '@aquora/contracts';
@@ -108,9 +111,15 @@ export default function EssayScriptReview() {
     );
 
   const submit = async (approve: boolean) => {
+    const blank = incompleteScoreRows(drafts);
+    if (blank.length) {
+      toast(
+        `Nhập đủ điểm các tiêu chí của câu ${blank.map((i) => e.questions[i].index + 1).join(', ')}.`,
+      );
+      return;
+    }
     const answers = drafts.flatMap((d, i) => {
       if (!d.dirty) return [];
-      if (d.scores.some((v) => v.trim() === '')) return [];
       return [
         {
           questionIndex: e.questions[i].index,
@@ -211,7 +220,8 @@ export default function EssayScriptReview() {
                 </h2>
                 {a?.needsManual !== false ? (
                   <Badge bg="var(--warning-bg)">
-                    <TriangleAlert size={12} /> Cần chấm tay
+                    <TriangleAlert size={12} />{' '}
+                    {manualLabel(a?.manualReason ?? null)}
                   </Badge>
                 ) : (
                   a.aiConfidence !== null && (
@@ -307,6 +317,28 @@ export default function EssayScriptReview() {
                   />
                 </div>
               </div>
+              {a && a.history.length > 0 && (
+                <details>
+                  <summary className="sm" style={{ cursor: 'pointer' }}>
+                    Lịch sử điểm ({a.history.length})
+                  </summary>
+                  <ol
+                    className="sm muted"
+                    style={{ margin: '8px 0 0', paddingLeft: 20 }}
+                  >
+                    {a.history.map((e, k) => (
+                      <li key={k}>
+                        {new Date(e.at).toLocaleString('vi-VN', {
+                          timeZone: 'Asia/Ho_Chi_Minh',
+                          dateStyle: 'short',
+                          timeStyle: 'short',
+                        })}{' '}
+                        · {scoreEventSummary(e)}
+                      </li>
+                    ))}
+                  </ol>
+                </details>
+              )}
             </Card>
           );
         })}

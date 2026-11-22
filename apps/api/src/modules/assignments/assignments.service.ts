@@ -17,6 +17,7 @@ import { EVENTS } from '../../common/events';
 import { assertTransition, type Transitions } from '../../common/state-machine';
 import { paginate, toOrderBy, toSkipTake } from '../../common/http/paginated';
 import { ClockService } from '../../infrastructure/clock/clock.service';
+import { toQuestionSnapshot } from '../../common/questions';
 import type {
   AssignmentQueryDto,
   CreateAssignmentDto,
@@ -122,11 +123,7 @@ export class AssignmentsService {
       quizId: quiz.id,
       classId: dto.classId,
       title: quiz.title,
-      questions: quiz.questions.map((question) => ({
-        text: question.text,
-        options: question.options as [string, string, string, string],
-        correctIndex: question.correctIndex as number,
-      })),
+      questions: quiz.questions.map((question) => toQuestionSnapshot(question)),
       recipients,
       openedAt: this.clock.now(),
     });
@@ -221,15 +218,19 @@ export class AssignmentsService {
   /**
    * GET /me/assignments — bài được giao cho tôi (S-01).
    * Quy tắc:
-   * - Cần vai trò Người học (policy.assertLearner, ORG_ROLE_REQUIRED, RB-46).
+   * - Cần vai trò Người học (policy.assertLearner, ORG_ROLE_REQUIRED, RB-46), trừ tài khoản vừa kích hoạt
+   *   còn PENDING nhưng đã có bài chốt theo lớp.
    * - Bài có người gọi trong danh sách được giao: bài theo lớp chốt lúc giao (RB-22, RB-23); bài giao bằng link chỉ có
    *   sau khi đã bắt đầu làm.
    * - Kèm lượt của tôi nếu có (attemptId, attemptStatus, answeredCount); correctCount chỉ có khi bài đã CLOSED (RB-16).
    * - Sắp: đang làm, chưa làm, chờ công bố, đã đóng; cùng nhóm thì mới giao trước (apps/web/src/screens/learner/data.tsx).
    */
   async listMine(user: AuthUser): Promise<MyAssignmentView[]> {
-    this.policy.assertLearner(user);
     const items = await this.repo.listForRecipient(user.id);
+    // Sinh viên vừa kích hoạt có thể vẫn còn ở trạng thái PENDING trong tổ chức,
+    // nhưng đã có bài chốt theo lớp. Cho phép họ thấy bài; các bài link vẫn cần
+    // vai trò learner như quy tắc cũ.
+    if (!items.some((item) => item.classId)) this.policy.assertLearner(user);
     const rank = (item: (typeof items)[number]): number => {
       const attempt = item.attempts[0];
       if (item.status === 'CLOSED') return 3;
@@ -326,13 +327,23 @@ export class AssignmentsService {
     );
     this.assertCanChangeAttempt(attempt);
 
-    const saved = await this.repo.saveAnswerIfVersion(
-      attemptId,
-      questionIndex,
-      dto.choice,
-      dto.version,
-      this.clock.now(),
-    );
+    const saved =
+      dto.response === undefined || dto.response === null
+        ? await this.repo.saveAnswerIfVersion(
+            attemptId,
+            questionIndex,
+            dto.choice ?? null,
+            dto.version,
+            this.clock.now(),
+          )
+        : await this.repo.saveAnswerIfVersion(
+            attemptId,
+            questionIndex,
+            dto.choice ?? null,
+            dto.version,
+            this.clock.now(),
+            dto.response,
+          );
     if (saved) return toSaveAnswerResponse(saved);
 
     const current = await this.repo.findAttemptById(attemptId);

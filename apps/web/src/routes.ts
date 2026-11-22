@@ -38,14 +38,24 @@ export const P = {
   report: (id: string) => `/teacher/activities/${id}/report`, // T-09 (live_* hoặc asg_*)
   classes: '/teacher/classes', // T-11
   classDetail: (id: string) => `/teacher/classes/${id}`, // T-12
+  subjects: '/teacher/subjects', // F10
+  subjectDetail: (id: string) => `/teacher/subjects/${id}`,
   classLearner: (classId: string, accountId: string) =>
     `/teacher/classes/${classId}/learners/${accountId}`, // T-13
   paperExams: (classId: string) => `/teacher/classes/${classId}/paper-exams`, // F21: bài kiểm tra giấy của lớp
   paperExam: (id: string) => `/teacher/paper-exams/${id}`, // F21: tạo bài, mã đề, in đề và phiếu
   essayExams: (classId: string) => `/teacher/classes/${classId}/essay-exams`, // F28: bài tự luận của lớp
+  classTools: (classId: string) => `/teacher/classes/${classId}/tools`, // F49: chọn người, chia nhóm
   essayExam: (id: string) => `/teacher/essay-exams/${id}`, // F28: soạn câu và rubric
   essayReview: (id: string) => `/teacher/essay-exams/${id}/review`, // F30: bài làm, trang chờ, công bố
   essayScript: (id: string) => `/teacher/essay-scripts/${id}`, // F30: duyệt một bài làm
+  games: '/teacher/games', // F42, F43: trò chơi lớp học
+  gameEdit: (id: string) => `/teacher/games/${id}`, // F42, F43: soạn trò chơi
+  gamePlay: (id: string) => `/teacher/games/${id}/play`, // F42, F43: trình chiếu
+  examRooms: '/teacher/exam-rooms', // F45: phòng thi (sơ đồ phòng, buổi thi)
+  examRoom: (id: string) => `/teacher/exam-rooms/${id}`, // F45: vẽ sơ đồ phòng
+  examSeating: (id: string) => `/teacher/exam-seatings/${id}`, // F45 đến F47: buổi thi
+  examClock: '/teacher/exam-clock', // F48: đồng hồ phòng thi trình chiếu
 
   // Host live (T-05 → T-07 theo trạng thái phiên)
   host: (sid: string) => `/host/${sid}`,
@@ -65,6 +75,7 @@ export const P = {
   attempt: (aid: string) => `/learn/assignments/${aid}`, // S-03
   attemptDo: (aid: string) => `/learn/assignments/${aid}/attempt`, // S-04, S-05, S-08
   attemptResult: (aid: string) => `/learn/assignments/${aid}/result`, // S-06, S-07
+  myGrades: '/learn/grades', // S-12 Điểm của tôi
   history: '/learn/history', // S-09
   myEssayResult: (examId: string) => `/learn/essay-exams/${examId}`, // F30: điểm, nhận xét bài tự luận
 
