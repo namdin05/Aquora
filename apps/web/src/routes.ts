@@ -44,6 +44,7 @@ export const P = {
   essayExam: (id: string) => `/teacher/essay-exams/${id}`, // F28: soạn câu và rubric
   essayReview: (id: string) => `/teacher/essay-exams/${id}/review`, // F30: bài làm, trang chờ, công bố
   essayScript: (id: string) => `/teacher/essay-scripts/${id}`, // F30: duyệt một bài làm
+  examClock: '/teacher/exam-clock', // F48: đồng hồ phòng thi trình chiếu
 
   // Host live (T-05 → T-07 theo trạng thái phiên)
   host: (sid: string) => `/host/${sid}`,
