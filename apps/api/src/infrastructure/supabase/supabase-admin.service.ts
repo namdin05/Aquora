@@ -27,6 +27,7 @@ export interface StorageBucket {
     expiresIn: number,
   ): Promise<{ data: { signedUrl: string } | null; error: StorageError }>;
   remove(paths: string[]): Promise<{ error: StorageError }>;
+  download(path: string): Promise<{ data: Blob | null; error: StorageError }>;
 }
 
 /**
@@ -91,6 +92,12 @@ export class SupabaseAdminService {
       email_confirm: true,
     });
     if (error) throw new Error(`Supabase updateUserById: ${error.message}`);
+  }
+
+  /** Xoá người dùng Auth khi xoá tài khoản (RB-63). Dòng accounts không có khoá ngoại tới auth.users nên không bị xoá theo. */
+  async deleteUser(userId: string): Promise<void> {
+    const { error } = await this.admin.deleteUser(userId);
+    if (error) throw new Error(`Supabase deleteUser: ${error.message}`);
   }
 
   async isEmailConfirmed(userId: string): Promise<boolean> {

@@ -13,14 +13,16 @@ export const PAPER_SHEET_BUCKET = 'paper-sheets';
 export const PAPER_SHEET_URL_TTL_SECONDS = 10 * 60;
 
 /**
- * Lưu ảnh phiếu. Ảnh có MSSV và chữ viết của sinh viên: không công khai, không gửi ra ngoài, xoá theo thời hạn
- * giữ ảnh của BRD (RB-53, [Cần chốt] thời hạn).
+ * Lưu ảnh phiếu. Ảnh có MSSV và chữ viết của sinh viên: không công khai, không gửi ra ngoài, xoá 30 ngày sau khi bài
+ * công bố (RB-53; PaperSheetsService.purgeExpiredImages, EssayGradingQueue.purgeExpiredImages).
  */
 export interface PaperSheetImageStore {
   /** Lưu ảnh, trả đường dẫn trong bucket dạng `<examId>/<uuid>.jpg`. */
   put(examId: string, image: Buffer): Promise<string>;
   signedUrl(path: string): Promise<{ url: string; expiresAt: Date }>;
   remove(paths: string[]): Promise<void>;
+  /** Đọc lại ảnh đã lưu (vùng trả lời tự luận gửi AI chấm, F29). */
+  get(path: string): Promise<Buffer>;
 }
 
 /**
@@ -75,6 +77,15 @@ export class SupabasePaperSheetImageStore implements PaperSheetImageStore {
       this.logger.warn(
         `Không xoá được ${paths.length} ảnh phiếu: ${error.message}`,
       );
+  }
+
+  async get(path: string): Promise<Buffer> {
+    const { data, error } = await this.supabase
+      .bucket(PAPER_SHEET_BUCKET)
+      .download(path);
+    if (error || !data)
+      throw this.unavailable('đọc', error?.message ?? 'không có dữ liệu');
+    return Buffer.from(await data.arrayBuffer());
   }
 
   private unavailable(action: string, detail: string): AppError {
