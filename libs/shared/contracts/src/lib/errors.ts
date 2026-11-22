@@ -94,6 +94,9 @@ export const ERROR_CODES = [
   'ESSAY_SCORES_INVALID',
   'ESSAY_SCRIPT_NOT_READY',
   'ESSAY_PAGE_NOT_FOUND',
+  // Trò chơi lớp học (BRD v1.0 RB-83 đến RB-86)
+  'GAME_NOT_FOUND',
+  'GAME_IMAGE_INVALID',
   // Phòng thi (BRD v1.0 RB-87 đến RB-92)
   'EXAM_ROOM_NOT_FOUND',
   'EXAM_SEATING_NOT_FOUND',

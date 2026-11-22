@@ -44,6 +44,9 @@ export const P = {
   essayExam: (id: string) => `/teacher/essay-exams/${id}`, // F28: soạn câu và rubric
   essayReview: (id: string) => `/teacher/essay-exams/${id}/review`, // F30: bài làm, trang chờ, công bố
   essayScript: (id: string) => `/teacher/essay-scripts/${id}`, // F30: duyệt một bài làm
+  games: '/teacher/games', // F42, F43: trò chơi lớp học
+  gameEdit: (id: string) => `/teacher/games/${id}`, // F42, F43: soạn trò chơi
+  gamePlay: (id: string) => `/teacher/games/${id}/play`, // F42, F43: trình chiếu
   examRooms: '/teacher/exam-rooms', // F45: phòng thi (sơ đồ phòng, buổi thi)
   examRoom: (id: string) => `/teacher/exam-rooms/${id}`, // F45: vẽ sơ đồ phòng
   examSeating: (id: string) => `/teacher/exam-seatings/${id}`, // F45 đến F47: buổi thi

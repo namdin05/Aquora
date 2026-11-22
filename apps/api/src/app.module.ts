@@ -24,6 +24,7 @@ import { PaperExamsModule } from './modules/paper-exams/paper-exams.module';
 import { SubjectsModule } from './modules/subjects/subjects.module';
 import { GradebookModule } from './modules/gradebook/gradebook.module';
 import { EssayExamsModule } from './modules/essay-exams/essay-exams.module';
+import { GamesModule } from './modules/games/games.module';
 import { ExamRoomsModule } from './modules/exam-rooms/exam-rooms.module';
 
 @Module({
@@ -54,6 +55,7 @@ import { ExamRoomsModule } from './modules/exam-rooms/exam-rooms.module';
     SubjectsModule,
     GradebookModule,
     EssayExamsModule,
+    GamesModule,
     ExamRoomsModule,
   ],
   providers: [
