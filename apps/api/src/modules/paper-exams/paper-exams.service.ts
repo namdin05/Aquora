@@ -1,15 +1,20 @@
 import { Inject, Injectable, NotImplementedException } from '@nestjs/common';
-import type {
-  AnyQuestionSnapshot,
-  Paginated,
-  PaperExamDetail,
-  PaperExamResults,
-  PaperExamSummary,
-  PublishPaperExamResponse,
+import {
+  PAPER_LIMITS,
+  PAPER_QUESTION_TYPES,
+  questionTypeOf,
+  type AnyQuestionSnapshot,
+  type Paginated,
+  type PaperExamDetail,
+  type PaperExamResults,
+  type PaperExamSummary,
+  type PublishPaperExamResponse,
 } from '@aquora/contracts';
+import type { Prisma } from '../../generated/prisma/client';
 import type { AuthUser } from '../../common/auth/auth-user';
 import { AppError } from '../../common/errors/app-error';
 import { paginate, toOrderBy, toSkipTake } from '../../common/http/paginated';
+import { shuffledIndexes, toQuestionSnapshot } from '../../common/questions';
 import { ClockService } from '../../infrastructure/clock/clock.service';
 import type {
   CreatePaperExamDto,
@@ -18,8 +23,16 @@ import type {
   UpdatePaperAnswerKeyDto,
   UpdatePaperExamDto,
 } from './paper-exams.dto';
-import { toPaperExamDetail, toPaperExamSummary } from './paper-exams.mapper';
-import { PAPER_EXAM_PDF, type PaperExamPdfRenderer } from './paper-exams.pdf';
+import {
+  toPaperExamDetail,
+  toPaperExamSummary,
+  toPaperExamVersionView,
+} from './paper-exams.mapper';
+import {
+  PAPER_EXAM_PDF,
+  type PaperExamPdfInput,
+  type PaperExamPdfRenderer,
+} from './paper-exams.pdf';
 import { PaperExamsPolicy } from './paper-exams.policy';
 import {
   PAPER_EXAMS_REPOSITORY,
@@ -86,9 +99,75 @@ export class PaperExamsService {
     user: AuthUser,
     dto: CreatePaperExamDto,
   ): Promise<PaperExamDetail> {
-    throw new NotImplementedException(
-      `TODO(SCRUM-156): tạo bài kiểm tra giấy từ quiz ${dto.quizId} cho lớp ${dto.classId}, ${dto.versionCount} mã đề, bố cục ${dto.layout} (người tạo ${user.id})`,
+    const classroom = await this.repo.findClassById(dto.classId);
+    if (!classroom)
+      throw new AppError('CLASS_NOT_FOUND', 'Không tìm thấy lớp.');
+    this.policy.assertTeacherIn(user, classroom.orgId);
+    this.policy.assertOwner(user, classroom);
+    if (classroom.archivedAt)
+      throw new AppError(
+        'CLASS_ARCHIVED',
+        'Lớp đã lưu trữ, không tạo bài mới được.',
+      );
+
+    const quiz = await this.repo.findQuizForPaper(dto.quizId);
+    if (!quiz) throw new AppError('QUIZ_NOT_FOUND', 'Không tìm thấy quiz.');
+    this.policy.assertOwner(user, quiz);
+    if (quiz.status !== 'PUBLISHED')
+      throw new AppError(
+        'QUIZ_NOT_PUBLISHED',
+        'Quiz chưa xuất bản, không tạo bài kiểm tra giấy được.',
+      );
+
+    const questions: AnyQuestionSnapshot[] = [];
+    const excluded: { quizIndex: number; type: string; text: string }[] = [];
+
+    quiz.questions.forEach((q, quizIndex) => {
+      const snapshot = toQuestionSnapshot(q);
+      const type = questionTypeOf(snapshot);
+      if (PAPER_QUESTION_TYPES.includes(type)) {
+        questions.push(snapshot);
+      } else {
+        excluded.push({ quizIndex, type, text: q.text });
+      }
+    });
+
+    if (questions.length === 0)
+      throw new AppError(
+        'PAPER_EXAM_NO_QUESTIONS',
+        'Quiz không có câu nào in được trên phiếu (chỉ nhận trắc nghiệm một đáp án, nhiều đáp án và Đúng/Sai).',
+      );
+
+    const capacity = PAPER_LIMITS.capacity[dto.layout];
+    if (questions.length > capacity)
+      throw new AppError(
+        'PAPER_EXAM_TOO_MANY_QUESTIONS',
+        `Số câu (${questions.length}) vượt quá sức chứa của bố cục ${dto.layout} (${capacity} câu). Hãy chọn bố cục lớn hơn.`,
+      );
+
+    const title = dto.title?.trim() || quiz.title;
+    const versions = this.buildVersions(
+      questions,
+      dto.versionCount,
+      dto.shuffleQuestions,
+      dto.shuffleOptions,
     );
+
+    const created = await this.repo.createExam({
+      ownerId: user.id,
+      classId: classroom.id,
+      quizId: quiz.id,
+      title,
+      layout: dto.layout,
+      versionCount: dto.versionCount,
+      shuffleQuestions: dto.shuffleQuestions,
+      shuffleOptions: dto.shuffleOptions,
+      questions: questions as unknown as Prisma.InputJsonValue,
+      excluded: excluded as unknown as Prisma.InputJsonValue,
+      versions,
+    });
+
+    return toPaperExamDetail(created);
   }
 
   /**
@@ -102,9 +181,61 @@ export class PaperExamsService {
     dto: UpdatePaperExamDto,
   ): Promise<PaperExamDetail> {
     const exam = await this.findOwned(user, examId);
-    throw new NotImplementedException(
-      `TODO(SCRUM-156): cập nhật bài ${exam.id} với ${JSON.stringify(dto)}`,
-    );
+    if (exam.status === 'PUBLISHED')
+      throw new AppError(
+        'PAPER_EXAM_PUBLISHED',
+        'Bài đã công bố điểm, không sửa được nữa.',
+      );
+
+    const altersStructure =
+      dto.layout !== undefined ||
+      dto.versionCount !== undefined ||
+      dto.shuffleQuestions !== undefined ||
+      dto.shuffleOptions !== undefined;
+
+    if (altersStructure) {
+      this.policy.assertDraft(exam);
+    }
+
+    const nextLayout = dto.layout ?? exam.layout;
+    const questions = exam.questions as unknown as AnyQuestionSnapshot[];
+    const capacity = PAPER_LIMITS.capacity[nextLayout];
+    if (questions.length > capacity)
+      throw new AppError(
+        'PAPER_EXAM_TOO_MANY_QUESTIONS',
+        `Số câu (${questions.length}) vượt quá sức chứa của bố cục ${nextLayout} (${capacity} câu).`,
+      );
+
+    let versions: NewPaperExamVersion[] | undefined;
+    if (altersStructure) {
+      const nextVersionCount = dto.versionCount ?? exam.versionCount;
+      const nextShuffleQuestions =
+        dto.shuffleQuestions ?? exam.shuffleQuestions;
+      const nextShuffleOptions = dto.shuffleOptions ?? exam.shuffleOptions;
+      versions = this.buildVersions(
+        questions,
+        nextVersionCount,
+        nextShuffleQuestions,
+        nextShuffleOptions,
+      );
+    }
+
+    const updated = await this.repo.updateExam(examId, {
+      ...(dto.title !== undefined ? { title: dto.title.trim() } : {}),
+      ...(dto.layout !== undefined ? { layout: dto.layout } : {}),
+      ...(dto.versionCount !== undefined
+        ? { versionCount: dto.versionCount }
+        : {}),
+      ...(dto.shuffleQuestions !== undefined
+        ? { shuffleQuestions: dto.shuffleQuestions }
+        : {}),
+      ...(dto.shuffleOptions !== undefined
+        ? { shuffleOptions: dto.shuffleOptions }
+        : {}),
+      ...(versions ? { versions } : {}),
+    });
+
+    return toPaperExamDetail(updated);
   }
 
   /** POST /paper-exams/{id}/versions — trộn lại mọi mã đề (F21). Chỉ khi DRAFT (policy.assertDraft). */
@@ -113,9 +244,16 @@ export class PaperExamsService {
     examId: string,
   ): Promise<PaperExamDetail> {
     const exam = await this.findOwned(user, examId);
-    throw new NotImplementedException(
-      `TODO(SCRUM-156): sinh lại ${exam.versionCount} mã đề cho bài ${exam.id}`,
+    this.policy.assertDraft(exam);
+    const questions = exam.questions as unknown as AnyQuestionSnapshot[];
+    const versions = this.buildVersions(
+      questions,
+      exam.versionCount,
+      exam.shuffleQuestions,
+      exam.shuffleOptions,
     );
+    const updated = await this.repo.updateExam(examId, { versions });
+    return toPaperExamDetail(updated);
   }
 
   /**
@@ -125,17 +263,26 @@ export class PaperExamsService {
    */
   async lock(user: AuthUser, examId: string): Promise<PaperExamDetail> {
     const exam = await this.findOwned(user, examId);
-    throw new NotImplementedException(
-      `TODO(SCRUM-156): chốt đề bài ${exam.id} lúc ${this.clock.now().toISOString()}`,
-    );
+    if (exam.status === 'PUBLISHED')
+      throw new AppError('PAPER_EXAM_PUBLISHED', 'Bài đã công bố điểm.');
+    if (exam.status === 'SCANNING') return toPaperExamDetail(exam);
+
+    const updated = await this.repo.updateExam(examId, {
+      status: 'SCANNING',
+      lockedAt: this.clock.now(),
+    });
+    return toPaperExamDetail(updated);
   }
 
   /** DELETE /paper-exams/{id} — xoá bài chưa có phiếu (F21). Có phiếu thì PAPER_EXAM_LOCKED. Trả 204. */
   async remove(user: AuthUser, examId: string): Promise<void> {
     const exam = await this.findOwned(user, examId);
-    throw new NotImplementedException(
-      `TODO(SCRUM-156): xoá bài ${exam.id} (${exam._count.sheets} phiếu)`,
-    );
+    if (exam._count.sheets > 0)
+      throw new AppError(
+        'PAPER_EXAM_LOCKED',
+        'Bài đã có phiếu làm bài, không thể xoá.',
+      );
+    await this.repo.deleteExam(examId);
   }
 
   /**
@@ -149,9 +296,36 @@ export class PaperExamsService {
     query: PdfQueryDto,
   ): Promise<Buffer> {
     const exam = await this.findOwned(user, examId);
-    throw new NotImplementedException(
-      `TODO(SCRUM-156): PDF ${query.kind}${query.version ? ` mã ${query.version}` : ''} của bài ${exam.id} qua ${this.renderer.constructor.name}`,
-    );
+    const input: PaperExamPdfInput = {
+      examId: exam.id,
+      title: exam.title,
+      className: exam.classroom.name,
+      layout: exam.layout,
+      questions: exam.questions as unknown as AnyQuestionSnapshot[],
+    };
+
+    if (query.kind === 'exam') {
+      if (!query.version)
+        throw new AppError(
+          'VALIDATION_FAILED',
+          'Cần mã đề khi xuất PDF đề thi.',
+        );
+      const version = exam.versions.find((v) => v.code === query.version);
+      if (!version)
+        throw new AppError(
+          'NOT_FOUND',
+          `Không tìm thấy mã đề ${query.version}.`,
+        );
+      return this.renderer.renderExam(input, toPaperExamVersionView(version));
+    }
+
+    if (query.kind === 'sheet') {
+      return this.renderer.renderSheets(input, null);
+    }
+
+    // roster-sheets
+    const students = await this.repo.listRoster(exam.classId);
+    return this.renderer.renderSheets(input, students);
   }
 
   /**
@@ -165,9 +339,33 @@ export class PaperExamsService {
     shuffleQuestions: boolean,
     shuffleOptions: boolean,
   ): NewPaperExamVersion[] {
-    throw new NotImplementedException(
-      `TODO(SCRUM-156): ${versionCount} mã đề cho ${questions.length} câu (trộn câu ${shuffleQuestions}, trộn lựa chọn ${shuffleOptions})`,
-    );
+    const versions: NewPaperExamVersion[] = [];
+    for (let v = 0; v < versionCount; v++) {
+      const code = String(101 + v);
+      const questionOrder = shuffleQuestions
+        ? shuffledIndexes(questions.length)
+        : Array.from({ length: questions.length }, (_, i) => i);
+
+      const optionOrders = questionOrder.map((qIdx) => {
+        const q = questions[qIdx];
+        const type = questionTypeOf(q);
+        if (type === 'TRUE_FALSE') {
+          return [0, 1];
+        }
+        const optCount =
+          'options' in q && Array.isArray(q.options) ? q.options.length : 4;
+        return shuffleOptions
+          ? shuffledIndexes(optCount)
+          : Array.from({ length: optCount }, (_, j) => j);
+      });
+
+      versions.push({
+        code,
+        questionOrder,
+        optionOrders,
+      });
+    }
+    return versions;
   }
 
   /**

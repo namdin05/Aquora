@@ -95,13 +95,17 @@ async function setup() {
       .mockResolvedValue({ url: 'https://kho-anh/ky', expiresAt: NOW }),
     remove: jest.fn().mockResolvedValue(undefined),
   };
+  const pdf = {
+    renderExam: jest.fn().mockResolvedValue(Buffer.from('%PDF-exam')),
+    renderSheets: jest.fn().mockResolvedValue(Buffer.from('%PDF-sheet')),
+  };
   const moduleRef = await Test.createTestingModule({
     providers: [
       PaperExamsService,
       PaperSheetsService,
       PaperExamsPolicy,
       { provide: PAPER_EXAMS_REPOSITORY, useValue: repo },
-      { provide: PAPER_EXAM_PDF, useValue: {} },
+      { provide: PAPER_EXAM_PDF, useValue: pdf },
       { provide: SHEET_RECOGNIZER, useValue: recognizer },
       { provide: PAPER_SHEET_IMAGE_STORE, useValue: images },
       { provide: ClockService, useValue: { now: () => NOW } },
@@ -113,6 +117,7 @@ async function setup() {
     repo,
     recognizer,
     images,
+    pdf,
   };
 }
 
@@ -162,35 +167,462 @@ describe('PaperExamsService', () => {
     });
   });
 
+  const mockClass = (patch = {}) => ({
+    id: exam().classId,
+    orgId: ORG_ID,
+    ownerId: HA.id,
+    name: 'CSC10004 · Nhóm 2',
+    subjectId: null,
+    semester: null,
+    academicYear: null,
+    liveForm: null,
+    code: 'CLASS1',
+    archivedAt: null,
+    createdAt: NOW,
+    ...patch,
+  });
+
+  const mockQuiz = (patch = {}) => ({
+    id: exam().quizId,
+    ownerId: HA.id,
+    title: 'Kiểm tra giữa kỳ CSC10004',
+    status: 'PUBLISHED' as const,
+    questions: [
+      {
+        id: 'q1',
+        quizId: exam().quizId,
+        position: 0,
+        type: 'SINGLE_CHOICE' as const,
+        text: 'Câu 1',
+        options: ['A', 'B', 'C', 'D'],
+        correctIndex: 0,
+        details: null,
+      },
+    ],
+    ...patch,
+  });
+
   describe('create (F21)', () => {
-    it.todo(
-      'cần vai trò Giảng viên trong tổ chức của lớp và là chủ lớp (RB-46)',
-    );
-    it.todo(
-      'lớp lưu trữ thì CLASS_ARCHIVED; quiz chưa xuất bản thì QUIZ_NOT_PUBLISHED (RB-03)',
-    );
-    it.todo('loại câu không in được vào excluded, giữ thứ tự quiz (RB-47)');
-    it.todo('không còn câu in được thì PAPER_EXAM_NO_QUESTIONS');
-    it.todo('quá sức chứa bố cục thì PAPER_EXAM_TOO_MANY_QUESTIONS');
-    it.todo('tên mặc định là tên quiz; trạng thái DRAFT');
+    it('cần vai trò Giảng viên trong tổ chức của lớp và là chủ lớp (RB-46)', async () => {
+      const { exams, repo } = await setup();
+      repo.findClassById.mockResolvedValue(mockClass());
+      repo.findQuizForPaper.mockResolvedValue(mockQuiz());
+
+      // Người không có vai trò TEACHER trong tổ chức của lớp
+      const studentUser: AuthUser = {
+        ...OTHER,
+        memberships: [{ orgId: ORG_ID, role: 'LEARNER' }],
+      };
+      await expect(
+        exams.create(studentUser, {
+          classId: mockClass().id,
+          quizId: mockQuiz().id,
+          layout: 'Q20',
+          versionCount: 1,
+          shuffleQuestions: false,
+          shuffleOptions: false,
+        }),
+      ).rejects.toMatchObject({ code: 'ORG_ROLE_REQUIRED' });
+
+      // Không phải chủ lớp
+      repo.findClassById.mockResolvedValue(mockClass({ ownerId: OTHER.id }));
+      await expect(
+        exams.create(HA, {
+          classId: mockClass().id,
+          quizId: mockQuiz().id,
+          layout: 'Q20',
+          versionCount: 1,
+          shuffleQuestions: false,
+          shuffleOptions: false,
+        }),
+      ).rejects.toMatchObject({ code: 'NOT_OWNER' });
+
+      // Không phải chủ quiz
+      repo.findClassById.mockResolvedValue(mockClass({ ownerId: HA.id }));
+      repo.findQuizForPaper.mockResolvedValue(mockQuiz({ ownerId: OTHER.id }));
+      await expect(
+        exams.create(HA, {
+          classId: mockClass().id,
+          quizId: mockQuiz().id,
+          layout: 'Q20',
+          versionCount: 1,
+          shuffleQuestions: false,
+          shuffleOptions: false,
+        }),
+      ).rejects.toMatchObject({ code: 'NOT_OWNER' });
+    });
+
+    it('lớp lưu trữ thì CLASS_ARCHIVED; quiz chưa xuất bản thì QUIZ_NOT_PUBLISHED (RB-03)', async () => {
+      const { exams, repo } = await setup();
+      repo.findClassById.mockResolvedValue(mockClass({ archivedAt: NOW }));
+      repo.findQuizForPaper.mockResolvedValue(mockQuiz());
+
+      await expect(
+        exams.create(HA, {
+          classId: mockClass().id,
+          quizId: mockQuiz().id,
+          layout: 'Q20',
+          versionCount: 1,
+          shuffleQuestions: false,
+          shuffleOptions: false,
+        }),
+      ).rejects.toMatchObject({ code: 'CLASS_ARCHIVED' });
+
+      repo.findClassById.mockResolvedValue(mockClass());
+      repo.findQuizForPaper.mockResolvedValue(mockQuiz({ status: 'DRAFT' }));
+
+      await expect(
+        exams.create(HA, {
+          classId: mockClass().id,
+          quizId: mockQuiz().id,
+          layout: 'Q20',
+          versionCount: 1,
+          shuffleQuestions: false,
+          shuffleOptions: false,
+        }),
+      ).rejects.toMatchObject({ code: 'QUIZ_NOT_PUBLISHED' });
+    });
+
+    it('loại câu không in được vào excluded, giữ thứ tự quiz (RB-47)', async () => {
+      const { exams, repo } = await setup();
+      repo.findClassById.mockResolvedValue(mockClass());
+      repo.findQuizForPaper.mockResolvedValue(
+        mockQuiz({
+          questions: [
+            {
+              id: 'q1',
+              quizId: exam().quizId,
+              position: 0,
+              type: 'SINGLE_CHOICE',
+              text: 'Câu 1',
+              options: ['A', 'B', 'C', 'D'],
+              correctIndex: 0,
+              details: null,
+            },
+            {
+              id: 'q2',
+              quizId: exam().quizId,
+              position: 1,
+              type: 'POLL',
+              text: 'Khảo sát',
+              options: ['X', 'Y'],
+              correctIndex: null,
+              details: null,
+            },
+            {
+              id: 'q3',
+              quizId: exam().quizId,
+              position: 2,
+              type: 'MULTIPLE_CHOICE',
+              text: 'Câu 2',
+              options: ['A', 'B', 'C', 'D'],
+              correctIndex: null,
+              details: { correctIndexes: [0, 1] },
+            },
+            {
+              id: 'q4',
+              quizId: exam().quizId,
+              position: 3,
+              type: 'FILL_IN',
+              text: 'Điền từ',
+              options: [],
+              correctIndex: null,
+              details: { acceptedAnswers: ['test'] },
+            },
+            {
+              id: 'q5',
+              quizId: exam().quizId,
+              position: 4,
+              type: 'TRUE_FALSE',
+              text: 'Câu 3',
+              options: [],
+              correctIndex: null,
+              details: { correct: true },
+            },
+          ],
+        }),
+      );
+      repo.createExam.mockResolvedValue(exam());
+
+      await exams.create(HA, {
+        classId: mockClass().id,
+        quizId: mockQuiz().id,
+        layout: 'Q20',
+        versionCount: 1,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+      });
+
+      expect(repo.createExam).toHaveBeenCalledWith(
+        expect.objectContaining({
+          questions: expect.arrayContaining([
+            expect.objectContaining({ text: 'Câu 1' }),
+            expect.objectContaining({ text: 'Câu 2' }),
+            expect.objectContaining({ text: 'Câu 3' }),
+          ]),
+          excluded: [
+            { quizIndex: 1, type: 'POLL', text: 'Khảo sát' },
+            { quizIndex: 3, type: 'FILL_IN', text: 'Điền từ' },
+          ],
+        }),
+      );
+    });
+
+    it('không còn câu in được thì PAPER_EXAM_NO_QUESTIONS', async () => {
+      const { exams, repo } = await setup();
+      repo.findClassById.mockResolvedValue(mockClass());
+      repo.findQuizForPaper.mockResolvedValue(
+        mockQuiz({
+          questions: [
+            {
+              id: 'q1',
+              quizId: exam().quizId,
+              position: 0,
+              type: 'POLL',
+              text: 'Khảo sát',
+              options: ['A', 'B'],
+              correctIndex: null,
+              details: null,
+            },
+          ],
+        }),
+      );
+
+      await expect(
+        exams.create(HA, {
+          classId: mockClass().id,
+          quizId: mockQuiz().id,
+          layout: 'Q20',
+          versionCount: 1,
+          shuffleQuestions: false,
+          shuffleOptions: false,
+        }),
+      ).rejects.toMatchObject({ code: 'PAPER_EXAM_NO_QUESTIONS' });
+    });
+
+    it('quá sức chứa bố cục thì PAPER_EXAM_TOO_MANY_QUESTIONS', async () => {
+      const { exams, repo } = await setup();
+      repo.findClassById.mockResolvedValue(mockClass());
+      const questions21 = Array.from({ length: 21 }, (_, i) => ({
+        id: `q${i}`,
+        quizId: exam().quizId,
+        position: i,
+        type: 'SINGLE_CHOICE' as const,
+        text: `Câu ${i + 1}`,
+        options: ['A', 'B', 'C', 'D'],
+        correctIndex: 0,
+        details: null,
+      }));
+      repo.findQuizForPaper.mockResolvedValue(
+        mockQuiz({ questions: questions21 }),
+      );
+
+      await expect(
+        exams.create(HA, {
+          classId: mockClass().id,
+          quizId: mockQuiz().id,
+          layout: 'Q20',
+          versionCount: 1,
+          shuffleQuestions: false,
+          shuffleOptions: false,
+        }),
+      ).rejects.toMatchObject({ code: 'PAPER_EXAM_TOO_MANY_QUESTIONS' });
+    });
+
+    it('tên mặc định là tên quiz; trạng thái DRAFT', async () => {
+      const { exams, repo } = await setup();
+      repo.findClassById.mockResolvedValue(mockClass());
+      repo.findQuizForPaper.mockResolvedValue(mockQuiz());
+      repo.createExam.mockResolvedValue(exam());
+
+      await exams.create(HA, {
+        classId: mockClass().id,
+        quizId: mockQuiz().id,
+        layout: 'Q20',
+        versionCount: 1,
+        shuffleQuestions: false,
+        shuffleOptions: false,
+      });
+
+      expect(repo.createExam).toHaveBeenCalledWith(
+        expect.objectContaining({
+          title: 'Kiểm tra giữa kỳ CSC10004',
+          layout: 'Q20',
+          versionCount: 1,
+        }),
+      );
+    });
   });
 
   describe('buildVersions (F21)', () => {
-    it.todo('mã đề 101, 102… theo thứ tự');
-    it.todo('không trộn thì giữ thứ tự gốc');
-    it.todo(
-      'mỗi mã đề là hoán vị đủ câu; lựa chọn của mỗi câu là hoán vị đủ lựa chọn',
-    );
-    it.todo('TRUE_FALSE không trộn lựa chọn');
+    const q1 = {
+      text: 'Câu 1',
+      options: ['A', 'B', 'C', 'D'] as [string, string, string, string],
+      correctIndex: 0,
+    };
+    const q2 = {
+      type: 'TRUE_FALSE' as const,
+      text: 'Câu 2',
+      correct: true,
+    };
+    const q3 = {
+      type: 'MULTIPLE_CHOICE' as const,
+      text: 'Câu 3',
+      options: ['A', 'B', 'C', 'D'] as [string, string, string, string],
+      correctIndexes: [0, 2],
+    };
+
+    it('mã đề 101, 102… theo thứ tự', async () => {
+      const { exams } = await setup();
+      const versions = exams.buildVersions([q1], 3, false, false);
+      expect(versions.map((v) => v.code)).toEqual(['101', '102', '103']);
+    });
+
+    it('không trộn thì giữ thứ tự gốc', async () => {
+      const { exams } = await setup();
+      const versions = exams.buildVersions([q1, q2, q3], 2, false, false);
+      expect(versions[0]).toEqual({
+        code: '101',
+        questionOrder: [0, 1, 2],
+        optionOrders: [
+          [0, 1, 2, 3],
+          [0, 1],
+          [0, 1, 2, 3],
+        ],
+      });
+      expect(versions[1].questionOrder).toEqual([0, 1, 2]);
+    });
+
+    it('mỗi mã đề là hoán vị đủ câu; lựa chọn của mỗi câu là hoán vị đủ lựa chọn', async () => {
+      const { exams } = await setup();
+      const versions = exams.buildVersions([q1, q2, q3], 2, true, true);
+      for (const v of versions) {
+        expect([...v.questionOrder].sort()).toEqual([0, 1, 2]);
+        v.questionOrder.forEach((qIdx, p) => {
+          if (qIdx === 0 || qIdx === 2) {
+            expect([...v.optionOrders[p]].sort()).toEqual([0, 1, 2, 3]);
+          } else if (qIdx === 1) {
+            expect(v.optionOrders[p]).toEqual([0, 1]);
+          }
+        });
+      }
+    });
+
+    it('TRUE_FALSE không trộn lựa chọn', async () => {
+      const { exams } = await setup();
+      const versions = exams.buildVersions([q2], 4, true, true);
+      versions.forEach((v) => {
+        expect(v.optionOrders[0]).toEqual([0, 1]);
+      });
+    });
   });
 
   describe('update, lock, remove, pdf (F21)', () => {
-    it.todo('đổi bố cục, số mã đề sau khi chốt thì PAPER_EXAM_LOCKED (RB-48)');
-    it.todo(
-      'lock chuyển DRAFT sang SCANNING theo giờ máy chủ; gọi lặp cùng kết quả',
-    );
-    it.todo('xoá bài đã có phiếu thì PAPER_EXAM_LOCKED');
-    it.todo('pdf kind=exam thiếu mã đề thì VALIDATION_FAILED');
+    it('đổi bố cục, số mã đề sau khi chốt thì PAPER_EXAM_LOCKED (RB-48)', async () => {
+      const { exams, repo } = await setup();
+      repo.findExamById.mockResolvedValue(exam({ status: 'SCANNING' }));
+
+      await expect(
+        exams.update(HA, exam().id, { layout: 'Q40' }),
+      ).rejects.toMatchObject({ code: 'PAPER_EXAM_LOCKED' });
+
+      await expect(
+        exams.update(HA, exam().id, { versionCount: 2 }),
+      ).rejects.toMatchObject({ code: 'PAPER_EXAM_LOCKED' });
+
+      // Đổi tên thì được khi đang SCANNING
+      repo.updateExam.mockResolvedValue(
+        exam({ status: 'SCANNING', title: 'Tên mới' }),
+      );
+      const updated = await exams.update(HA, exam().id, { title: 'Tên mới' });
+      expect(updated.title).toBe('Tên mới');
+
+      // Đã PUBLISHED thì không đổi được kể cả tên
+      repo.findExamById.mockResolvedValue(exam({ status: 'PUBLISHED' }));
+      await expect(
+        exams.update(HA, exam().id, { title: 'Tên mới hơn' }),
+      ).rejects.toMatchObject({ code: 'PAPER_EXAM_PUBLISHED' });
+    });
+
+    it('lock chuyển DRAFT sang SCANNING theo giờ máy chủ; gọi lặp cùng kết quả', async () => {
+      const { exams, repo } = await setup();
+      repo.findExamById.mockResolvedValue(exam({ status: 'DRAFT' }));
+      repo.updateExam.mockResolvedValue(
+        exam({ status: 'SCANNING', lockedAt: NOW }),
+      );
+
+      const locked = await exams.lock(HA, exam().id);
+      expect(repo.updateExam).toHaveBeenCalledWith(exam().id, {
+        status: 'SCANNING',
+        lockedAt: NOW,
+      });
+      expect(locked.status).toBe('SCANNING');
+
+      // Gọi lặp khi đã SCANNING trả cùng kết quả, không ghi lại
+      repo.findExamById.mockResolvedValue(
+        exam({ status: 'SCANNING', lockedAt: NOW }),
+      );
+      repo.updateExam.mockClear();
+      const lockedAgain = await exams.lock(HA, exam().id);
+      expect(repo.updateExam).not.toHaveBeenCalled();
+      expect(lockedAgain.status).toBe('SCANNING');
+    });
+
+    it('xoá bài đã có phiếu thì PAPER_EXAM_LOCKED', async () => {
+      const { exams, repo } = await setup();
+      repo.findExamById.mockResolvedValue(
+        exam({ _count: { sheets: 1, versions: 1 } }),
+      );
+
+      await expect(exams.remove(HA, exam().id)).rejects.toMatchObject({
+        code: 'PAPER_EXAM_LOCKED',
+      });
+
+      repo.findExamById.mockResolvedValue(
+        exam({ _count: { sheets: 0, versions: 1 } }),
+      );
+      await exams.remove(HA, exam().id);
+      expect(repo.deleteExam).toHaveBeenCalledWith(exam().id);
+    });
+
+    it('pdf kind=exam thiếu mã đề thì VALIDATION_FAILED', async () => {
+      const { exams, repo, pdf } = await setup();
+      repo.findExamById.mockResolvedValue(exam());
+
+      await expect(
+        exams.pdf(HA, exam().id, { kind: 'exam' }),
+      ).rejects.toMatchObject({ code: 'VALIDATION_FAILED' });
+
+      await expect(
+        exams.pdf(HA, exam().id, { kind: 'exam', version: '999' }),
+      ).rejects.toMatchObject({ code: 'NOT_FOUND' });
+
+      const examPdf = await exams.pdf(HA, exam().id, {
+        kind: 'exam',
+        version: '101',
+      });
+      expect(pdf.renderExam).toHaveBeenCalled();
+      expect(examPdf).toEqual(Buffer.from('%PDF-exam'));
+
+      const sheetPdf = await exams.pdf(HA, exam().id, { kind: 'sheet' });
+      expect(pdf.renderSheets).toHaveBeenCalledWith(expect.anything(), null);
+      expect(sheetPdf).toEqual(Buffer.from('%PDF-sheet'));
+
+      repo.listRoster.mockResolvedValue([
+        { accountId: 'acc1', name: 'Nguyễn Văn A', studentId: '20120001' },
+      ]);
+      const rosterPdf = await exams.pdf(HA, exam().id, {
+        kind: 'roster-sheets',
+      });
+      expect(repo.listRoster).toHaveBeenCalledWith(exam().classId);
+      expect(pdf.renderSheets).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.arrayContaining([
+          expect.objectContaining({ studentId: '20120001' }),
+        ]),
+      );
+      expect(rosterPdf).toEqual(Buffer.from('%PDF-sheet'));
+    });
   });
 
   describe('updateAnswerKey, results, publish (F23)', () => {
