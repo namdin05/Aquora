@@ -6,7 +6,7 @@ Căn cứ: BRD v1.0 mục 7.7, BR-19, BR-TEA-19 đến BR-TEA-21, RB-87 đến R
 
 - Lưới 1 đến 30 hàng × 1 đến 30 cột; mỗi ô là `SEAT` (ghế), `AISLE` (lối đi), `EMPTY` (ô trống) hoặc `DISABLED` (ghế không dùng: hỏng, chỗ giám thị). Bảng ở phía trên hoặc dưới.
 - Nhãn ghế tự động (`seatLabels`): hàng tính từ phía bảng là A, B…; ghế đếm từ trái qua phải trong hàng, bỏ qua lối đi và ô trống (A1, A2…). Ghế không dùng vẫn có nhãn để in sơ đồ. Giảng viên đặt nhãn riêng tối đa 8 ký tự; nhãn không được trùng.
-- Sơ đồ phải có ít nhất một ghế (`validateRoom`); sai thì `422 VALIDATION_FAILED` kèm từng trường.
+- Sơ đồ phải có ít nhất một ghế (`validateRoom`); sai thì `400 VALIDATION_FAILED` kèm từng trường.
 - Sửa hay xoá sơ đồ không đổi buổi thi đã tạo (buổi thi chụp bản sao).
 
 ## 2. Buổi thi (RB-88)
@@ -20,7 +20,7 @@ Căn cứ: BRD v1.0 mục 7.7, BR-19, BR-TEA-19 đến BR-TEA-21, RB-87 đến R
 - Cách xếp: `RANDOM` (máy chủ trộn bằng `crypto.randomInt`), `STUDENT_ID` (MSSV tăng dần, MSSV trống xếp cuối), `NAME` (tên rồi họ đệm, so theo tiếng Việt).
 - Giãn cách (`seatFillOrder`): `EVERY` mọi ghế; `ALTERNATE` so le như bàn cờ (không hai người kề nhau); `SKIP_ROW` bỏ một hàng. Thứ tự điền theo hàng từ phía bảng, trái qua phải; chỉ ô `SEAT`.
 - Không đủ ghế: `409 SEATING_NOT_ENOUGH_SEATS` nói thiếu bao nhiêu ghế, không đổi gì. Xếp lại thay toàn bộ chỗ cũ.
-- Đổi chỗ (`/move`): chuyển một người sang một ghế; ghế có người thì hai người đổi chỗ; ô không phải ghế thì `422`.
+- Đổi chỗ (`/move`): chuyển một người sang một ghế; ghế có người thì hai người đổi chỗ; ô không phải ghế thì `400 VALIDATION_FAILED`.
 
 ## 4. Mã đề theo chỗ (RB-90)
 
@@ -38,7 +38,7 @@ Căn cứ: BRD v1.0 mục 7.7, BR-19, BR-TEA-19 đến BR-TEA-21, RB-87 đến R
 
 ## 6. Đối chiếu bài nộp (RB-92)
 
-`/reconcile` so điểm danh với phiếu `CONFIRMED` của bài giấy (khớp theo tài khoản hoặc MSSV): có mặt mà chưa có phiếu, vắng mà có phiếu, phiếu không thuộc buổi thi nào của bài, phiếu có mã đề khác mã đề được gán theo ghế. Chỉ báo, không sửa phiếu hay điểm. Buổi không gắn bài giấy thì `422 VALIDATION_FAILED`.
+`/reconcile` so điểm danh với phiếu `CONFIRMED` của bài giấy (khớp theo tài khoản hoặc MSSV): có mặt mà chưa có phiếu, vắng mà có phiếu, phiếu không thuộc buổi thi nào của bài, phiếu có mã đề khác mã đề được gán theo ghế. Chỉ báo, không sửa phiếu hay điểm. Buổi không gắn bài giấy thì `400 VALIDATION_FAILED`.
 
 ## 7. Dữ liệu
 
