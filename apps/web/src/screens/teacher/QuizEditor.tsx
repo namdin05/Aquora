@@ -44,7 +44,7 @@ import {
   type QuizDetail,
 } from '@aquora/contracts';
 import {
-  NETWORK_ERROR,
+  networkErrorText,
   errorMessage,
   fieldErrors,
   isApiError,
@@ -504,7 +504,7 @@ function EditorBody({
         </Notice>
       )}
       {save === 'failed' &&
-        (saveError === NETWORK_ERROR ? (
+        (saveError === networkErrorText() ? (
           <Notice
             tone="warning"
             title={`Mất kết nối. Chưa lưu được câu ${idx + 1}.`}

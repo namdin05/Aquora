@@ -11,6 +11,7 @@ import { useMe } from '../../lib/session';
 import { P } from '../../routes';
 import { LogoMark, WorkspaceLinks } from '../../shells';
 import { ThemeSwitch } from '../../components/ThemeSwitch';
+import { LanguageSwitch } from '../../components/LanguageSwitch';
 import { PublicQuizSection } from './PublicQuizzes';
 
 const NOT_FOUND =
@@ -168,6 +169,7 @@ export function Landing() {
           <span className="sm md" style={{ flex: 1 }}>
             Vào phòng
           </span>
+          <LanguageSwitch compact />
           <ThemeSwitch compact />
         </header>
         <form
@@ -262,6 +264,7 @@ export function Landing() {
         <LogoMark />
         <span className="h2">Aquora</span>
         <span style={{ flex: 1 }} />
+        <LanguageSwitch compact />
         <ThemeSwitch compact />
         {me ? (
           <WorkspaceLinks />

@@ -23,6 +23,9 @@ import {
 } from '@aquora/contracts';
 import { api, errorMessage, fieldErrors } from '../../lib/api';
 import { ThemeSwitch } from '../../components/ThemeSwitch';
+import { LanguageSwitch } from '../../components/LanguageSwitch';
+import { useT } from '../../lib/i18n';
+import { preferences } from '../../lib/i18n/messages/preferences';
 import { useApiQuery } from '../../lib/query';
 import { useMe, useSession } from '../../lib/session';
 import { P } from '../../routes';
@@ -106,6 +109,7 @@ function AccountBody({ me }: { me: MeResponse }) {
   const nav = useNavigate();
   const setActiveOrg = useSession((s) => s.setActiveOrg);
   const signOut = useSession((s) => s.signOut);
+  const tp = useT(preferences);
   const [name, setName] = useState(me.name);
   const [nameError, setNameError] = useState('');
   const [saveFailed, setSaveFailed] = useState(false);
@@ -353,12 +357,12 @@ function AccountBody({ me }: { me: MeResponse }) {
           gap: 12,
         }}
       >
-        <h2 className="h3">Giao diện</h2>
+        <h2 className="h3">{tp('language.label')}</h2>
+        <LanguageSwitch />
+        <p className="cap muted">{tp('language.hint')}</p>
+        <h2 className="h3">{tp('theme.label')}</h2>
         <ThemeSwitch />
-        <p className="cap muted">
-          Theo máy đổi theo chế độ sáng, tối của thiết bị. Màn live và màn chiếu
-          luôn dùng nền tối Sân khấu.
-        </p>
+        <p className="cap muted">{tp('theme.hint')}</p>
       </Card>
 
       <Card

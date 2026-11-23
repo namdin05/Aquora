@@ -4,6 +4,7 @@ import { Link } from '@/lib/router';
 import { LogoMark } from './parts';
 import { WorkspaceLinks } from './WorkspaceLinks';
 import { ThemeSwitch } from '../components/ThemeSwitch';
+import { LanguageSwitch } from '../components/LanguageSwitch';
 import { P } from '../routes';
 import { useMe } from '../lib/session';
 
@@ -51,6 +52,7 @@ export function PublicShell({
         </Link>
         {nav && (
           <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+            <LanguageSwitch compact />
             <ThemeSwitch compact />
             {me ? (
               <WorkspaceLinks size="sm" />
