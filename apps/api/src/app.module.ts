@@ -8,8 +8,8 @@ import { ProblemDetailsFilter } from './common/errors/problem-details.filter';
 import { RateLimitInterceptor } from './common/http/rate-limit';
 import { PrismaModule } from './infrastructure/prisma/prisma.module';
 import { SupabaseAdminModule } from './infrastructure/supabase/supabase-admin.module';
-import { MailModule } from './infrastructure/mail/mail.module';
 import { ClockModule } from './infrastructure/clock/clock.module';
+import { RedisModule } from './infrastructure/redis/redis.module';
 import { AuditModule } from './infrastructure/audit/audit.module';
 import { HealthModule } from './modules/health/health.module';
 import { QuizzesModule } from './modules/quizzes/quizzes.module';
@@ -39,8 +39,8 @@ import { ExamRoomsModule } from './modules/exam-rooms/exam-rooms.module';
     EventEmitterModule.forRoot(),
     PrismaModule,
     SupabaseAdminModule,
-    MailModule,
     ClockModule,
+    RedisModule,
     AuditModule,
     HealthModule,
     QuizzesModule,

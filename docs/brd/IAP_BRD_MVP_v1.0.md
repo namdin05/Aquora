@@ -119,6 +119,7 @@ Mã BR chỉ yêu cầu nghiệp vụ; RB chỉ quy tắc; DR chỉ dữ liệu;
 | Nội dung công khai (bổ sung 22/11) | Quiz công khai do **quản trị nền tảng** quản lý, khác quản trị tổ chức (quản trị tổ chức chỉ quản lý trong tổ chức của mình, không nhận báo cáo vi phạm; quyết định Q15). AI kiểm tra nội dung trước khi công khai; nghi ngờ thì chờ quản trị nền tảng duyệt (BR-15, BR-21, RB-67, RB-68, RB-98, RB-99). |
 | Hoãn (bổ sung 22/11) | RB-72 (app tự chụp khi thấy đủ bốn mốc góc) chưa làm ở v1.0; app thuộc v1.1. |
 | Mã mới (bổ sung 22/11) | BR-20, BR-21, RB-95 đến RB-99, DR-27, DR-28, AC-35 đến AC-38, RISK-14. RB-56, RB-57, RB-60, RB-67, RB-68, RB-80 sửa nội dung như trên. |
+| Tải (bổ sung 23/11) | Hệ thống phục vụ 1000 người cùng lúc; mỗi phòng live tối đa 120 người (NFR-17, RB-100, AC-39). Kiến trúc: Redis (Render Key Value) cho Socket.IO adapter, cache phiên live và bộ đếm giới hạn tần suất (ADR-0008). |
 
 ## **2.5 Thay đổi ở phiên bản 0.9 (so với 0.8)**
 
@@ -571,6 +572,7 @@ Ví dụ: quiz 5 câu, đúng 3, sai 1 và chưa trả lời 1 cho kết quả 3
 | **RB-97** | Giao diện: Sáng, Tối hoặc Theo máy (mặc định Theo máy) cho khu làm việc và trang công khai; lưu như RB-96. Màn live và màn chiếu luôn dùng Sân khấu. Chế độ Tối giữ tương phản chữ tối thiểu 4.5:1 và không đổi màu vai trò hay nhãn trạng thái về nghĩa (NFR-05). |
 | **RB-98** | Quản trị nền tảng là cờ trên tài khoản do đội vận hành đặt trực tiếp trong database (không có màn tự đăng ký hay cấp quyền); tài khoản này vẫn dùng được như tài khoản thường. Quản trị nền tảng xem hàng chờ duyệt (RB-99) và hàng báo cáo vi phạm (RB-67): xem nội dung quiz, lý do AI hoặc lý do báo cáo; duyệt cho công khai, từ chối kèm lý do gửi chủ quiz, ẩn hoặc bỏ ẩn quiz (RB-68). Mọi quyết định ghi nhật ký (RB-69). Quản trị tổ chức không thấy hai hàng chờ này. |
 | **RB-99** | Kiểm duyệt bằng AI: khi chủ quiz bật Công khai, hoặc xuất bản bản sửa của quiz đang công khai, máy chủ gửi tên, mô tả, câu hỏi và lựa chọn tới AI để phân loại (an toàn; nghi ngờ kèm nhóm: bạo lực, thù ghét, tình dục, tự hại, chất cấm, lừa đảo hay spam, thông tin cá nhân, khác). An toàn: công khai ngay. Nghi ngờ hoặc AI lỗi, hết hạn mức: quiz ở trạng thái "Chờ duyệt", chưa hiện ở trang chủ; chủ quiz thấy trạng thái này, tắt Công khai được. Quản trị nền tảng duyệt thì công khai; từ chối thì quiz về không công khai kèm lý do, chủ quiz sửa rồi bật lại để kiểm lần nữa. AI không tự ẩn quiz đang công khai. |
+| **RB-100** | Một phòng live có tối đa 120 người tham gia chưa bị loại (khách và sinh viên). Người thứ 121 không vào được và được báo "Phòng đã đủ 120 người"; người bị loại nhường chỗ. Người đã vào mà vào lại (cùng tài khoản hoặc được giảng viên cho vào lại) không tính thêm. |
 
 Ví dụ: giao 30 người, 20 lượt đã chốt cho tỷ lệ hoàn tất 66,67%. Hai người 500 điểm cùng hạng 1, người 400 điểm tiếp theo hạng 3\. Live mở không có roster nên không suy ra người vắng.
 
@@ -633,6 +635,7 @@ Các ngưỡng là mục tiêu nghiệm thu đề xuất trong môi trường pi
 | **NFR-14** | Dữ liệu gửi AI | Tuân thủ RB-80, RB-81; có thể chứng minh bằng nhật ký rằng không có họ tên, MSSV hay ảnh cả trang được gửi đi; tắt được AI cho từng bài, khi đó giảng viên chấm tay toàn bộ. | Cao |
 | **NFR-15** | Chất lượng gợi ý AI | [Cần chốt ngưỡng] Trên bộ ảnh thử (F31), điểm AI gợi ý lệch chấm tay không quá 1 điểm (thang 10) ở ít nhất 80% bài, và mọi bài lệch nhiều hơn đều có câu bị đánh dấu "Cần chấm tay"; gợi ý cho bài 20 phiếu xong trong 10 phút. | Cao |
 | **NFR-16** | Trình chiếu trong lớp | Màn trò chơi và đồng hồ phòng thi đọc được từ cuối phòng học 60 chỗ trên máy chiếu 1280×720 (chữ câu hỏi tối thiểu 32 px, số đồng hồ tối thiểu 120 px); điều khiển được hoàn toàn bằng bàn phím; không gọi máy chủ trong lúc chơi hay đếm giờ, mất mạng giữa chừng vẫn chạy tiếp. |
+| **NFR-17** | Tải đồng thời | Hệ thống phục vụ 1000 người dùng cùng lúc (nhiều phòng live, mỗi phòng tối đa 120 người theo RB-100, và người làm bài về nhà) mà vẫn giữ NFR-01; đo trên môi trường release trước khi phát hành (F7). | Cao |
 
 p95 nghĩa là ít nhất 95% mẫu quan sát đáp ứng ngưỡng. Biên bản đo phải nêu số mẫu, cấu hình triển khai, số người đồng thời và điều kiện mạng; không dùng một lần bấm thành công để kết luận đạt.
 
@@ -763,10 +766,11 @@ Dữ liệu nghiệm thu tối thiểu: 2 giáo viên để thử truy cập ch�
 | **AC-32** | Buổi thi gắn bài kiểm tra giấy 2 mã đề: hai ghế kề nhau không cùng mã; phiếu in sẵn tên có ghế và mã đề; chia lớp hai phòng, xếp một sinh viên vào cả hai buổi bị chặn. | BR-TEA-20; RB-88, RB-90 |
 | **AC-33** | Trong buổi thi: đánh dấu 2 vắng, 1 đến muộn, ghi 1 vi phạm, chuyển 1 người sang ghế trống; kết thúc buổi thì không sửa được, mở lại trong 24 giờ được; xuất danh sách ký tên và biên bản đúng số liệu. Sau khi quét phiếu: báo người có mặt chưa có phiếu và phiếu sai mã đề so với ghế. | BR-TEA-21; RB-91, RB-92 |
 | **AC-34** | Đồng hồ phòng thi chạy đúng từ giờ bắt đầu, nhắc ở mốc 15 và 5 phút, cộng thêm 10 phút; ngắt mạng vẫn chạy. Chọn người 30 lần trong lớp 30 sinh viên không lặp ai; chia 30 người thành 4 nhóm có 8, 8, 7, 7 người. | BR-TEA-22, BR-TEA-23; RB-93, RB-94; NFR-16 |
-| **AC-35** | Giảng viên nhập 3 sinh viên chưa có tài khoản: mỗi người nhận email mời của Supabase; mở link, đặt mật khẩu, đồng ý điều khoản và vào thẳng lớp. Sinh viên đã có tài khoản thấy thông báo "được thêm vào lớp" trong ứng dụng, không có email (RB-56, RB-57, RB-95). |
-| **AC-36** | Loại khỏi lớp một sinh viên đã có điểm bài về nhà: bảng điểm vẫn có dòng của người đó với nhãn "Đã rời lớp", xếp cuối; sinh viên rời lớp không có điểm thì không hiện (RB-60). |
-| **AC-37** | Đổi sang tiếng Anh ở trang Tài khoản: khung, đăng nhập, live, làm bài và thông báo lỗi hiện tiếng Anh, đăng nhập máy khác vẫn giữ; chọn Tối thì khu làm việc chuyển nền tối, màn live không đổi; Theo máy đổi theo hệ điều hành (RB-96, RB-97). |
-| **AC-38** | Bật Công khai một quiz có câu chứa nội dung thù ghét: quiz ở "Chờ duyệt", không hiện ở trang chủ; quản trị nền tảng từ chối kèm lý do thì chủ quiz thấy lý do và quiz không công khai; quiz bình thường công khai ngay. Quản trị tổ chức không thấy hàng chờ (RB-98, RB-99). |
+| **AC-35** | Giảng viên nhập 3 sinh viên chưa có tài khoản: mỗi người nhận email mời của Supabase; mở link, đặt mật khẩu, đồng ý điều khoản và vào thẳng lớp. Sinh viên đã có tài khoản thấy thông báo "được thêm vào lớp" trong ứng dụng, không có email. | RB-56, RB-57, RB-95 |
+| **AC-36** | Loại khỏi lớp một sinh viên đã có điểm bài về nhà: bảng điểm vẫn có dòng của người đó với nhãn "Đã rời lớp", xếp cuối; sinh viên rời lớp không có điểm thì không hiện. | RB-60 |
+| **AC-37** | Đổi sang tiếng Anh ở trang Tài khoản: khung, đăng nhập, live, làm bài và thông báo lỗi hiện tiếng Anh, đăng nhập máy khác vẫn giữ; chọn Tối thì khu làm việc chuyển nền tối, màn live không đổi; Theo máy đổi theo hệ điều hành. | RB-96, RB-97 |
+| **AC-38** | Bật Công khai một quiz có câu chứa nội dung thù ghét: quiz ở "Chờ duyệt", không hiện ở trang chủ; quản trị nền tảng từ chối kèm lý do thì chủ quiz thấy lý do và quiz không công khai; quiz bình thường công khai ngay. Quản trị tổ chức không thấy hàng chờ. | RB-98, RB-99 |
+| **AC-39** | Đo tải 9 phòng live chạy cùng lúc, mỗi phòng 112 người (1008 người): không lỗi, p95 thấy câu mới không quá 3 giây và p95 gửi đáp án không quá 2 giây; người thứ 121 vào một phòng nhận "Phòng đã đủ 120 người" (NFR-17, RB-100). | NFR-01; NFR-17; RB-100 |
 
 ## **Dữ liệu và kịch bản bổ sung**
 
