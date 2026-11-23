@@ -23,7 +23,11 @@ export type QuizStatus = (typeof QUIZ_STATUSES)[number];
 
 // Công khai: hiện ở trang chủ để tự chơi và nhân bản (RB-45). PENDING_REVIEW: đã bật Công khai nhưng AI nghi ngờ
 // hoặc lỗi, chờ quản trị nền tảng duyệt, chưa hiện ở trang chủ (RB-99). Máy chủ đặt, client không gửi giá trị này.
-export const QUIZ_VISIBILITIES = ['PRIVATE', 'PUBLIC', 'PENDING_REVIEW'] as const;
+export const QUIZ_VISIBILITIES = [
+  'PRIVATE',
+  'PUBLIC',
+  'PENDING_REVIEW',
+] as const;
 export type QuizVisibility = (typeof QUIZ_VISIBILITIES)[number];
 
 /** Giá trị client được gửi khi bật, tắt Công khai hoặc xuất bản. */

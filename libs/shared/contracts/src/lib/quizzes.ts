@@ -73,11 +73,7 @@ export type QuizModerationCategory =
 export type QuizModerationTrigger = 'MAKE_PUBLIC' | 'REVISION';
 export type QuizModerationVerdict = 'SAFE' | 'SUSPICIOUS' | 'ERROR';
 export type QuizModerationStatus =
-  | 'AUTO_APPROVED'
-  | 'PENDING'
-  | 'APPROVED'
-  | 'REJECTED'
-  | 'WITHDRAWN';
+  'AUTO_APPROVED' | 'PENDING' | 'APPROVED' | 'REJECTED' | 'WITHDRAWN';
 
 /** Phần chủ quiz thấy: trạng thái và lý do từ chối; không có lý do của AI. */
 export interface QuizModerationOwnerView {
