@@ -293,7 +293,7 @@ describe('AccountsService', () => {
       deletedAt: null,
       theme,
       locale: 'VI' as const,
-        isPlatformAdmin: false,
+      isPlatformAdmin: false,
       createdAt: NOW,
       updatedAt: NOW,
       memberships: [],
