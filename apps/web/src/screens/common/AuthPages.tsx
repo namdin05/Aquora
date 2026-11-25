@@ -286,6 +286,11 @@ export function RegisterPage() {
           {submitting ? t('register.submitting') : t('register.submit')}
         </Button>
         <p className="sm muted">{t('register.note')}</p>
+        <p className="sm muted">
+          Khi đăng ký, bạn sẽ được yêu cầu xem và đồng ý{' '}
+          <Link to="/terms">Điều khoản sử dụng</Link> và{' '}
+          <Link to="/privacy">Chính sách quyền riêng tư</Link>.
+        </p>
       </form>
     </Frame>
   );

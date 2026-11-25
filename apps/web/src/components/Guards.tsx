@@ -13,6 +13,10 @@ import { P } from '@/routes';
 import { ErrorState, SkelCards } from '@/ui';
 import { useT } from '@/lib/i18n';
 import { aShell } from '@/lib/i18n/messages/a-shell';
+import { api, errorMessage } from '@/lib/api';
+import { LEGAL_TERMS_VERSION } from '@aquora/contracts';
+import { useState } from 'react';
+import { Button, Card } from '@/ui';
 
 function SessionLoading() {
   return (
@@ -31,6 +35,7 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
   const status = useSession((s) => s.status);
   const error = useSession((s) => s.error);
   const load = useSession((s) => s.load);
+  const me = useMe();
   const loc = useLocation();
   const t = useT(aShell);
   if (status === 'loading') return <SessionLoading />;
@@ -46,7 +51,58 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
     );
   if (status === 'anonymous')
     return <Navigate to={P.login(loc.pathname + loc.search)} replace />;
+  if (me?.mustAcceptTerms) return <TermsAcceptance />;
   return <>{children}</>;
+}
+
+function TermsAcceptance() {
+  const load = useSession((s) => s.load);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <main
+      className="aq page-bg"
+      style={{
+        minHeight: '100vh',
+        padding: 28,
+        display: 'grid',
+        placeItems: 'center',
+      }}
+    >
+      <Card style={{ maxWidth: 720, padding: 28 }}>
+        <h1 className="h2">Điều khoản đã được cập nhật</h1>
+        <p>
+          Để tiếp tục sử dụng Aquora, vui lòng xem Điều khoản sử dụng và Chính
+          sách quyền riêng tư phiên bản {LEGAL_TERMS_VERSION}.
+        </p>
+        <p style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+          <a href="/terms">Điều khoản sử dụng</a>
+          <a href="/privacy">Chính sách quyền riêng tư</a>
+        </p>
+        {error && <p role="alert">{error}</p>}
+        <Button
+          disabled={busy}
+          onClick={async () => {
+            setBusy(true);
+            setError('');
+            try {
+              await api('/me/terms-acceptance', {
+                method: 'POST',
+                body: { termsVersion: LEGAL_TERMS_VERSION },
+              });
+              await load();
+            } catch (e) {
+              setError(errorMessage(e, 'Chưa thể ghi nhận đồng ý.'));
+            } finally {
+              setBusy(false);
+            }
+          }}
+        >
+          Tôi đã đọc và đồng ý
+        </Button>
+      </Card>
+    </main>
+  );
 }
 
 /**

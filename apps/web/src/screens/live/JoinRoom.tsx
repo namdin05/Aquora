@@ -1,7 +1,7 @@
 'use client';
 
 import { useEffect, useRef, useState } from 'react';
-import { Navigate, useNavigate, useSearchParams } from '@/lib/router';
+import { Link, Navigate, useNavigate, useSearchParams } from '@/lib/router';
 import { Rocket } from 'lucide-react';
 import { GuestShell } from '../../shells';
 import {
@@ -485,6 +485,10 @@ export default function JoinRoom() {
         <AvatarPicker value={avatar} onChange={setAvatar} />
       </div>
       <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
+      <p className="cap muted" style={{ textAlign: 'center' }}>
+        <Link to="/terms">Điều khoản sử dụng</Link> ·{' '}
+        <Link to="/privacy">Chính sách quyền riêng tư</Link>
+      </p>
     </form>,
     <>
       <Button

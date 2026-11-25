@@ -93,6 +93,18 @@ export function PublicShell({
           {children}
         </div>
       </main>
+      <footer
+        style={{
+          padding: '16px 20px',
+          display: 'flex',
+          justifyContent: 'center',
+          gap: 20,
+          borderTop: '1px solid var(--border)',
+        }}
+      >
+        <Link to="/terms">Điều khoản sử dụng</Link>
+        <Link to="/privacy">Chính sách quyền riêng tư</Link>
+      </footer>
     </div>
   );
 }
