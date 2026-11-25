@@ -27,6 +27,7 @@ import { validateLiveFormAnswers } from '@aquora/contracts';
 import { getSupabase } from '@/lib/supabase';
 import { tr, useT } from '@/lib/i18n';
 import { bLivePlayer } from '@/lib/i18n/messages/b-live-player';
+import { gPrivacy } from '@/lib/i18n/messages/g-privacy';
 
 const fmt = (digits: string) =>
   digits.length > 3 ? `${digits.slice(0, 3)} ${digits.slice(3)}` : digits;
@@ -36,6 +37,7 @@ export default function JoinRoom() {
   const [sp] = useSearchParams();
   const nav = useNavigate();
   const t = useT(bLivePlayer);
+  const tp = useT(gPrivacy);
   const initial = (sp.get('pin') ?? '').replace(/\D/g, '').slice(0, 6);
   const prefilled = initial.length === 6;
   const [pin, setPin] = useState(initial);
@@ -486,8 +488,8 @@ export default function JoinRoom() {
       </div>
       <button type="submit" hidden aria-hidden="true" tabIndex={-1} />
       <p className="cap muted" style={{ textAlign: 'center' }}>
-        <Link to="/terms">Điều khoản sử dụng</Link> ·{' '}
-        <Link to="/privacy">Chính sách quyền riêng tư</Link>
+        <Link to="/terms">{tp('live.terms')}</Link> ·{' '}
+        <Link to="/privacy">{tp('live.privacy')}</Link>
       </p>
     </form>,
     <>

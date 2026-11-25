@@ -5,15 +5,11 @@ import type { AccountDeletionCheck, AccountExport } from '@aquora/contracts';
 import { api, errorMessage } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { Button, Card, TextField } from '@/ui';
-
-const blockerText: Record<string, string> = {
-  ORG_ADMIN_WITH_MEMBERS: 'Bạn đang là quản trị viên tổ chức còn thành viên.',
-  LIVE_RUNNING: 'Bạn đang có phiên live chưa kết thúc.',
-  ASSIGNMENT_OPEN: 'Bạn đang có bài giao còn mở.',
-  PAPER_EXAM_OPEN: 'Bạn đang có bài kiểm tra giấy chưa công bố đã có phiếu.',
-};
+import { useT } from '@/lib/i18n';
+import { gPrivacy } from '@/lib/i18n/messages/g-privacy';
 
 export function AccountPrivacyControls({ email }: { email: string }) {
+  const t = useT(gPrivacy);
   const signOut = useSession((s) => s.signOut);
   const [check, setCheck] = useState<AccountDeletionCheck | null>(null);
   const [confirm, setConfirm] = useState('');
@@ -34,7 +30,7 @@ export function AccountPrivacyControls({ email }: { email: string }) {
       a.click();
       URL.revokeObjectURL(url);
     } catch (e) {
-      setMessage(errorMessage(e, 'Chưa tải được dữ liệu.'));
+      setMessage(errorMessage(e, t('account.downloadFailed')));
     } finally {
       setBusy(false);
     }
@@ -45,7 +41,7 @@ export function AccountPrivacyControls({ email }: { email: string }) {
     try {
       setCheck(await api<AccountDeletionCheck>('/me/deletion-check'));
     } catch (e) {
-      setMessage(errorMessage(e, 'Chưa kiểm tra được điều kiện xoá.'));
+      setMessage(errorMessage(e, t('account.checkFailed')));
     } finally {
       setBusy(false);
     }
@@ -60,7 +56,7 @@ export function AccountPrivacyControls({ email }: { email: string }) {
       });
       await signOut();
     } catch (e) {
-      setMessage(errorMessage(e, 'Chưa xoá được tài khoản.'));
+      setMessage(errorMessage(e, t('account.deleteFailed')));
       setCheck(null);
     } finally {
       setBusy(false);
@@ -71,47 +67,41 @@ export function AccountPrivacyControls({ email }: { email: string }) {
     <Card
       style={{ padding: 20, display: 'flex', flexDirection: 'column', gap: 12 }}
     >
-      <h2 className="h3">Dữ liệu cá nhân</h2>
-      <p className="sm muted">
-        Tải bản sao JSON hoặc yêu cầu ẩn danh và xoá tài khoản. Bản ghi kết quả
-        vẫn được giữ để bảo toàn báo cáo lớp.
-      </p>
+      <h2 className="h3">{t('account.title')}</h2>
+      <p className="sm muted">{t('account.intro')}</p>
       <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
         <Button
           variant="secondary"
           disabled={busy}
           onClick={() => void download()}
         >
-          Tải dữ liệu của tôi
+          {t('account.download')}
         </Button>
         <Button
           variant="ghost"
           disabled={busy}
           onClick={() => void inspectDelete()}
         >
-          Kiểm tra điều kiện xoá
+          {t('account.check')}
         </Button>
       </div>
       {check && (
         <section style={{ display: 'grid', gap: 10 }}>
           <h3 className="md">
             {check.canDelete
-              ? 'Có thể xoá tài khoản'
-              : 'Chưa thể xoá tài khoản'}
+              ? t('account.canDelete')
+              : t('account.cannotDelete')}
           </h3>
           {check.blockers.map((b) => (
             <p className="sm" key={b}>
-              {blockerText[b] ?? b}
+              {t(`account.blocker.${b}`)}
             </p>
           ))}
           {check.canDelete && (
             <>
-              <p className="sm">
-                Xoá là thao tác không thể hoàn tác. Nhập email tài khoản để xác
-                nhận.
-              </p>
+              <p className="sm">{t('account.confirmIntro')}</p>
               <TextField
-                label="Email xác nhận"
+                label={t('account.email')}
                 type="email"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
@@ -124,7 +114,7 @@ export function AccountPrivacyControls({ email }: { email: string }) {
                 }
                 onClick={() => void removeAccount()}
               >
-                Xoá tài khoản của tôi
+                {t('account.delete')}
               </Button>
             </>
           )}

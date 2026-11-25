@@ -17,6 +17,7 @@ import { api, errorMessage } from '@/lib/api';
 import { LEGAL_TERMS_VERSION } from '@aquora/contracts';
 import { useState } from 'react';
 import { Button, Card } from '@/ui';
+import { gPrivacy } from '@/lib/i18n/messages/g-privacy';
 
 function SessionLoading() {
   return (
@@ -57,6 +58,7 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
 
 function TermsAcceptance() {
   const load = useSession((s) => s.load);
+  const t = useT(gPrivacy);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   return (
@@ -70,14 +72,11 @@ function TermsAcceptance() {
       }}
     >
       <Card style={{ maxWidth: 720, padding: 28 }}>
-        <h1 className="h2">Điều khoản đã được cập nhật</h1>
-        <p>
-          Để tiếp tục sử dụng Aquora, vui lòng xem Điều khoản sử dụng và Chính
-          sách quyền riêng tư phiên bản {LEGAL_TERMS_VERSION}.
-        </p>
+        <h1 className="h2">{t('consent.title')}</h1>
+        <p>{t('consent.body', { version: LEGAL_TERMS_VERSION })}</p>
         <p style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
-          <a href="/terms">Điều khoản sử dụng</a>
-          <a href="/privacy">Chính sách quyền riêng tư</a>
+          <a href="/terms">{t('consent.terms')}</a>
+          <a href="/privacy">{t('consent.privacy')}</a>
         </p>
         {error && <p role="alert">{error}</p>}
         <Button
@@ -92,13 +91,13 @@ function TermsAcceptance() {
               });
               await load();
             } catch (e) {
-              setError(errorMessage(e, 'Chưa thể ghi nhận đồng ý.'));
+              setError(errorMessage(e, t('consent.failed')));
             } finally {
               setBusy(false);
             }
           }}
         >
-          Tôi đã đọc và đồng ý
+          {t('consent.accept')}
         </Button>
       </Card>
     </main>

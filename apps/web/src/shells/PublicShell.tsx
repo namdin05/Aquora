@@ -9,6 +9,7 @@ import { P } from '../routes';
 import { useMe } from '../lib/session';
 import { useT } from '../lib/i18n';
 import { aShell } from '../lib/i18n/messages/a-shell';
+import { gPrivacy } from '../lib/i18n/messages/g-privacy';
 
 /** Trang chung (đăng nhập, lỗi, vào bằng PIN, email): nền kem chấm bi, một cột ở giữa, màu vàng. */
 export function PublicShell({
@@ -24,6 +25,7 @@ export function PublicShell({
 }) {
   const me = useMe();
   const t = useT(aShell);
+  const tp = useT(gPrivacy);
   return (
     <div
       className={`aq page-bg ${className}`}
@@ -102,8 +104,8 @@ export function PublicShell({
           borderTop: '1px solid var(--border)',
         }}
       >
-        <Link to="/terms">Điều khoản sử dụng</Link>
-        <Link to="/privacy">Chính sách quyền riêng tư</Link>
+        <Link to="/terms">{tp('footer.terms')}</Link>
+        <Link to="/privacy">{tp('footer.privacy')}</Link>
       </footer>
     </div>
   );
