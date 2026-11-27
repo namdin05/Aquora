@@ -761,6 +761,37 @@ describe('ReportsService', () => {
     });
   });
 
+  describe('SCRUM-187: avatar theo người xem', () => {
+    it('người chơi dùng token vẫn thấy nhân vật khi host bật ẩn (RB-42)', async () => {
+      const { service, repo } = await setup();
+      repo.findLiveWithResults.mockResolvedValue(
+        session({
+          hideAvatars: true,
+          participants: [
+            participant({
+              id: 'minh',
+              tokenHash: hashToken('token-minh'),
+              choices: ALL_CORRECT,
+            }),
+            participant({ id: 'trang', choices: ALL_WRONG }),
+          ],
+        }),
+      );
+
+      const result = await service.getLeaderboard(
+        undefined,
+        SESSION_ID,
+        'token-minh',
+      );
+
+      expect(result.rows.map((row) => row.avatar)).toEqual([
+        DEFAULT_AVATAR,
+        DEFAULT_AVATAR,
+      ]);
+      expect(result.me?.avatar).toEqual(DEFAULT_AVATAR);
+    });
+  });
+
   describe('SCRUM-48: biên quyền và top 10', () => {
     it.each(['WAITING', 'RUNNING'] as const)(
       '%s không công bố cho cả host và người chơi hợp lệ',
