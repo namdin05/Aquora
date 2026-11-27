@@ -22,7 +22,7 @@ export class AuditListener {
    * - Ghi một dòng audit_logs { actorId, action, targetId, orgId, at: clock.now() }; không ghi gì khác (không email,
    *   tên, đáp án, token).
    * - Database chưa nối (prisma.isConfigured false) thì bỏ qua, không ném lỗi.
-   * - Ghi lỗi thì logger.error kèm action và lỗi, không ném: nhật ký hỏng không được làm hỏng thao tác của người dùng.
+   * - Ghi lỗi thì logger.error chỉ kèm action, không log lỗi Prisma thô, không ném: nhật ký hỏng không được làm hỏng thao tác của người dùng.
    * - Chạy bất đồng bộ (@OnEvent async: true) để không làm chậm request.
    */
   @OnEvent(EVENTS.auditAction, { async: true })

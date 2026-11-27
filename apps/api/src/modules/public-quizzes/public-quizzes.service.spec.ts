@@ -16,7 +16,7 @@ import {
 import { PublicQuizzesService } from './public-quizzes.service';
 
 // Mẫu unit test cho service: repository là đối tượng giả (jest.fn), không cần database.
-// Viết test cho từng quy tắc trước khi viết thân hàm; đổi it.todo thành it khi làm xong.
+// Kiểm tra quyền, điều kiện quiz và dữ liệu truyền xuống repository.
 
 const QUAN_TRI: AuthUser = {
   id: '44444444-4444-4444-8444-444444444444',
