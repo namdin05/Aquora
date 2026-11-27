@@ -1,4 +1,4 @@
-import { Injectable, Logger, NotImplementedException } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { OnEvent } from '@nestjs/event-emitter';
 import { EVENTS, type AuditActionEvent } from '../../common/events';
 import { ClockService } from '../clock/clock.service';
@@ -27,9 +27,20 @@ export class AuditListener {
    */
   @OnEvent(EVENTS.auditAction, { async: true })
   async record(event: AuditActionEvent): Promise<void> {
-    this.logger.debug(`audit ${event.action}`);
-    throw new NotImplementedException(
-      `TODO(SCRUM-176): auditLog.create action ${event.action}, target ${event.targetId ?? '-'}`,
-    );
+    if (!this.prisma.isConfigured) return;
+    try {
+      await this.prisma.db.auditLog.create({
+        data: {
+          actorId: event.actorId,
+          action: event.action,
+          targetId: event.targetId,
+          orgId: event.orgId,
+          at: this.clock.now(),
+        },
+      });
+    } catch {
+      // Không log lỗi Prisma thô: query/payload trong lỗi có thể chứa dữ liệu nhạy cảm.
+      this.logger.error(`Không ghi được audit action=${event.action}`);
+    }
   }
 }
