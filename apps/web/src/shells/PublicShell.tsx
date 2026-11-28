@@ -37,6 +37,7 @@ export function PublicShell({
       style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column' }}
     >
       <header
+        className="public-header"
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -61,7 +62,10 @@ export function PublicShell({
           </span>
         </Link>
         {nav && (
-          <span style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          <span
+            className="public-header-nav"
+            style={{ display: 'flex', gap: 8, alignItems: 'center' }}
+          >
             <LanguageSwitch compact />
             <ThemeSwitch compact />
             {me ? (
@@ -104,8 +108,9 @@ export function PublicShell({
         style={{
           padding: '16px 20px',
           display: 'flex',
+          flexWrap: 'wrap',
           justifyContent: 'center',
-          gap: 20,
+          gap: '8px 20px',
           borderTop: '1px solid var(--border)',
         }}
       >
