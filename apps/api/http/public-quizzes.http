@@ -7,7 +7,7 @@
 GET {{baseUrl}}/public-quizzes?sort=-plays&page=1&pageSize=12
 
 ### Tìm quiz công khai: q khớp tên quiz, mô tả, tên tác giả; không phân biệt hoa thường và dấu
-GET {{baseUrl}}/public-quizzes?q=cay do den&page=1&pageSize=12
+GET {{baseUrl}}/public-quizzes?q=cay avl va cay do&page=1&pageSize=12
 
 ### Trang tiếp của kết quả tìm (Tải thêm trên trang Khám phá)
 GET {{baseUrl}}/public-quizzes?q=csc&page=2&pageSize=1

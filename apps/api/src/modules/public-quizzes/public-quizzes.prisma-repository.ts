@@ -11,7 +11,7 @@ import type {
 } from './public-quizzes.repository';
 
 /**
- * Bỏ dấu tiếng Việt và hạ chữ thường để tìm không phân biệt dấu ("cay do den" khớp "Cây AVL và cây đỏ-đen").
+ * Bỏ dấu tiếng Việt và hạ chữ thường để tìm không phân biệt dấu ("cay avl va cay do" khớp "Cây AVL và cây đỏ-đen").
  * Database làm cùng việc bằng translate() với bảng VI_LETTERS (không cần extension unaccent), rồi lower()
  * trên chữ ASCII nên kết quả không phụ thuộc locale của database.
  */

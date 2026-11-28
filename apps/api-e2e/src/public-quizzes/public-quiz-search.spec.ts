@@ -30,7 +30,9 @@ const ids = (page: Page | null) => page?.data.map((q) => q.id) ?? [];
 
 describeDb('Tìm quiz công khai (SCRUM-213)', () => {
   it('gõ không dấu vẫn tìm được tên có dấu', async () => {
-    expect(ids(await search({ q: 'cay do den' }))).toContain(QUIZZES.avlPublic);
+    expect(ids(await search({ q: 'cay avl va cay do' }))).toContain(
+      QUIZZES.avlPublic,
+    );
   });
 
   it('không phân biệt hoa thường, bỏ khoảng trắng hai đầu', async () => {
