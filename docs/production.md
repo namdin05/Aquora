@@ -30,6 +30,9 @@ Làm sau khi staging đã chạy ([staging.md](staging.md) mục 1), vì product
 1. Gói free cho tối đa hai dự án đang chạy (dev và staging đã dùng hết). Nâng tổ chức Supabase lên **Pro**, hoặc tạo tổ chức riêng có gói Pro cho production. Gói Pro không tự tạm dừng dự án và có sao lưu hằng ngày (NFR-06).
 2. Tạo dự án `aquora-prod`, vùng **Southeast Asia (Singapore)**, mật khẩu database mạnh và chỉ người trực giữ.
 3. Cấu hình như dự án dev ở [backend/supabase.md](backend/supabase.md): tắt Data API cho schema `public`, lấy chuỗi kết nối, khoá, JWKS URL. **Không chạy seed**; migration do workflow chạy lần phát hành đầu (mục 1.6).
+
+   Chuỗi kết nối cho GitHub Actions và Render lấy ở **Connect → Session pooler** (cổng 5432, host `…pooler.supabase.com`, user `postgres.<ref>`) và **Transaction pooler** (cổng 6543), không dùng **Direct connection** (`db.<ref>.supabase.co`). Direct connection chỉ có địa chỉ IPv6, kể cả ở gói Pro khi chưa mua add-on IPv4; máy GitHub Actions và Render chỉ có IPv4 nên báo `P1001: Can't reach database server` (đã gặp khi dựng staging, [staging.md](staging.md) mục 1.1).
+
 4. **Authentication → URL Configuration** (sau khi có địa chỉ web ở 1.4): Site URL là địa chỉ web production, thêm `https://<địa chỉ web production>/**` vào Redirect URLs. Không thêm địa chỉ của staging hay localhost.
 5. **Authentication → Emails → SMTP Settings**: bắt buộc dùng SMTP riêng (gói mặc định chỉ gửi vài email mỗi giờ), mẫu email tiếng Việt theo [operations/email.md](operations/email.md).
 6. **Authentication → Attack Protection**: bật CAPTCHA Turnstile theo [runbook mục 8.2](operations/runbook.md), dùng widget riêng có hostname của production.
@@ -102,7 +105,7 @@ Production dùng **project Vercel thứ hai**, không dùng chung project với 
    - **Deployment branches and tags:** chọn **Selected branches and tags**, thêm nhánh `main` và tag `v*.*.*`.
    - Secret `PRODUCTION_DIRECT_URL`: Session pooler (cổng 5432) của `aquora-prod`.
    - Secret `RENDER_PRODUCTION_DEPLOY_HOOK_URL`: Deploy Hook ở 1.2.
-   - Variable `PRODUCTION_API_URL`: địa chỉ API production, không có `/` ở cuối.
+   - Variable `PRODUCTION_API_URL`: địa chỉ API production, không có `/` ở cuối. Phải tạo ở mục **Variables**, không phải Secrets: workflow đọc `vars.PRODUCTION_API_URL`, đặt nhầm thành Secret thì job `deploy` dừng ngay vì báo thiếu `PRODUCTION_API_URL`.
    - Variable `PRODUCTION_WEB_URL`: địa chỉ web production (không bắt buộc, hiện trong tóm tắt và trang Environments).
 2. Nhánh `release`: không ai push tay, không mở PR vào. Ruleset `main-owner-merge` và `main-quality` chỉ áp cho `main` nên workflow ghi được; không thêm ruleset chặn nhánh này.
 3. **Settings → Secrets and variables → Actions → Variables:** thêm địa chỉ API production vào `HEALTH_CHECK_URLS` (cách địa chỉ staging bằng dấu cách) để `health-check` theo dõi cả hai ([runbook mục 8.4](operations/runbook.md)).
