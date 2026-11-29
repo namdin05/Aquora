@@ -26,9 +26,16 @@ import { aShell } from '../lib/i18n/messages/a-shell';
 
 /**
  * Menu tài khoản (chuyển giao diện tài khoản được dùng, đăng xuất). Mặc định ở chân thanh bên, mở lên trên;
- * `compact` dùng ở thanh trên: chỉ ảnh đại diện, mở xuống dưới, canh phải.
+ * `compact` dùng ở thanh trên: chỉ ảnh đại diện, mở xuống dưới, canh phải. `rail` dùng khi thanh bên thu gọn: chỉ ảnh
+ * đại diện, mở lên trên, canh trái.
  */
-export function AccountMenu({ compact = false }: { compact?: boolean }) {
+export function AccountMenu({
+  compact = false,
+  rail = false,
+}: {
+  compact?: boolean;
+  rail?: boolean;
+}) {
   const me = useMe();
   const mode = useSession((s) => s.mode);
   const org = activeOrg(me);
@@ -73,7 +80,9 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
             position: 'absolute',
             ...(compact
               ? { top: 52, right: 0, width: 260 }
-              : { bottom: 60, left: 0, right: 0 }),
+              : rail
+                ? { bottom: 60, left: 0, width: 260 }
+                : { bottom: 60, left: 0, right: 0 }),
             padding: 8,
             zIndex: 30,
             display: 'flex',
@@ -105,7 +114,7 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
           })}
         </div>
       )}
-      {compact ? (
+      {compact || rail ? (
         <button
           type="button"
           aria-haspopup="menu"
@@ -125,9 +134,11 @@ export function AccountMenu({ compact = false }: { compact?: boolean }) {
           }}
         >
           <span className="avatar">{initials(me.name)}</span>
-          <span style={{ color: 'var(--muted-foreground)', display: 'flex' }}>
-            <Ic i={ChevronDown} size={16} />
-          </span>
+          {!rail && (
+            <span style={{ color: 'var(--muted-foreground)', display: 'flex' }}>
+              <Ic i={ChevronDown} size={16} />
+            </span>
+          )}
         </button>
       ) : (
         <button
