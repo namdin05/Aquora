@@ -19,12 +19,12 @@ export const gHelp = defineMessages(
     footer: 'Trợ giúp',
     teacher: {
       noteTitle: 'Tài khoản cá nhân và tài khoản tổ chức',
-      note: 'Tài khoản cá nhân có Quiz và Hoạt động, tổ chức live bằng mã PIN. Môn học, lớp, nhập sinh viên, giao bài, bảng điểm và kiểm tra giấy dành cho Giảng viên trong tổ chức do quản trị tổ chức mời.',
+      note: 'Tài khoản cá nhân có Quiz và Hoạt động, tổ chức live bằng mã PIN. Môn học, lớp, nhập sinh viên, giao bài, và bảng điểm dành cho Giảng viên trong tổ chức do quản trị tổ chức mời.',
       quiz: {
         title: 'Soạn quiz',
         s1: 'Mở Quiz ở thanh bên, bấm Tạo quiz. Có sẵn câu hỏi trong file thì bấm Nhập từ file (JSON, CSV UTF-8 hoặc .xlsx).',
         s2: 'Đặt tên quiz, bấm Thêm slide rồi chọn dạng câu: Một đáp án, Nhiều đáp án, Đúng / Sai, Điền đáp án, Sắp xếp, Ghép cặp, Khảo sát, Trả lời mở. Bản nháp tự lưu.',
-        s3: 'Bấm Kiểm tra & xuất bản, sửa các mục còn thiếu rồi bấm Xuất bản. Bật Công khai trên trang chủ nếu muốn mọi người tìm thấy quiz.',
+        s3: 'Bấm Kiểm tra & xuất bản, sửa các mục còn thiếu rồi bấm Xuất bản. Bật Công khai nếu muốn mọi người tìm thấy quiz; quiz hiện ở Quiz công khai sau khi quản trị nền tảng duyệt.',
         s4: 'Quiz đã xuất bản chỉ đọc. Muốn sửa thì bấm Tạo bản sửa rồi xuất bản lại; hoạt động đang mở vẫn dùng bản cũ.',
         tip: 'File nhập tối đa 2 MB và 200 câu, mỗi quiz tối đa 100 câu; file có dòng lỗi thì không câu nào được nhập. Câu Khảo sát và Trả lời mở không tính điểm.',
       },
@@ -62,15 +62,6 @@ export const gHelp = defineMessages(
         s5: 'Điểm vào Bảng điểm trên trang lớp theo thang 10; bấm Xuất Excel (.xlsx) để tải về.',
         tip: 'Mỗi tài khoản làm một lượt, không giới hạn giờ. Aquora không tự đóng bài theo hạn: hãy báo hạn cho lớp và tự bấm Đóng bài.',
       },
-      paper: {
-        title: 'Kiểm tra giấy',
-        s1: 'Trên trang lớp, bấm Kiểm tra giấy rồi Tạo bài kiểm tra giấy. Chọn quiz đã xuất bản, số mã đề (1 đến 4) và có trộn câu, trộn lựa chọn hay không.',
-        s2: 'Ở Mã đề & Đề thi, tải đề từng mã (PDF, không in đáp án) và phiếu trả lời: Phiếu trống hoặc Phiếu in sẵn cả lớp.',
-        s3: 'Bấm Chốt đề trước khi phát đề. Sau khi chốt không đổi được bố cục phiếu, mã đề hay cách trộn.',
-        s4: 'Quét phiếu bằng app giảng viên trên điện thoại. Kết quả hiện ở Kết quả & Thống kê; sửa đáp án thì bấm Lưu & Chấm lại để chấm lại mọi phiếu.',
-        s5: 'Xử lý hết cảnh báo MSSV trùng rồi bấm Công bố điểm. Điểm vào Bảng điểm của lớp; sau đó không quét thêm hay sửa được nữa.',
-        tip: 'Đề giấy chỉ giữ câu Một đáp án, Nhiều đáp án và Đúng / Sai; các dạng câu khác bị bỏ qua.',
-      },
     },
     learner: {
       noteTitle: 'Tài khoản sinh viên',
@@ -105,7 +96,7 @@ export const gHelp = defineMessages(
         title: 'Xem điểm',
         s1: 'Điểm bài về nhà hiện khi giảng viên đóng bài. Mở bài đã nộp ở Lịch sử để xem điểm và Xem lại từng câu.',
         s2: 'Mở Điểm của tôi để xem điểm từng lớp theo thang 10 và điểm trung bình. Mục chưa làm ghi Chưa tham gia.',
-        s3: 'Điểm live hiện khi phiên kết thúc; điểm kiểm tra giấy hiện khi giảng viên công bố.',
+        s3: 'Điểm live hiện khi phiên kết thúc.',
       },
     },
     account: {
@@ -147,12 +138,12 @@ export const gHelp = defineMessages(
     footer: 'Help',
     teacher: {
       noteTitle: 'Personal and organization accounts',
-      note: 'A personal account has Quizzes and Activities and can host live sessions with a PIN. Courses, classes, importing students, assignments, the gradebook and paper tests are for teachers invited by an organization admin.',
+      note: 'A personal account has Quizzes and Activities and can host live sessions with a PIN. Courses, classes, importing students, assignments, and the gradebook are for teachers invited by an organization admin.',
       quiz: {
         title: 'Create a quiz',
         s1: 'Open Quizzes in the sidebar and select Create quiz. If your questions are in a file, select Import from file (JSON, UTF-8 CSV or .xlsx).',
         s2: 'Name the quiz, select Add slide and pick a question type: Single choice, Multiple choice, True / False, Fill in the blank, Ordering, Matching, Poll, Open-ended. The draft saves automatically.',
-        s3: 'Select Check & publish, fix anything missing, then select Publish. Turn on Public on the home page if you want everyone to find the quiz.',
+        s3: 'Select Check & publish, fix anything missing, then select Publish. Turn on Public if you want everyone to find the quiz; it appears in Public quizzes once a platform admin approves it.',
         s4: 'A published quiz is read-only. To change it, select Create revision and publish again; open activities keep using the old version.',
         tip: 'An import file can be up to 2 MB and 200 questions, and a quiz holds up to 100 questions; if any row has an error, nothing is imported. Poll and Open-ended questions are not scored.',
       },
@@ -190,15 +181,6 @@ export const gHelp = defineMessages(
         s5: 'Scores go to the Gradebook on the class page, out of 10; select Export Excel (.xlsx) to download them.',
         tip: 'Each account gets one attempt with no time limit. Aquora does not close assignments on a due date: tell the class the deadline and close the assignment yourself.',
       },
-      paper: {
-        title: 'Paper tests',
-        s1: 'On the class page, select Paper tests, then Create paper test. Pick a published quiz, the number of test versions (1 to 4), and whether to shuffle questions and choices.',
-        s2: 'Under Versions & tests, download each test version (PDF, without answers) and the answer sheets: a blank sheet or pre-filled sheets for the class.',
-        s3: 'Select Lock test before handing out the test. After locking, the sheet layout, versions and shuffling cannot change.',
-        s4: 'Scan the sheets with the teacher app on your phone. Results appear under Results & statistics; if you fix the answer key, select Save & regrade to regrade every sheet.',
-        s5: 'Clear all duplicate student ID warnings, then select Publish scores. Scores go to the class gradebook; after that, no more scanning or editing is possible.',
-        tip: 'Paper tests keep only Single choice, Multiple choice and True / False questions; other types are left out.',
-      },
     },
     learner: {
       noteTitle: 'Student accounts',
@@ -233,7 +215,7 @@ export const gHelp = defineMessages(
         title: 'See your grades',
         s1: 'Homework scores appear when your teacher closes the assignment. Open a submitted assignment under History to see the score and Review each question.',
         s2: 'Open My grades to see your scores for each class out of 10 and your average. Items you did not take show Not taken.',
-        s3: 'Live scores appear when the session ends; paper test scores appear when your teacher publishes them.',
+        s3: 'Live scores appear when the session ends.',
       },
     },
     account: {

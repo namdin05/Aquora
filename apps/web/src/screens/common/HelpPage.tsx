@@ -79,18 +79,6 @@ const TEACHER: Section[] = [
     ],
     tip: 'teacher.homework.tip',
   },
-  {
-    id: 'paper',
-    title: 'teacher.paper.title',
-    steps: [
-      'teacher.paper.s1',
-      'teacher.paper.s2',
-      'teacher.paper.s3',
-      'teacher.paper.s4',
-      'teacher.paper.s5',
-    ],
-    tip: 'teacher.paper.tip',
-  },
 ];
 
 const LEARNER: Section[] = [
