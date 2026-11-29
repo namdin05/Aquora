@@ -24,28 +24,29 @@ Dựng xong ngày 28/11/2026. Không ghi khoá, mật khẩu hay chuỗi kết n
 
 Người có quyền: chủ dự án (`namdin05`) quản lý cả bốn phần. Thành viên khác chỉ cần web và tài khoản mẫu: mật khẩu chung của seed là `SEED_PASSWORD` trong `apps/api/prisma/seed.ts`, danh sách tài khoản theo vai trò ở `docs/backend/supabase.md`. Mật khẩu này công khai trong repo nên staging không được chứa dữ liệu thật; buổi thử với người dùng tạo tài khoản riêng.
 
-## Hiện trạng (28/11/2026)
+## Hiện trạng (29/11/2026)
 
 Staging tự deploy từ `main`: merge vào `main`, CI xanh thì `deploy-staging` deploy API, Vercel deploy web (mục 2).
 
 **Đã làm**
 
-| Việc                                                                                                                             | Mục        |
-| -------------------------------------------------------------------------------------------------------------------------------- | ---------- |
-| Dự án Supabase `aquora-staging`; migration do workflow áp, RLS bật cho mọi bảng kể cả `_prisma_migrations`                       | 1.1        |
-| Seed dữ liệu mẫu HCMUS (tài khoản theo vai trò, quiz, tổ chức, lớp); tài khoản `vanhanh` là quản trị nền tảng                    | 1.1 bước 3 |
-| Site URL và Redirect URL `https://aquora-inky.vercel.app/**`                                                                     | 1.1 bước 4 |
-| API trên Render gói Free, vùng Singapore; Key Value `aquora-redis-staging` qua `REDIS_URL`                                       | 1.3, 1.3b  |
-| Web trên Vercel, `NEXT_PUBLIC_API_URL` có `/api/v1`                                                                              | 1.4        |
-| Environment `staging` trên GitHub, deploy tự động sau CI; `HEALTH_CHECK_URLS` cho `health-check`                                 | 1.5        |
-| Đã thử: đăng nhập bằng tài khoản seed, mở trang quiz, lớp, hoạt động; tạo phiên live, khách vào qua WebSocket, trả lời, kết thúc |            |
+| Việc                                                                                                                                                                          | Mục             |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------- |
+| Dự án Supabase `aquora-staging`; migration do workflow áp, RLS bật cho mọi bảng kể cả `_prisma_migrations`                                                                    | 1.1             |
+| Seed dữ liệu mẫu HCMUS (tài khoản theo vai trò, quiz, tổ chức, lớp); tài khoản `vanhanh` là quản trị nền tảng                                                                 | 1.1 bước 3      |
+| Site URL và Redirect URL `https://aquora-inky.vercel.app/**`                                                                                                                  | 1.1 bước 4      |
+| API trên Render gói Free, vùng Singapore; Key Value `aquora-redis-staging` qua `REDIS_URL`                                                                                    | 1.3, 1.3b       |
+| Web trên Vercel, `NEXT_PUBLIC_API_URL` có `/api/v1`                                                                                                                           | 1.4             |
+| Environment `staging` trên GitHub, deploy tự động sau CI; `HEALTH_CHECK_URLS` cho `health-check`                                                                              | 1.5             |
+| `GEMINI_API_KEY` gói miễn phí và `ESSAY_AI_MODEL=gemini-3.5-flash-lite` trên Render (`gemini-4-hydrogen` gặp HTTP 503 quá tải ở gói miễn phí); bucket `paper-sheets` riêng tư | 1.1 bước 6, 1.3 |
+| Đã thử: đăng nhập bằng tài khoản seed, mở trang quiz, lớp, hoạt động; tạo phiên live, khách vào qua WebSocket, trả lời, kết thúc                                              |                 |
+| Đã thử AI (29/11): bật Công khai một quiz được duyệt tự động; ảnh trang phiếu tự luận mẫu gửi qua Swagger, AI chép đúng chữ và gợi ý điểm hợp lý, khoảng 0,001 USD mỗi câu    |                 |
 
 **Chưa làm** (chủ dự án, cần tài khoản, khoá hoặc thanh toán)
 
 | Việc                                            | Khi chưa có thì                                                                                                                                                  | Hướng dẫn                        |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | SMTP riêng, Rate Limits và mẫu email tiếng Việt | Supabase gửi bằng SMTP mặc định: vài email mỗi giờ, chỉ tới email thành viên tổ chức Supabase, mẫu tiếng Anh. Kích hoạt hay mời sinh viên thật không tới hộp thư | `docs/operations/email.md`       |
-| `GEMINI_API_KEY` (gói miễn phí) trên Render     | Quiz bật Công khai vào hàng chờ cho quản trị nền tảng duyệt tay; câu tự luận chuyển sang "Cần chấm tay"                                                          | Mục 1.3 bước 5, mục 4            |
 | Cloudflare Turnstile (Vercel và Supabase)       | Đăng nhập, đăng ký, quên mật khẩu không có CAPTCHA                                                                                                               | `docs/operations/runbook.md` 8.2 |
 | Sentry DSN (Render và Vercel)                   | Không theo dõi lỗi; chỉ có log Render và log Supabase                                                                                                            | Mục 1.3, 1.4                     |
 | Render gói không ngủ (API và Key Value)         | `health-check` giữ API thức nhưng không bảo đảm; không đủ cho đo tải và buổi thử                                                                                 | Mục 1.3 bước 3                   |
@@ -98,6 +99,7 @@ Merge PR thêm workflow này (hoặc chạy **Actions → deploy-staging → Run
    | `SENTRY_DSN`          | DSN dự án `aquora-api` trên Sentry (bỏ trống thì tắt)                                                 |
    | `SENTRY_ENVIRONMENT`  | `staging`                                                                                             |
    | `GEMINI_API_KEY`      | khoá Gemini API, dùng gói miễn phí được vì staging chỉ có dữ liệu mẫu (ADR-0007); bỏ trống thì tắt AI |
+   | `ESSAY_AI_MODEL`      | `gemini-3.5-flash-lite` (bỏ trống thì dùng `gemini-4-hydrogen`, hay báo 503 ở gói miễn phí)           |
 
    Không đặt `AUTH_DEV_BYPASS` (API từ chối khởi động nếu bật ở production). `PORT` do Render tự đặt.
 
