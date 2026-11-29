@@ -84,16 +84,17 @@ Production dùng **project Vercel thứ hai**, không dùng chung project với 
 
 5. **Environment Variables** (chỉ môi trường Production):
 
-   | Biến                                   | Giá trị                                                                          |
-   | -------------------------------------- | -------------------------------------------------------------------------------- |
-   | `NEXT_PUBLIC_API_URL`                  | địa chỉ API production, thêm `/api/v1`                                           |
-   | `NEXT_PUBLIC_SUPABASE_URL`             | `https://<ref>.supabase.co` của `aquora-prod`                                    |
-   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | khoá `sb_publishable_…` của `aquora-prod`                                        |
-   | `NEXT_PUBLIC_AUTH_DEV_BYPASS`          | `false`                                                                          |
-   | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Site Key của widget Turnstile production                                         |
-   | `NEXT_PUBLIC_SENTRY_DSN`               | DSN dự án `aquora-web`                                                           |
-   | `NEXT_PUBLIC_SENTRY_ENVIRONMENT`       | `production`                                                                     |
-   | `NEXT_PUBLIC_PAPER_EXAMS`              | để trống ở v1.0 (ẩn bài kiểm tra giấy); `on` ở v1.1 khi phát hành app giảng viên |
+   | Biến                                          | Giá trị                                                                          |
+   | --------------------------------------------- | -------------------------------------------------------------------------------- |
+   | `NEXT_PUBLIC_API_URL`                         | địa chỉ API production, thêm `/api/v1`                                           |
+   | `NEXT_PUBLIC_SUPABASE_URL`                    | `https://<ref>.supabase.co` của `aquora-prod`                                    |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`        | khoá `sb_publishable_…` của `aquora-prod`                                        |
+   | `NEXT_PUBLIC_AUTH_DEV_BYPASS`                 | `false`                                                                          |
+   | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`              | Site Key của widget Turnstile production                                         |
+   | `NEXT_PUBLIC_SENTRY_DSN`                      | DSN dự án `aquora-web`                                                           |
+   | `NEXT_PUBLIC_SENTRY_ENVIRONMENT`              | `production`                                                                     |
+   | `NEXT_PUBLIC_PAPER_EXAMS`                     | để trống ở v1.0 (ẩn bài kiểm tra giấy); `on` ở v1.1 khi phát hành app giảng viên |
+   | `NEXT_PUBLIC_GAMES`, `NEXT_PUBLIC_EXAM_ROOMS` | để trống ở v1.0 (ẩn Trò chơi, Phòng thi); `on` ở v1.1                            |
 
    Không đặt `NEXT_PUBLIC_DEV_LOGIN_PASSWORD`: khung đăng nhập nhanh tự ẩn.
 

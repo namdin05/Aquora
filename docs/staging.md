@@ -118,16 +118,17 @@ Merge PR thêm workflow này (hoặc chạy **Actions → deploy-staging → Run
 2. **Root Directory:** `apps/web`; Framework: Next.js; Node 24. Vercel tự cài gói từ gốc workspace pnpm.
 3. **Environment Variables** (Production và Preview):
 
-   | Biến                                   | Giá trị                                                       |
-   | -------------------------------------- | ------------------------------------------------------------- |
-   | `NEXT_PUBLIC_API_URL`                  | địa chỉ API trên Render, thêm `/api/v1`                       |
-   | `NEXT_PUBLIC_SUPABASE_URL`             | `https://<ref>.supabase.co` của staging                       |
-   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` | khoá `sb_publishable_…` của staging                           |
-   | `NEXT_PUBLIC_AUTH_DEV_BYPASS`          | `false` (không bật ở staging)                                 |
-   | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`       | Site Key Turnstile (runbook mục 8.2)                          |
-   | `NEXT_PUBLIC_SENTRY_DSN`               | DSN dự án `aquora-web` trên Sentry                            |
-   | `NEXT_PUBLIC_SENTRY_ENVIRONMENT`       | `staging`                                                     |
-   | `NEXT_PUBLIC_PAPER_EXAMS`              | để trống như bản v1.0; đặt `on` khi cần thử bài kiểm tra giấy |
+   | Biến                                          | Giá trị                                                         |
+   | --------------------------------------------- | --------------------------------------------------------------- |
+   | `NEXT_PUBLIC_API_URL`                         | địa chỉ API trên Render, thêm `/api/v1`                         |
+   | `NEXT_PUBLIC_SUPABASE_URL`                    | `https://<ref>.supabase.co` của staging                         |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`        | khoá `sb_publishable_…` của staging                             |
+   | `NEXT_PUBLIC_AUTH_DEV_BYPASS`                 | `false` (không bật ở staging)                                   |
+   | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`              | Site Key Turnstile (runbook mục 8.2)                            |
+   | `NEXT_PUBLIC_SENTRY_DSN`                      | DSN dự án `aquora-web` trên Sentry                              |
+   | `NEXT_PUBLIC_SENTRY_ENVIRONMENT`              | `staging`                                                       |
+   | `NEXT_PUBLIC_PAPER_EXAMS`                     | để trống như bản v1.0; đặt `on` khi cần thử bài kiểm tra giấy   |
+   | `NEXT_PUBLIC_GAMES`, `NEXT_PUBLIC_EXAM_ROOMS` | để trống như bản v1.0; đặt `on` khi cần thử Trò chơi, Phòng thi |
 
 4. Production branch: `main`. Sau khi có địa chỉ, cập nhật `WEB_ORIGIN` trên Render và Redirect URLs của Supabase (1.1 bước 4).
 

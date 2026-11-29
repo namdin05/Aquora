@@ -16,6 +16,7 @@ import {
 import { Ic } from '../ui/Ic';
 import { RoleBadge, type Role } from '../ui/Badge';
 import { P } from '../routes';
+import { FEATURES } from '../lib/features';
 import {
   canTeachClasses,
   isPersonalAuthor,
@@ -89,8 +90,19 @@ export function TeacherShell({
             ? [
                 { id: 'subjects' as const, icon: BookOpen, to: P.subjects },
                 { id: 'classes' as const, icon: Users, to: P.classes },
-                { id: 'games' as const, icon: Gamepad2, to: P.games },
-                { id: 'examRooms' as const, icon: DoorOpen, to: P.examRooms },
+                // Trò chơi, Phòng thi ẩn ở v1.0 (lib/features.ts).
+                ...(FEATURES.games
+                  ? [{ id: 'games' as const, icon: Gamepad2, to: P.games }]
+                  : []),
+                ...(FEATURES.examRooms
+                  ? [
+                      {
+                        id: 'examRooms' as const,
+                        icon: DoorOpen,
+                        to: P.examRooms,
+                      },
+                    ]
+                  : []),
               ]
             : []),
         ];
