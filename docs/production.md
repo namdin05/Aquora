@@ -93,6 +93,7 @@ Production dùng **project Vercel thứ hai**, không dùng chung project với 
    | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`              | Site Key của widget Turnstile production                                         |
    | `NEXT_PUBLIC_SENTRY_DSN`                      | DSN dự án `aquora-web`                                                           |
    | `NEXT_PUBLIC_SENTRY_ENVIRONMENT`              | `production`                                                                     |
+   | `NEXT_PUBLIC_SUPPORT_EMAIL`                   | email hỗ trợ hiện ở trang Trợ giúp `/help`                                       |
    | `NEXT_PUBLIC_PAPER_EXAMS`                     | để trống ở v1.0 (ẩn bài kiểm tra giấy); `on` ở v1.1 khi phát hành app giảng viên |
    | `NEXT_PUBLIC_GAMES`, `NEXT_PUBLIC_EXAM_ROOMS` | để trống ở v1.0 (ẩn Trò chơi, Phòng thi); `on` ở v1.1                            |
 
