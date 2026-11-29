@@ -45,7 +45,7 @@ Staging tự deploy từ `main`: merge vào `main`, CI xanh thì `deploy-staging
 | Việc                                            | Khi chưa có thì                                                                                                                                                  | Hướng dẫn                        |
 | ----------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------------------------------- |
 | SMTP riêng, Rate Limits và mẫu email tiếng Việt | Supabase gửi bằng SMTP mặc định: vài email mỗi giờ, chỉ tới email thành viên tổ chức Supabase, mẫu tiếng Anh. Kích hoạt hay mời sinh viên thật không tới hộp thư | `docs/operations/email.md`       |
-| `GEMINI_API_KEY` (gói trả phí) trên Render      | Quiz bật Công khai vào hàng chờ cho quản trị nền tảng duyệt tay; câu tự luận chuyển sang "Cần chấm tay"                                                          | ADR-0007                         |
+| `GEMINI_API_KEY` (gói miễn phí) trên Render     | Quiz bật Công khai vào hàng chờ cho quản trị nền tảng duyệt tay; câu tự luận chuyển sang "Cần chấm tay"                                                          | Mục 1.3 bước 5, mục 4            |
 | Cloudflare Turnstile (Vercel và Supabase)       | Đăng nhập, đăng ký, quên mật khẩu không có CAPTCHA                                                                                                               | `docs/operations/runbook.md` 8.2 |
 | Sentry DSN (Render và Vercel)                   | Không theo dõi lỗi; chỉ có log Render và log Supabase                                                                                                            | Mục 1.3, 1.4                     |
 | Render gói không ngủ (API và Key Value)         | `health-check` giữ API thức nhưng không bảo đảm; không đủ cho đo tải và buổi thử                                                                                 | Mục 1.3 bước 3                   |
@@ -84,18 +84,19 @@ Merge PR thêm workflow này (hoặc chạy **Actions → deploy-staging → Run
 4. **Health Check Path:** `/api/v1/health`. **Auto-Deploy:** tắt (workflow gọi Deploy Hook).
 5. **Environment:**
 
-   | Biến                  | Giá trị                                                                 |
-   | --------------------- | ----------------------------------------------------------------------- |
-   | `NODE_ENV`            | `production`                                                            |
-   | `WEB_ORIGIN`          | địa chỉ web staging trên Vercel (nhiều địa chỉ cách nhau bằng dấu phẩy) |
-   | `DATABASE_URL`        | Transaction pooler (cổng 6543) của staging                              |
-   | `SUPABASE_URL`        | `https://<ref>.supabase.co` của staging                                 |
-   | `SUPABASE_SECRET_KEY` | khoá `sb_secret_…` của staging                                          |
-   | `SUPABASE_JWKS_URL`   | `https://<ref>.supabase.co/auth/v1/.well-known/jwks.json`               |
-   | `REDIS_URL`           | Internal URL của Render Key Value (mục 1.3b)                            |
-   | `TRUST_PROXY`         | `1` (lấy IP thật sau proxy của Render để giới hạn tần suất)             |
-   | `SENTRY_DSN`          | DSN dự án `aquora-api` trên Sentry (bỏ trống thì tắt)                   |
-   | `SENTRY_ENVIRONMENT`  | `staging`                                                               |
+   | Biến                  | Giá trị                                                                                               |
+   | --------------------- | ----------------------------------------------------------------------------------------------------- |
+   | `NODE_ENV`            | `production`                                                                                          |
+   | `WEB_ORIGIN`          | địa chỉ web staging trên Vercel (nhiều địa chỉ cách nhau bằng dấu phẩy)                               |
+   | `DATABASE_URL`        | Transaction pooler (cổng 6543) của staging                                                            |
+   | `SUPABASE_URL`        | `https://<ref>.supabase.co` của staging                                                               |
+   | `SUPABASE_SECRET_KEY` | khoá `sb_secret_…` của staging                                                                        |
+   | `SUPABASE_JWKS_URL`   | `https://<ref>.supabase.co/auth/v1/.well-known/jwks.json`                                             |
+   | `REDIS_URL`           | Internal URL của Render Key Value (mục 1.3b)                                                          |
+   | `TRUST_PROXY`         | `1` (lấy IP thật sau proxy của Render để giới hạn tần suất)                                           |
+   | `SENTRY_DSN`          | DSN dự án `aquora-api` trên Sentry (bỏ trống thì tắt)                                                 |
+   | `SENTRY_ENVIRONMENT`  | `staging`                                                                                             |
+   | `GEMINI_API_KEY`      | khoá Gemini API, dùng gói miễn phí được vì staging chỉ có dữ liệu mẫu (ADR-0007); bỏ trống thì tắt AI |
 
    Không đặt `AUTH_DEV_BYPASS` (API từ chối khởi động nếu bật ở production). `PORT` do Render tự đặt.
 
@@ -163,3 +164,4 @@ Quay API về commit cũ không đụng database: commit cũ không có migratio
 - `NEXT_PUBLIC_API_URL` trên Vercel phải có tiền tố `/api/v1` (ví dụ `https://aquora-api-staging.onrender.com/api/v1`), giống `apps/web/.env.example`.
 - Email kích hoạt do Supabase Auth gửi (mẫu "Invite user"); chưa có SMTP riêng thì email không tới người ngoài tổ chức Supabase (xem "Hiện trạng").
 - Render gói free tự ngủ; đo tải và buổi thử phải dùng gói không ngủ.
+- Gemini gói miễn phí (Unpaid Services): Google được dùng nội dung gửi đi để cải thiện sản phẩm, nên chỉ thử bằng quiz và ảnh bài mẫu, không đưa bài làm thật lên staging. Hạn mức lượt gọi mỗi phút thấp: chấm nhiều câu cùng lúc có thể gặp lỗi 429, API thử lại 2 lần rồi chuyển câu sang "Cần chấm tay".
