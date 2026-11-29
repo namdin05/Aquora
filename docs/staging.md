@@ -71,6 +71,7 @@ Thứ tự quan trọng vì mỗi bước cần địa chỉ của bước trư�
 
 4. **Authentication → URL Configuration** (sau khi có địa chỉ Vercel ở 1.4): Site URL là địa chỉ web staging, thêm `https://<địa chỉ web staging>/**` vào Redirect URLs.
 5. SMTP mặc định của Supabase chỉ gửi vài email mỗi giờ và chỉ tới email của thành viên tổ chức Supabase; mẫu email chỉ sửa được sau khi bật SMTP riêng. Buổi thử dùng tài khoản tạo sẵn bằng seed; cần gửi tới người khác thì cấu hình SMTP riêng ở **Authentication → Emails → SMTP Settings** theo `docs/operations/email.md`.
+6. **Storage → New bucket**: tên `paper-sheets`, **tắt Public bucket**, giới hạn kích thước tệp 5 MB, MIME `image/jpeg`. Ảnh phiếu trắc nghiệm và tự luận lưu ở đây ([backend/paper-exams.md](backend/paper-exams.md) mục 5); chưa có bucket thì gửi ảnh trang phiếu trả `503 FILE_STORAGE_UNAVAILABLE`.
 
 ### 1.2 Image đầu tiên
 
