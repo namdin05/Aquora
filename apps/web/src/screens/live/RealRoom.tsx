@@ -18,6 +18,7 @@ import {
   IllCertificate,
   IllOffline,
   IllRaiseHand,
+  RankMark,
   Stat,
   StatusBadge,
   toast,
@@ -519,7 +520,9 @@ function FinalResult({
                   aria-current={mine ? 'true' : undefined}
                   style={mine ? { background: 'var(--primary-bg)' } : undefined}
                 >
-                  <td className="num">{row.rank}</td>
+                  <td className="num">
+                    <RankMark rank={row.rank} />
+                  </td>
                   <td className="md">
                     <span
                       style={{
