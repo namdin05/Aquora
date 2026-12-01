@@ -3,7 +3,14 @@
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from '@/lib/router';
 import { TriangleAlert } from 'lucide-react';
-import { Avatar, avatarFor, Button, Ic, IllPaperBoat } from '../../ui';
+import {
+  Avatar,
+  avatarFor,
+  Button,
+  Ic,
+  IllPaperBoat,
+  Wordmark,
+} from '../../ui';
 import { useIsMobile } from '../../mock/demo';
 import type { LiveRoomLookup } from '@aquora/contracts';
 import { api, errorMessage, isApiError } from '../../lib/api';
@@ -204,9 +211,7 @@ export function Landing() {
               padding: '24px 0 8px',
             }}
           >
-            <span className="h2" style={{ color: 'var(--primary)' }}>
-              Aquora
-            </span>
+            <Wordmark size={22} />
             <span className="sm muted">{t('landing.tagline')}</span>
           </div>
           <div className="field">
@@ -291,8 +296,7 @@ export function Landing() {
           background: 'var(--bg)',
         }}
       >
-        <LogoMark />
-        <span className="h2">Aquora</span>
+        <LogoMark wordmark={22} />
         <span style={{ flex: 1 }} />
         <LanguageSwitch compact />
         <ThemeSwitch compact />

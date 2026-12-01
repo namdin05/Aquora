@@ -56,10 +56,7 @@ export function PublicShell({
             color: 'var(--ink)',
           }}
         >
-          <LogoMark />
-          <span className="h3" style={{ fontSize: 20 }}>
-            Aquora
-          </span>
+          <LogoMark wordmark={20} />
         </Link>
         {nav && (
           <span
