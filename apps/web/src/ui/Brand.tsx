@@ -102,7 +102,7 @@ const WORD_WAVE =
  * "Aquora" từ nhãn của khung ngoài, phần vẽ bên trong ẩn.
  */
 export function Wordmark({ size = 20 }: { size?: number }) {
-  const height = Math.round(size * 1.15 * 10) / 10;
+  const height = Math.round(size * 1.15);
   const width = Math.round(((height * 168) / 62) * 10) / 10;
   const letters = LETTERS.map((d) => <path key={d} d={d} />);
   return (

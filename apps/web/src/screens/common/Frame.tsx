@@ -21,8 +21,8 @@ export function Frame({
   width = 440,
   art,
 }: {
-  /** Tên trang trên thanh tiêu đề mobile. */
-  title: string;
+  /** Tên trang trên thanh tiêu đề mobile (chuỗi, hoặc `Wordmark` ở trang chỉ mang tên Aquora). */
+  title: React.ReactNode;
   /** Hiện khối "Aquora · Quiz cho lớp học" (trang vào tài khoản). */
   brand?: boolean;
   children: React.ReactNode;
