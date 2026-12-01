@@ -1,6 +1,10 @@
 import type { Mode } from './mock/types';
 
-/** Các mục của trang Cài đặt, mỗi mục một đường dẫn `/settings/<mục>`. `/account` cũ chuyển sang mục `account`. */
+/**
+ * Các mục của hộp Cài đặt. Thêm `?settings=<mục>` vào bất kỳ đường dẫn nào để mở hộp ở mục đó;
+ * `/account` cũ chuyển hướng sang `/?settings=account` (next.config.js).
+ */
+export const SETTINGS_PARAM = 'settings';
 export const SETTINGS_SECTIONS = [
   'account',
   'appearance',
@@ -30,7 +34,9 @@ export const P = {
   forbidden: '/forbidden', // C-06
   forbiddenRole: '/forbidden?type=role', // C-06: trang thuộc giao diện khác
   forbiddenOrg: '/forbidden?type=org', // C-06: lớp, giao bài, Người học chỉ có trong tổ chức
-  settings: (section: SettingsSection = 'account') => `/settings/${section}`, // C-07 Cài đặt (thay trang Tài khoản)
+  // C-07 Cài đặt là hộp thoại, không phải trang: liên kết này mở trang vào kèm hộp Cài đặt ở mục cho trước.
+  settings: (section: SettingsSection = 'account') =>
+    `/?${SETTINGS_PARAM}=${section}`,
   platform: '/platform', // Quản trị nền tảng: hàng chờ duyệt, báo cáo (F52)
   platformQuiz: (id: string) => `/platform/quizzes/${id}`, // Quản trị nền tảng: xem, quyết định một quiz
   notifications: '/notifications', // N-01

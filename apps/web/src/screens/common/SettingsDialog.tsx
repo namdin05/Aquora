@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { Link, useNavigate } from '@/lib/router';
+import { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
+import { useNavigate } from '@/lib/router';
 import {
   KeyRound,
   Languages,
@@ -9,6 +10,7 @@ import {
   ShieldCheck,
   SunMoon,
   User,
+  X,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -39,8 +41,15 @@ import { preferences } from '../../lib/i18n/messages/preferences';
 import { useApiQuery } from '../../lib/query';
 import { useMe, useSession } from '../../lib/session';
 import { useIsMobile } from '../../mock/demo';
-import { P, SETTINGS_SECTIONS, type SettingsSection } from '../../routes';
-import { LearnerShell, TeacherShell } from '../../shells';
+import { aUi } from '../../lib/i18n/messages/a-ui';
+import { useSettingsDialog } from '../../lib/settingsDialog';
+import {
+  P,
+  SETTINGS_PARAM,
+  SETTINGS_SECTIONS,
+  isSettingsSection,
+  type SettingsSection,
+} from '../../routes';
 import { AccountPrivacyControls } from './AccountPrivacyControls';
 
 /** Nhãn vai trò trong tổ chức; dịch lúc gọi (trong lúc vẽ hay trong toast). */
@@ -54,115 +63,219 @@ const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
 };
 
 /**
- * C-07 Cài đặt (thay trang Tài khoản cũ): danh sách mục bên trái, mỗi mục một đường dẫn `/settings/<mục>`
- * (Tài khoản, Giao diện, Ngôn ngữ, Quyền riêng tư). Dưới 1024px danh sách thành hàng tab cuộn ngang.
- * Khung theo giao diện đang dùng (Giáo viên, Quản trị tổ chức dùng TeacherShell; Người học dùng LearnerShell).
+ * C-07 Cài đặt (thay trang Tài khoản cũ): hộp thoại dùng chung cho mọi vai trò, gắn một lần ở Providers.
+ * Danh sách mục bên trái (Tài khoản, Giao diện, Ngôn ngữ, Quyền riêng tư); dưới 768px hộp phủ cả màn hình
+ * và các mục thành hàng tab cuộn ngang. Mở bằng `useSettingsDialog().open(mục)` hoặc `?settings=<mục>`.
  */
-export function SettingsPage({ section }: { section: SettingsSection }) {
-  const mode = useSession((s) => s.mode);
-  const t = useT(aAccount);
-  const body = (
-    <SettingsLayout section={section}>
-      <SectionBody section={section} />
-    </SettingsLayout>
-  );
-  if (mode === 'learner')
-    return (
-      <LearnerShell title={t('settings.title')} active="settings">
-        {body}
-      </LearnerShell>
-    );
-  return (
-    <TeacherShell
-      title={t('settings.title')}
-      sub={t('settings.sub')}
-      active="settings"
-    >
-      {body}
-    </TeacherShell>
-  );
+export function SettingsDialog() {
+  const section = useSettingsDialog((s) => s.section);
+  const close = useSettingsDialog((s) => s.close);
+  const status = useSession((s) => s.status);
+  useOpenFromUrl();
+  // Đăng xuất (hay xoá tài khoản) khi hộp đang mở: đóng hộp.
+  useEffect(() => {
+    if (section && status === 'anonymous') close();
+  }, [section, status, close]);
+  if (!section || status === 'anonymous') return null;
+  return <SettingsModal section={section} />;
 }
 
-function SettingsLayout({
-  section,
-  children,
-}: {
-  section: SettingsSection;
-  children: React.ReactNode;
-}) {
+/** `?settings=<mục>` trên đường dẫn: mở hộp rồi bỏ tham số khỏi URL; chưa đăng nhập thì sang đăng nhập rồi quay lại. */
+function useOpenFromUrl() {
+  const pathname = usePathname();
+  const status = useSession((s) => s.status);
+  const open = useSettingsDialog((s) => s.open);
+  const nav = useNavigate();
+  // useNavigate trả hàm mới mỗi lần vẽ: giữ trong ref để effect chỉ chạy khi đổi trang hay trạng thái đăng nhập.
+  const navRef = useRef(nav);
+  navRef.current = nav;
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const value = params.get(SETTINGS_PARAM);
+    if (value === null || status === 'loading') return;
+    if (status === 'anonymous') {
+      navRef.current(P.login(pathname + window.location.search), {
+        replace: true,
+      });
+      return;
+    }
+    params.delete(SETTINGS_PARAM);
+    const rest = params.toString();
+    navRef.current(pathname + (rest ? `?${rest}` : '') + window.location.hash, {
+      replace: true,
+    });
+    open(isSettingsSection(value) ? value : 'account');
+  }, [pathname, status, open]);
+}
+
+function SettingsModal({ section }: { section: SettingsSection }) {
   const t = useT(aAccount);
-  const mobile = useIsMobile();
-  const content = (
+  const tu = useT(aUi);
+  const open = useSettingsDialog((s) => s.open);
+  const close = useSettingsDialog((s) => s.close);
+  const mobile = useIsMobile(768);
+  const pathname = usePathname();
+  const startPath = useRef(pathname);
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const prev = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>('[aria-current="true"]')?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      // Hộp con (chọn tổ chức) tự đóng bằng Escape: chỉ đóng Cài đặt khi không còn hộp nào khác mở.
+      if (
+        e.key === 'Escape' &&
+        document.querySelectorAll('[role="dialog"]').length === 1
+      )
+        close();
+    };
+    window.addEventListener('keydown', onKey);
+    return () => {
+      window.removeEventListener('keydown', onKey);
+      prev?.focus?.();
+    };
+  }, [close]);
+  // Bấm liên kết trong hộp (Đổi mật khẩu, Xem lời mời) thì sang trang khác: đóng hộp.
+  useEffect(() => {
+    if (pathname !== startPath.current) close();
+  }, [pathname, close]);
+
+  const label = (id: SettingsSection) => t(`settings.section.${id}`);
+  // Vùng cuộn không phải flex: để các thẻ bên trong giữ chiều cao thật, không bị co lại rồi tự hiện thanh cuộn.
+  const body = (
     <div
       style={{
-        maxWidth: 760,
+        flex: 1,
+        minHeight: 0,
         minWidth: 0,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 20,
+        overflowY: 'auto',
+        padding: mobile ? '4px 16px 24px' : '4px 24px 24px',
       }}
     >
-      {children}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        <SectionBody section={section} />
+      </div>
     </div>
   );
-  if (mobile)
-    return (
-      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-        {/* Màn hẹp: hàng tab cuộn ngang thay vì tràn khỏi trang. */}
-        <nav
-          aria-label={t('settings.navLabel')}
-          style={{ overflowX: 'auto', maxWidth: '100%' }}
-        >
-          <div className="tabs">
-            {SETTINGS_SECTIONS.map((id) => (
-              <Link
-                key={id}
-                to={P.settings(id)}
-                replace
-                className={`tab ${id === section ? 'tab-active' : ''}`}
-                aria-current={id === section ? 'page' : undefined}
-              >
-                {t(`settings.section.${id}`)}
-              </Link>
-            ))}
-          </div>
-        </nav>
-        {content}
-      </div>
-    );
   return (
     <div
-      style={{
-        display: 'grid',
-        gridTemplateColumns: '208px minmax(0, 1fr)',
-        gap: 28,
-        alignItems: 'start',
+      className="scrim-fixed"
+      style={mobile ? { padding: 0 } : undefined}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) close();
       }}
     >
-      <nav
-        aria-label={t('settings.navLabel')}
+      <div
+        ref={ref}
+        className="card aq"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="settings-title"
         style={{
+          width: '100%',
+          maxWidth: mobile ? undefined : 880,
+          height: mobile ? '100%' : 'min(680px, 92vh)',
+          borderRadius: mobile ? 0 : undefined,
+          padding: 0,
           display: 'flex',
           flexDirection: 'column',
-          gap: 2,
-          position: 'sticky',
-          top: 16,
+          overflow: 'hidden',
         }}
       >
-        {SETTINGS_SECTIONS.map((id) => (
-          <Link
-            key={id}
-            to={P.settings(id)}
-            replace
-            className={`navitem ${id === section ? 'navitem-active' : ''}`}
-            aria-current={id === section ? 'page' : undefined}
+        <header
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'flex-start',
+            gap: 12,
+            padding: mobile ? '16px 16px 12px' : '20px 24px 16px',
+          }}
+        >
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <h2 id="settings-title" className="h2">
+              {t('settings.title')}
+            </h2>
+            {!mobile && <p className="sm muted">{t('settings.sub')}</p>}
+          </div>
+          <button
+            type="button"
+            aria-label={tu('layout.close')}
+            onClick={close}
+            className="btn btn-ghost btn-icon btn-sm"
           >
-            <Ic i={SECTION_ICONS[id]} size={18} />
-            {t(`settings.section.${id}`)}
-          </Link>
-        ))}
-      </nav>
-      {content}
+            <Ic i={X} size={18} />
+          </button>
+        </header>
+        {mobile ? (
+          <>
+            {/* Màn hẹp: hàng tab cuộn ngang thay vì tràn khỏi hộp. */}
+            <nav
+              aria-label={t('settings.navLabel')}
+              style={{
+                overflowX: 'auto',
+                maxWidth: '100%',
+                flex: 'none',
+                padding: '0 16px 12px',
+              }}
+            >
+              <div className="tabs">
+                {SETTINGS_SECTIONS.map((id) => (
+                  <button
+                    key={id}
+                    type="button"
+                    className={`tab ${id === section ? 'tab-active' : ''}`}
+                    aria-current={id === section ? 'true' : undefined}
+                    onClick={() => open(id)}
+                  >
+                    {label(id)}
+                  </button>
+                ))}
+              </div>
+            </nav>
+            {body}
+          </>
+        ) : (
+          <div
+            style={{
+              flex: 1,
+              minHeight: 0,
+              display: 'grid',
+              gridTemplateColumns: '208px minmax(0, 1fr)',
+            }}
+          >
+            <nav
+              aria-label={t('settings.navLabel')}
+              style={{
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 2,
+                padding: '4px 12px 24px 16px',
+                borderRight: '1px solid var(--border)',
+              }}
+            >
+              {SETTINGS_SECTIONS.map((id) => (
+                <button
+                  key={id}
+                  type="button"
+                  className={`navitem ${id === section ? 'navitem-active' : ''}`}
+                  aria-current={id === section ? 'true' : undefined}
+                  style={{
+                    width: '100%',
+                    border: 0,
+                    background: id === section ? undefined : 'transparent',
+                    cursor: 'pointer',
+                    fontFamily: 'inherit',
+                  }}
+                  onClick={() => open(id)}
+                >
+                  <Ic i={SECTION_ICONS[id]} size={18} />
+                  {label(id)}
+                </button>
+              ))}
+            </nav>
+            {body}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

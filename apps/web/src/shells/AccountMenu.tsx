@@ -22,6 +22,7 @@ import {
   useSession,
 } from '../lib/session';
 import { P, homeFor } from '../routes';
+import { useSettingsDialog } from '../lib/settingsDialog';
 import { modeLabel } from './WorkspaceLinks';
 import { useT } from '../lib/i18n';
 import { aShell } from '../lib/i18n/messages/a-shell';
@@ -45,6 +46,7 @@ export function AccountMenu({
   const setMode = useSession((s) => s.setMode);
   const signOut = useSession((s) => s.signOut);
   const nav = useNavigate();
+  const openSettings = useSettingsDialog((s) => s.open);
   const [open, setOpen] = useState(false);
   const t = useT(aShell);
   const th = useT(gHelp);
@@ -96,7 +98,7 @@ export function AccountMenu({
         >
           {isPersonalAuthor(me) &&
             item(t('menu.activities'), Play, () => nav(P.activities))}
-          {item(t('menu.settings'), Settings, () => nav(P.settings()))}
+          {item(t('menu.settings'), Settings, () => openSettings())}
           {item(th('menu'), LifeBuoy, () =>
             nav(P.help(mode === 'learner' ? 'learner' : 'teacher')),
           )}

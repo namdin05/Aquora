@@ -39,8 +39,7 @@ export type TeacherNavId =
   | 'games'
   | 'examRooms'
   | 'members'
-  | 'platform'
-  | 'settings';
+  | 'platform';
 
 export type TeacherNav = TeacherNavId;
 
@@ -50,7 +49,7 @@ const navId = (n: TeacherNav): TeacherNavId => n;
  * Teacher workspace (≥1024): thanh bên 256px, nội dung một cột rộng tối đa 1120px. Thanh bên có nhóm "Lớp của tôi"
  * (từng lớp đang dùng) và thu gọn được thành dải icon 76px, nhớ lựa chọn trên máy.
  * `role="admin"` là khung Quản trị tổ chức: màu tím, menu chỉ có quản lý thành viên.
- * Bỏ trống `role` thì theo giao diện đang dùng (màn chung như Cài đặt, Thông báo). Bỏ trống `active` khi trang
+ * Bỏ trống `role` thì theo giao diện đang dùng (màn chung như Thông báo). Bỏ trống `active` khi trang
  * không ứng với mục nào của thanh bên (Thông báo).
  */
 export function TeacherShell({
