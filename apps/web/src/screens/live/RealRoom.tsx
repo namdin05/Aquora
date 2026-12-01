@@ -16,8 +16,10 @@ import {
   Dialog,
   IllCeilingFan,
   IllCertificate,
+  IllIcedTea,
   IllOffline,
-  IllRaiseHand,
+  IllSchoolBag,
+  IllSchoolDrum,
   RankMark,
   Stat,
   StatusBadge,
@@ -349,6 +351,7 @@ export default function RealRoom() {
         )}
         {state.kicked ? (
           <>
+            <IllSchoolBag size={120} />
             <h1>{t('room.kickedTitle')}</h1>
             <p>{t('room.kickedText')}</p>
             <Button to={P.joinRoom(room?.pin)}>{t('room.rejoin')}</Button>
@@ -370,7 +373,7 @@ export default function RealRoom() {
           <>
             {state.participant.finished ? (
               <>
-                <IllCeilingFan size={104} />
+                <IllIcedTea size={120} />
                 <h1>
                   {t('room.finishedTitle', { count: state.questionCount })}
                 </h1>
@@ -404,12 +407,15 @@ export default function RealRoom() {
                     />
                     {state.participant.answeredCurrent && (
                       <>
-                        <IllRaiseHand size={104} />
+                        <IllIcedTea size={120} />
                         <p>{t('room.answerRecorded')}</p>
                       </>
                     )}
                     {!state.participant.answeredCurrent && seconds === 0 && (
-                      <p role="status">{t('room.questionExpired')}</p>
+                      <>
+                        <IllSchoolDrum size={120} />
+                        <p role="status">{t('room.questionExpired')}</p>
+                      </>
                     )}
                   </>
                 ) : (
