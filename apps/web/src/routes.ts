@@ -1,5 +1,16 @@
 import type { Mode } from './mock/types';
 
+/** Các mục của trang Cài đặt, mỗi mục một đường dẫn `/settings/<mục>`. `/account` cũ chuyển sang mục `account`. */
+export const SETTINGS_SECTIONS = [
+  'account',
+  'appearance',
+  'language',
+  'privacy',
+] as const;
+export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
+export const isSettingsSection = (v: string): v is SettingsSection =>
+  (SETTINGS_SECTIONS as readonly string[]).includes(v);
+
 /**
  * Đường dẫn dùng chung. Mọi liên kết trong app đi qua đây để không lệch giữa các màn hình.
  * URL viết bằng tiếng Anh; mã màn hình (C-01, T-05, …) theo docs/design/02 §4.
@@ -19,7 +30,7 @@ export const P = {
   forbidden: '/forbidden', // C-06
   forbiddenRole: '/forbidden?type=role', // C-06: trang thuộc giao diện khác
   forbiddenOrg: '/forbidden?type=org', // C-06: lớp, giao bài, Người học chỉ có trong tổ chức
-  account: '/account', // C-07
+  settings: (section: SettingsSection = 'account') => `/settings/${section}`, // C-07 Cài đặt (thay trang Tài khoản)
   platform: '/platform', // Quản trị nền tảng: hàng chờ duyệt, báo cáo (F52)
   platformQuiz: (id: string) => `/platform/quizzes/${id}`, // Quản trị nền tảng: xem, quyết định một quiz
   notifications: '/notifications', // N-01

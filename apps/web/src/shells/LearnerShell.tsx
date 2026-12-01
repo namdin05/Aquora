@@ -1,7 +1,14 @@
 'use client';
 
 import { Link, useLocation } from '@/lib/router';
-import { GraduationCap, History, House, KeyRound, User } from 'lucide-react';
+import {
+  GraduationCap,
+  History,
+  House,
+  KeyRound,
+  Settings,
+  type LucideIcon,
+} from 'lucide-react';
 import { Ic } from '../ui/Ic';
 import { RoleBadge, type Role } from '../ui/Badge';
 import { P } from '../routes';
@@ -12,17 +19,17 @@ import { useT } from '../lib/i18n';
 import { aShell } from '../lib/i18n/messages/a-shell';
 
 /** Mục thanh bên Người học. */
-export type LearnerNavId = 'home' | 'grades' | 'history' | 'account';
+export type LearnerNavId = 'home' | 'grades' | 'history' | 'settings';
 
 export type LearnerNav = LearnerNavId;
 
 const navId = (n: LearnerNav): LearnerNavId => n;
 
-const NAV: { id: LearnerNavId; icon: typeof User; to: string }[] = [
+const NAV: { id: LearnerNavId; icon: LucideIcon; to: string }[] = [
   { id: 'home', icon: House, to: P.learnerHome },
   { id: 'grades', icon: GraduationCap, to: P.myGrades },
   { id: 'history', icon: History, to: P.history },
-  { id: 'account', icon: User, to: P.account },
+  { id: 'settings', icon: Settings, to: P.settings() },
 ];
 
 type Props = {
@@ -234,8 +241,8 @@ export function LearnerShell({
             <RoleBadge role={role} />
           </div>
           <span className="navlabel">{t('learnerNav.group')}</span>
-          {/* Tài khoản đã có trong menu người dùng ở chân thanh bên; tab Tài khoản chỉ giữ ở thanh dưới (mobile). */}
-          {NAV.filter((n) => n.id !== 'account').map((n) => (
+          {/* Cài đặt đã có trong menu người dùng ở chân thanh bên; tab Cài đặt chỉ giữ ở thanh dưới (mobile). */}
+          {NAV.filter((n) => n.id !== 'settings').map((n) => (
             <Link
               key={n.id}
               to={n.to}

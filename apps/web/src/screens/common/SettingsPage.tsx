@@ -1,14 +1,23 @@
 'use client';
 
 import { useEffect, useState } from 'react';
-import { useNavigate } from '@/lib/router';
-import { KeyRound, LogOut } from 'lucide-react';
+import { Link, useNavigate } from '@/lib/router';
+import {
+  KeyRound,
+  Languages,
+  LogOut,
+  ShieldCheck,
+  SunMoon,
+  User,
+  type LucideIcon,
+} from 'lucide-react';
 import {
   Badge,
   Button,
   Card,
   Dialog,
   ErrorState,
+  Ic,
   Notice,
   Radio,
   Skel,
@@ -29,49 +38,220 @@ import { aAccount } from '../../lib/i18n/messages/a-account';
 import { preferences } from '../../lib/i18n/messages/preferences';
 import { useApiQuery } from '../../lib/query';
 import { useMe, useSession } from '../../lib/session';
-import { P } from '../../routes';
+import { useIsMobile } from '../../mock/demo';
+import { P, SETTINGS_SECTIONS, type SettingsSection } from '../../routes';
 import { LearnerShell, TeacherShell } from '../../shells';
 import { AccountPrivacyControls } from './AccountPrivacyControls';
 
 /** Nhãn vai trò trong tổ chức; dịch lúc gọi (trong lúc vẽ hay trong toast). */
 const orgRoleLabel = (role: OrgRole) => tr(aAccount, `account.orgRole.${role}`);
 
-/** C-07 Tài khoản: hồ sơ, tổ chức đang làm việc, đăng xuất. Khung theo giao diện đang dùng (Giáo viên / Người học). */
-export function AccountPage() {
+const SECTION_ICONS: Record<SettingsSection, LucideIcon> = {
+  account: User,
+  appearance: SunMoon,
+  language: Languages,
+  privacy: ShieldCheck,
+};
+
+/**
+ * C-07 Cài đặt (thay trang Tài khoản cũ): danh sách mục bên trái, mỗi mục một đường dẫn `/settings/<mục>`
+ * (Tài khoản, Giao diện, Ngôn ngữ, Quyền riêng tư). Dưới 1024px danh sách thành hàng tab cuộn ngang.
+ * Khung theo giao diện đang dùng (Giáo viên, Quản trị tổ chức dùng TeacherShell; Người học dùng LearnerShell).
+ */
+export function SettingsPage({ section }: { section: SettingsSection }) {
   const mode = useSession((s) => s.mode);
-  const status = useSession((s) => s.status);
-  const load = useSession((s) => s.load);
-  const me = useMe();
   const t = useT(aAccount);
-  const loading = !me && status !== 'error';
-  const body = me ? (
-    <AccountBody me={me} />
-  ) : status === 'error' ? (
-    <div style={{ maxWidth: 760 }}>
-      <ErrorState
-        title={t('account.loadFailedTitle')}
-        text={t('account.loadFailedText')}
-        onRetry={() => void load()}
-      />
-    </div>
-  ) : (
-    <LoadingCard />
+  const body = (
+    <SettingsLayout section={section}>
+      <SectionBody section={section} />
+    </SettingsLayout>
   );
   if (mode === 'learner')
     return (
-      <LearnerShell title={t('account.title')} active="account">
+      <LearnerShell title={t('settings.title')} active="settings">
         {body}
       </LearnerShell>
     );
   return (
     <TeacherShell
-      title={t('account.title')}
-      sub={loading ? t('account.loading') : t('account.sub')}
-      active="account"
+      title={t('settings.title')}
+      sub={t('settings.sub')}
+      active="settings"
     >
       {body}
     </TeacherShell>
   );
+}
+
+function SettingsLayout({
+  section,
+  children,
+}: {
+  section: SettingsSection;
+  children: React.ReactNode;
+}) {
+  const t = useT(aAccount);
+  const mobile = useIsMobile();
+  const content = (
+    <div
+      style={{
+        maxWidth: 760,
+        minWidth: 0,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 20,
+      }}
+    >
+      {children}
+    </div>
+  );
+  if (mobile)
+    return (
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+        {/* Màn hẹp: hàng tab cuộn ngang thay vì tràn khỏi trang. */}
+        <nav
+          aria-label={t('settings.navLabel')}
+          style={{ overflowX: 'auto', maxWidth: '100%' }}
+        >
+          <div className="tabs">
+            {SETTINGS_SECTIONS.map((id) => (
+              <Link
+                key={id}
+                to={P.settings(id)}
+                replace
+                className={`tab ${id === section ? 'tab-active' : ''}`}
+                aria-current={id === section ? 'page' : undefined}
+              >
+                {t(`settings.section.${id}`)}
+              </Link>
+            ))}
+          </div>
+        </nav>
+        {content}
+      </div>
+    );
+  return (
+    <div
+      style={{
+        display: 'grid',
+        gridTemplateColumns: '208px minmax(0, 1fr)',
+        gap: 28,
+        alignItems: 'start',
+      }}
+    >
+      <nav
+        aria-label={t('settings.navLabel')}
+        style={{
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 2,
+          position: 'sticky',
+          top: 16,
+        }}
+      >
+        {SETTINGS_SECTIONS.map((id) => (
+          <Link
+            key={id}
+            to={P.settings(id)}
+            replace
+            className={`navitem ${id === section ? 'navitem-active' : ''}`}
+            aria-current={id === section ? 'page' : undefined}
+          >
+            <Ic i={SECTION_ICONS[id]} size={18} />
+            {t(`settings.section.${id}`)}
+          </Link>
+        ))}
+      </nav>
+      {content}
+    </div>
+  );
+}
+
+function SectionBody({ section }: { section: SettingsSection }) {
+  const t = useT(aAccount);
+  const tp = useT(preferences);
+  // Giao diện và ngôn ngữ không cần hồ sơ: đổi ngay trên máy, ThemeSwitch/LanguageSwitch tự lưu lên tài khoản.
+  if (section === 'appearance')
+    return (
+      <PreferenceCard
+        title={tp('theme.label')}
+        intro={t('settings.appearanceIntro')}
+        hint={tp('theme.hint')}
+      >
+        <ThemeSwitch />
+      </PreferenceCard>
+    );
+  if (section === 'language')
+    return (
+      <PreferenceCard
+        title={tp('language.label')}
+        intro={t('settings.languageIntro')}
+        hint={tp('language.hint')}
+      >
+        <LanguageSwitch />
+      </PreferenceCard>
+    );
+  return (
+    <WithMe>
+      {(me) =>
+        section === 'privacy' ? (
+          <AccountPrivacyControls email={me.email} />
+        ) : (
+          <AccountBody me={me} />
+        )
+      }
+    </WithMe>
+  );
+}
+
+function PreferenceCard({
+  title,
+  intro,
+  hint,
+  children,
+}: {
+  title: string;
+  intro: string;
+  hint: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <Card
+      style={{
+        padding: 20,
+        display: 'flex',
+        flexDirection: 'column',
+        gap: 12,
+      }}
+    >
+      <h2 className="h3">{title}</h2>
+      <p className="sm muted">{intro}</p>
+      {children}
+      <p className="cap muted">{hint}</p>
+    </Card>
+  );
+}
+
+/** Mục cần hồ sơ (Tài khoản, Quyền riêng tư): chờ tải, báo lỗi có Thử lại. */
+function WithMe({
+  children,
+}: {
+  children: (me: MeResponse) => React.ReactNode;
+}) {
+  const status = useSession((s) => s.status);
+  const load = useSession((s) => s.load);
+  const me = useMe();
+  const t = useT(aAccount);
+  if (me) return children(me);
+  if (status === 'error')
+    return (
+      <ErrorState
+        title={t('account.loadFailedTitle')}
+        text={t('account.loadFailedText')}
+        onRetry={() => void load()}
+      />
+    );
+  return <LoadingCard />;
 }
 
 function LoadingCard() {
@@ -83,7 +263,6 @@ function LoadingCard() {
         display: 'flex',
         flexDirection: 'column',
         gap: 18,
-        maxWidth: 760,
       }}
     >
       <div
@@ -108,7 +287,6 @@ function AccountBody({ me }: { me: MeResponse }) {
   const nav = useNavigate();
   const setActiveOrg = useSession((s) => s.setActiveOrg);
   const signOut = useSession((s) => s.signOut);
-  const tp = useT(preferences);
   const t = useT(aAccount);
   const tc = useT(common);
   const [name, setName] = useState(me.name);
@@ -180,14 +358,7 @@ function AccountBody({ me }: { me: MeResponse }) {
   };
 
   return (
-    <div
-      style={{
-        maxWidth: 760,
-        display: 'flex',
-        flexDirection: 'column',
-        gap: 20,
-      }}
-    >
+    <>
       {saveFailed && (
         <Notice tone="warning" title={t('account.saveFailedTitle')}>
           {t('account.saveFailedText')}
@@ -359,22 +530,6 @@ function AccountBody({ me }: { me: MeResponse }) {
           gap: 12,
         }}
       >
-        <h2 className="h3">{tp('language.label')}</h2>
-        <LanguageSwitch />
-        <p className="cap muted">{tp('language.hint')}</p>
-        <h2 className="h3">{tp('theme.label')}</h2>
-        <ThemeSwitch />
-        <p className="cap muted">{tp('theme.hint')}</p>
-      </Card>
-
-      <Card
-        style={{
-          padding: 20,
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 12,
-        }}
-      >
         <h2 className="h3">{t('account.signInSection')}</h2>
         <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
           <Button variant="secondary" icon={KeyRound} to={P.forgot}>
@@ -390,8 +545,6 @@ function AccountBody({ me }: { me: MeResponse }) {
         </div>
         <p className="cap muted">{t('account.signOutHint')}</p>
       </Card>
-
-      <AccountPrivacyControls email={me.email} />
 
       {dialog && (
         <Dialog
@@ -436,6 +589,6 @@ function AccountBody({ me }: { me: MeResponse }) {
           </div>
         </Dialog>
       )}
-    </div>
+    </>
   );
 }

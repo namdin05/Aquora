@@ -8,6 +8,7 @@ import {
   LifeBuoy,
   LogOut,
   Play,
+  Settings,
   ShieldCheck,
   User,
 } from 'lucide-react';
@@ -27,7 +28,7 @@ import { aShell } from '../lib/i18n/messages/a-shell';
 import { gHelp } from '../lib/i18n/messages/g-help';
 
 /**
- * Menu tài khoản (chuyển giao diện tài khoản được dùng, đăng xuất). Mặc định ở chân thanh bên, mở lên trên;
+ * Menu tài khoản (Cài đặt, chuyển giao diện tài khoản được dùng, đăng xuất). Mặc định ở chân thanh bên, mở lên trên;
  * `compact` dùng ở thanh trên: chỉ ảnh đại diện, mở xuống dưới, canh phải. `rail` dùng khi thanh bên thu gọn: chỉ ảnh
  * đại diện, mở lên trên, canh trái.
  */
@@ -95,7 +96,7 @@ export function AccountMenu({
         >
           {isPersonalAuthor(me) &&
             item(t('menu.activities'), Play, () => nav(P.activities))}
-          {item(t('menu.account'), User, () => nav(P.account))}
+          {item(t('menu.settings'), Settings, () => nav(P.settings()))}
           {item(th('menu'), LifeBuoy, () =>
             nav(P.help(mode === 'learner' ? 'learner' : 'teacher')),
           )}
