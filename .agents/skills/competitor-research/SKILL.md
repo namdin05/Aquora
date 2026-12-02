@@ -66,7 +66,9 @@ Ngoài góp ý, ghi lại **tính năng hoặc chế độ chơi đối thủ m�
 - Ứng viên mới ghi: tên (tiếng Việt), đối chiếu BRD (mã BR, RB hoặc mục 5.2, 5.4; không thấy thì "Chưa có BR"), trạng thái so với Aquora, đề xuất, ưu tiên gợi ý.
 - Trạng thái chỉ dùng các giá trị sẵn có, kèm màu: Đã có (green), Một phần (yellow), Mới (blue), Đã lên kế hoạch v1.1 (purple), Ngoài phạm vi v1.0 (red), Ghi nhận (neutral).
 - Trước khi ghi "Đã có", tìm trong code (`apps/api/src`, `apps/web/src`) hoặc `docs/backend/rest-api.md` để chắc tính năng có thật, không chỉ dựa vào BRD.
-- Nguyên tắc định hướng đã rút ra: Aquora chấm theo độ chính xác, không tính tốc độ, không may rủi (RB-27, RB-28). Chế độ chơi gợi ý mới phải giữ nguyên tắc này hoặc ghi rõ là xung đột BRD.
+- Live lớp và bài được giao chấm theo độ chính xác, không tính tốc độ (RB-27, RB-28). Góp ý đòi tính điểm tốc độ hay may rủi trong phần có điểm thì ghi là xung đột BRD.
+- Chế độ chơi (đã chốt 02/12/2026, mục "Hướng cho chế độ chơi (C51)" trên trang chính): chỉ dành cho tự học và chơi với bạn, không gắn live lớp, không vào bảng điểm lớp. Gắn ý tưởng chế độ chơi mới vào C51 và kiểm theo nguyên tắc của mục đó: không cướp, đổi điểm hay phá người khác, chỉ power-up tự tăng cho mình; may rủi nhẹ được phép nhưng trả lời đúng nhiều hơn phải có lợi thế rõ; phần chơi chạy chủ yếu ở web. Không sửa mục đó trừ khi chủ dự án đổi hướng.
+- Giữ nguyên mục "Làm ngay trên web" trên trang chính. Ứng viên mới chỉ cần sửa `apps/web` (không đổi schema, không thêm endpoint, không đổi quy tắc nghiệp vụ ở NestJS) thì thêm một dòng vào bảng của mục đó, sau khi đã kiểm code web.
 
 ## 6. Cập nhật trang chính
 
