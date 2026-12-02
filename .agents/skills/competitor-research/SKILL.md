@@ -72,14 +72,15 @@ Ngoài góp ý, ghi lại **tính năng hoặc chế độ chơi đối thủ m�
 
 ## 6. Cập nhật trang chính
 
-Trang chính là trang thường (classic page): đọc bản nháp đầy đủ (`getConfluenceContent`, `draft=true`, `detail=full`, HTML) để lấy `snapshotToken`, sửa trên đúng HTML vừa đọc, rồi gửi lại toàn bộ body bằng `updateConfluenceContent` kèm token. Trước khi viết HTML, đọc hướng dẫn định dạng (`getContentFormatGuide`, `toolName=updateConfluencePage`).
+Trang chính là trang thường (classic page): đọc bản nháp đầy đủ (`getConfluenceContent`, `draft=true`, `detail=full`, HTML) để lấy `snapshotToken` và `data-local-id` của từng khối. Ưu tiên sửa bằng `edits` của `updateConfluenceContent` (`replaceNode`, `insertNodeBefore`, `insertNodeAfter` theo `data-local-id`, kèm token) thay vì gửi lại toàn bộ body; trang lớn nên gửi lại toàn bộ dễ lỗi và tốn. Trước khi viết HTML, đọc hướng dẫn định dạng (`getContentFormatGuide`, `toolName=updateConfluencePage`).
 
 Thay đổi:
 
 1. Khung giới thiệu: tổng số góp ý thô và số ứng viên.
-2. Bảng ứng viên: cập nhật "Số góp ý" và "Mã góp ý thô", thêm dòng ứng viên mới, sắp lại theo số góp ý giảm dần. **Giữ nguyên** cột Jira và mọi chữ do người hoặc phiên điều phối thêm vào. Ứng viên đã có key Jira mà nay có thêm góp ý thì vẫn cập nhật số, không đổi trạng thái.
-3. Bảng so sánh và danh sách chế độ chơi: thêm tính năng mới của đối thủ (kèm link).
-4. Mục **Lịch sử cập nhật** (tạo ở cuối trang nếu chưa có): thêm một dòng ngày, số góp ý mới theo nguồn, ứng viên mới, link trang con mới, cách thu thập (quét trực tiếp hay qua tìm kiếm) và giới hạn.
+2. Bảng ứng viên: cập nhật "Số góp ý" và "Mã góp ý thô", thêm dòng ứng viên mới (không cần sắp lại thứ tự). **Giữ nguyên** cột Jira và mọi chữ do người hoặc phiên điều phối thêm vào. Ứng viên đã có key Jira mà nay có thêm góp ý thì vẫn cập nhật số, không đổi trạng thái.
+3. Giữ nguyên mục "Làm ngay trên web" (chỉ thêm dòng theo bước 5) và mục "Hướng cho chế độ chơi (C51)".
+4. Bảng so sánh và danh sách chế độ chơi: thêm tính năng mới của đối thủ (kèm link).
+5. Mục **Lịch sử cập nhật** (tạo ở cuối trang nếu chưa có): thêm một dòng ngày, số góp ý mới theo nguồn, ứng viên mới, link trang con mới, cách thu thập (quét trực tiếp hay qua tìm kiếm) và giới hạn.
 
 Sau khi cập nhật, đọc lại outline trang để chắc trang không bị hỏng.
 
