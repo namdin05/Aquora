@@ -137,7 +137,8 @@ export const cAttempt = defineMessages(
       title: 'Submit assignment?',
       review: 'Review',
       empties: 'Unanswered questions ({count}): {list}. ',
-      complete: "You've answered all {total} questions. ",
+      complete:
+        "You've answered {total, plural, one {the only question} other {all # questions}}. ",
       final:
         "You can't make changes after submitting. Submitting again only returns the same submitted state.",
     },
@@ -160,7 +161,7 @@ export const cAttempt = defineMessages(
     closed: {
       title: 'Assignment closed',
       viewResult: 'View result',
-      text: 'Your teacher closed the assignment. Your attempt was locked with {answered}/{total} questions answered. Results will appear on Home.',
+      text: 'Your teacher closed the assignment. Your attempt was locked with {answered}/{total, plural, one {# question} other {# questions}} answered. Results will appear on Home.',
     },
     result: {
       title: 'Result',

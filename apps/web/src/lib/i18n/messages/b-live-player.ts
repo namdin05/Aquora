@@ -236,7 +236,8 @@ export const bLivePlayer = defineMessages(
       joinedTitle: "You're in",
       waitText: 'Wait for your teacher to start. Keep this screen open.',
       inRoom: 'In the room:',
-      finishedTitle: 'Done: {count} questions',
+      finishedTitle:
+        'Done: {count, plural, one {# question} other {# questions}}',
       finishedWait:
         'Waiting for others to finish or for your teacher to end the session. Keep this screen open.',
       resultsHidden: "Results aren't shown while the session is running.",
@@ -262,7 +263,8 @@ export const bLivePlayer = defineMessages(
       rank: 'Rank',
       player: 'Player',
       you: ' (you)',
-      outsideTop: 'You placed {rank} with {score} points, outside the top 10.',
+      outsideTop:
+        'You placed {rank} with {score, plural, one {# point} other {# points}}, outside the top 10.',
     },
     avatar: {
       catalogFailed: "Couldn't load the character catalog.",
@@ -275,7 +277,7 @@ export const bLivePlayer = defineMessages(
       accessory: 'Accessory',
     },
     answer: {
-      timeLeft: '{seconds} seconds left',
+      timeLeft: '{seconds, plural, one {# second left} other {# seconds left}}',
       yourAnswer: 'Your answer',
       submitAnswer: 'Send answer',
       orderHint: 'Tap the arrows to reorder.',
