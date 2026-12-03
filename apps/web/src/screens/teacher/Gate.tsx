@@ -5,6 +5,7 @@ import { ErrorState } from '../../ui';
 import { P } from '../../routes';
 import { useMe } from '../../lib/session';
 import type { QueryState } from '../../lib/query';
+import { isApiError } from '../../lib/api';
 import { useT } from '../../lib/i18n';
 import { dTeacherShared } from '../../lib/i18n/messages/d-teacher-shared';
 
@@ -44,6 +45,22 @@ export function useIsOwner(ownerId: string | undefined) {
   return !!me && ownerId === me.id;
 }
 
-export function Forbidden() {
-  return <Navigate to={P.forbidden} replace />;
+/**
+ * Sang trang Không có quyền theo mã lỗi API: thiếu vai trò Giảng viên trong tổ chức (ORG_ROLE_REQUIRED, RB-46)
+ * thì báo cần vai trò; còn lại là nội dung của giảng viên khác (NOT_OWNER, RB-19): `class` cho màn lớp,
+ * `generic` cho bài giao, báo cáo.
+ */
+export function Forbidden({
+  error,
+  kind = 'generic',
+}: {
+  error?: unknown;
+  kind?: 'class' | 'generic';
+}) {
+  const to = isApiError(error, 'ORG_ROLE_REQUIRED')
+    ? P.forbiddenNeed('teacher')
+    : kind === 'class'
+      ? P.forbiddenClass
+      : P.forbiddenGeneric;
+  return <Navigate to={to} replace />;
 }
