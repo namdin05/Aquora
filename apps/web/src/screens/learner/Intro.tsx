@@ -82,7 +82,7 @@ export function Intro() {
     );
   // GET /me/assignments trả 403 khi tài khoản không phải Người học trong tổ chức nào (RB-46).
   if (q.state === 'error' && q.error?.status === 403)
-    return <Navigate to={P.forbiddenOrg} replace />;
+    return <Navigate to={P.forbiddenNeed('learner')} replace />;
   if (q.state === 'error')
     return shell(
       <ErrorState
@@ -131,12 +131,10 @@ export function Intro() {
       >
         {n !== undefined && (
           <span>
-            <span className="md num">{n}</span> {t('intro.questions')}
+            <span className="md num">{n}</span>{' '}
+            {t('intro.questions', { count: n })}
           </span>
         )}
-        <span>
-          <span className="md">4</span> {t('intro.choicesPer')}
-        </span>
         <span>{t('intro.noTimeLimit')}</span>
       </div>
     </div>
@@ -188,7 +186,7 @@ export function Intro() {
       )
         setBlocked('not-found');
       else if (isApiError(e, 'ORG_ROLE_REQUIRED'))
-        nav(P.forbiddenOrg, { replace: true });
+        nav(P.forbiddenNeed('learner'), { replace: true });
       else toast(errorMessage(e, t('intro.startFailed')), 'danger');
     } finally {
       setStarting(false);
@@ -225,7 +223,7 @@ export function Intro() {
             <span className="md num">
               {asg?.answeredCount ?? 0} / {n}
             </span>{' '}
-            {t('intro.answeredAfter')}
+            {t('intro.answeredAfter', { count: n ?? 0 })}
           </span>
         ) : (
           <span className="sm muted">{t('intro.startHint')}</span>

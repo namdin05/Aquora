@@ -65,7 +65,7 @@ export default function AssignmentTracker() {
       'VALIDATION_FAILED',
     )
   )
-    return <Forbidden />;
+    return <Forbidden error={q.error} />;
 
   const rows = asg?.recipients ?? [];
   const total = asg?.questionCount ?? 0;
@@ -160,6 +160,7 @@ export default function AssignmentTracker() {
       <Gate
         state={q.state}
         retry={q.retry}
+        apiError={q.error}
         error={{ title: t('loadFailed') }}
         loading={
           <SkelTable

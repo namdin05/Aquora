@@ -81,7 +81,7 @@ export class PlatformAdminPrismaRepository implements PlatformAdminRepository {
     const quiz = await this.prisma.db.quiz.findUnique({
       where: { id: quizId },
       include: {
-        owner: { select: { id: true, name: true } },
+        owner: { select: { id: true, name: true, locale: true } },
         questions: { orderBy: { position: 'asc' } },
         moderations: { orderBy: { createdAt: 'desc' } },
         reports: {
@@ -124,7 +124,9 @@ export class PlatformAdminPrismaRepository implements PlatformAdminRepository {
   findModeration(id: string): Promise<ModerationWithQuiz | null> {
     return this.prisma.db.quizModeration.findUnique({
       where: { id },
-      include: { quiz: true },
+      include: {
+        quiz: { include: { owner: { select: { locale: true } } } },
+      },
     });
   }
 
@@ -196,6 +198,9 @@ export class PlatformAdminPrismaRepository implements PlatformAdminRepository {
 
   async hide(input: {
     quizId: string;
+    quizVersion: number;
+    adminId: string;
+    reason: string;
     at: Date;
     notice: OwnerNotice;
   }): Promise<void> {
@@ -212,15 +217,48 @@ export class PlatformAdminPrismaRepository implements PlatformAdminRepository {
         where: { quizId: input.quizId, status: 'PENDING' },
         data: { status: 'WITHDRAWN' },
       });
+      await tx.quizModeration.create({
+        data: {
+          quizId: input.quizId,
+          quizVersion: input.quizVersion,
+          trigger: 'ADMIN_HIDE',
+          verdict: null,
+          categories: [],
+          checkedAt: input.at,
+          status: 'HIDDEN',
+          decidedById: input.adminId,
+          decidedAt: input.at,
+          decisionReason: input.reason,
+        },
+      });
       await this.notify(tx, input.notice);
     });
   }
 
-  async unhide(input: { quizId: string; notice: OwnerNotice }): Promise<void> {
+  async unhide(input: {
+    quizId: string;
+    quizVersion: number;
+    adminId: string;
+    at: Date;
+    notice: OwnerNotice;
+  }): Promise<void> {
     await this.prisma.db.$transaction(async (tx) => {
       await tx.quiz.update({
         where: { id: input.quizId },
         data: { publicHiddenAt: null },
+      });
+      await tx.quizModeration.create({
+        data: {
+          quizId: input.quizId,
+          quizVersion: input.quizVersion,
+          trigger: 'ADMIN_UNHIDE',
+          verdict: null,
+          categories: [],
+          checkedAt: input.at,
+          status: 'UNHIDDEN',
+          decidedById: input.adminId,
+          decidedAt: input.at,
+        },
       });
       await this.notify(tx, input.notice);
     });
