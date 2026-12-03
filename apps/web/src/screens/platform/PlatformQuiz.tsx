@@ -104,18 +104,6 @@ function QuizReview({
   const pending = quiz.moderations.find((m) => m.status === 'PENDING');
   const openReports = quiz.reports.filter((r) => !r.resolved).length;
   const fmt = (iso: string) => new Date(iso).toLocaleString(tag);
-  // Lịch sử kiểm duyệt mới nhất trước. Lần ẩn chưa có bản ghi kiểm duyệt riêng nên dựng từ quiz.hiddenAt (dòng null,
-  // chỉ lần ẩn đang có hiệu lực), chèn theo thời gian giữa các lần kiểm.
-  const history: (PlatformQuizView['moderations'][number] | null)[] = [
-    ...quiz.moderations,
-  ];
-  if (quiz.hiddenAt) {
-    const hiddenMs = new Date(quiz.hiddenAt).getTime();
-    const at = history.findIndex(
-      (m) => m && new Date(m.decidedAt ?? m.checkedAt).getTime() <= hiddenMs,
-    );
-    history.splice(at === -1 ? history.length : at, 0, null);
-  }
 
   const run = async (
     action: () => Promise<PlatformQuizView>,
@@ -349,14 +337,16 @@ function QuizReview({
         }}
       >
         <h2 className="h3">{t('quiz.history')}</h2>
-        {history.length === 0 ? (
+        {quiz.moderations.length === 0 ? (
           <p className="muted">{t('quiz.historyEmpty')}</p>
         ) : (
-          history.map((m) =>
-            m === null ? (
-              <div
-                key="hidden"
-                data-testid="history-row"
+          quiz.moderations.map((m) => (
+            <div
+              key={m.id}
+              data-testid="history-row"
+              style={{ display: 'flex', flexDirection: 'column', gap: 2 }}
+            >
+              <span
                 style={{
                   display: 'flex',
                   gap: 6,
@@ -364,49 +354,29 @@ function QuizReview({
                   alignItems: 'center',
                 }}
               >
-                <span className="badge tone-warning">
-                  {t('quiz.historyHidden')}
-                </span>
-                <span className="cap muted">
-                  {quiz.hiddenAt && fmt(quiz.hiddenAt)}
-                </span>
-              </div>
-            ) : (
-              <div
-                key={m.id}
-                data-testid="history-row"
-                style={{ display: 'flex', flexDirection: 'column', gap: 2 }}
-              >
                 <span
-                  style={{
-                    display: 'flex',
-                    gap: 6,
-                    flexWrap: 'wrap',
-                    alignItems: 'center',
-                  }}
+                  className={`badge ${m.status === 'HIDDEN' ? 'tone-warning' : 'tone-neutral'}`}
                 >
-                  <span className="badge tone-neutral">
-                    {t(`status.${m.status}`)}
-                  </span>
-                  <span className="sm">{t(`trigger.${m.trigger}`)}</span>
-                  <span className="cap muted">{fmt(m.checkedAt)}</span>
+                  {t(`status.${m.status}`)}
                 </span>
-                {m.decidedByName && m.decidedAt && (
-                  <span className="cap muted">
-                    {t('quiz.decidedBy', {
-                      name: m.decidedByName,
-                      at: fmt(m.decidedAt),
-                    })}
-                  </span>
-                )}
-                {m.decisionReason && (
-                  <span className="sm">
-                    {t('quiz.decisionReason', { reason: m.decisionReason })}
-                  </span>
-                )}
-              </div>
-            ),
-          )
+                <span className="sm">{t(`trigger.${m.trigger}`)}</span>
+                <span className="cap muted">{fmt(m.checkedAt)}</span>
+              </span>
+              {m.decidedByName && m.decidedAt && (
+                <span className="cap muted">
+                  {t('quiz.decidedBy', {
+                    name: m.decidedByName,
+                    at: fmt(m.decidedAt),
+                  })}
+                </span>
+              )}
+              {m.decisionReason && (
+                <span className="sm">
+                  {t('quiz.decisionReason', { reason: m.decisionReason })}
+                </span>
+              )}
+            </div>
+          ))
         )}
       </Card>
 

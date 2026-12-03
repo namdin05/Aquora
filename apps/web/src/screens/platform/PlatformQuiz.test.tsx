@@ -170,15 +170,36 @@ describe('PlatformQuiz: nút Ẩn khỏi trang công khai', () => {
 
 describe('PlatformQuiz: Lịch sử kiểm duyệt', () => {
   const history = async () =>
-    (await screen.findByRole('heading', { name: tr(platform, 'quiz.history') }))
-      .parentElement as HTMLElement;
+    (
+      await screen.findByRole('heading', {
+        name: tr(platform, 'quiz.history'),
+      })
+    ).parentElement as HTMLElement;
 
-  it('quiz đã ẩn thì Lịch sử có dòng ẩn, xếp theo thời gian với các lần kiểm', async () => {
+  it('dòng ẩn, bỏ ẩn từ API hiện người làm, giờ và lý do ẩn', async () => {
     quizFn.mockResolvedValue(
       quiz({
         visibility: 'PRIVATE',
-        hiddenAt: '2026-12-03T02:00:00.000Z',
         moderations: [
+          {
+            ...pendingMakePublic,
+            id: 'mod-3',
+            trigger: 'ADMIN_UNHIDE',
+            verdict: null,
+            status: 'UNHIDDEN',
+            decidedByName: 'Văn Hạnh',
+            decidedAt: '2026-12-03T03:00:00.000Z',
+          },
+          {
+            ...pendingMakePublic,
+            id: 'mod-2',
+            trigger: 'ADMIN_HIDE',
+            verdict: null,
+            status: 'HIDDEN',
+            decidedByName: 'Văn Hạnh',
+            decidedAt: '2026-12-03T02:00:00.000Z',
+            decisionReason: 'Spam quảng cáo trong câu hỏi.',
+          },
           {
             ...pendingMakePublic,
             status: 'APPROVED',
@@ -189,31 +210,26 @@ describe('PlatformQuiz: Lịch sử kiểm duyệt', () => {
       }),
     );
     render(<PlatformQuiz />);
-    const card = await history();
-    expect(
-      within(card).queryByText(tr(platform, 'quiz.historyEmpty')),
-    ).toBeNull();
-    const rows = within(card).getAllByTestId('history-row');
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toHaveTextContent(tr(platform, 'quiz.historyHidden'));
-    expect(rows[1]).toHaveTextContent(tr(platform, 'status.APPROVED'));
-  });
-
-  it('quiz đã ẩn mà chưa có lần kiểm nào vẫn có dòng ẩn', async () => {
-    quizFn.mockResolvedValue(quiz({ visibility: 'PRIVATE', hiddenAt: at }));
-    render(<PlatformQuiz />);
-    const card = await history();
-    expect(within(card).getByTestId('history-row')).toHaveTextContent(
-      tr(platform, 'quiz.historyHidden'),
+    const rows = within(await history()).getAllByTestId('history-row');
+    expect(rows).toHaveLength(3);
+    expect(rows[0]).toHaveTextContent(tr(platform, 'status.UNHIDDEN'));
+    expect(rows[0]).toHaveTextContent(tr(platform, 'trigger.ADMIN_UNHIDE'));
+    expect(rows[1]).toHaveTextContent(tr(platform, 'status.HIDDEN'));
+    expect(rows[1]).toHaveTextContent(tr(platform, 'trigger.ADMIN_HIDE'));
+    expect(rows[1]).toHaveTextContent('Văn Hạnh');
+    expect(rows[1]).toHaveTextContent(
+      tr(platform, 'quiz.decisionReason', {
+        reason: 'Spam quảng cáo trong câu hỏi.',
+      }),
     );
+    expect(rows[2]).toHaveTextContent(tr(platform, 'status.APPROVED'));
   });
 
-  it('quiz chưa ẩn thì không có dòng ẩn', async () => {
+  it('chưa có lần kiểm nào thì báo trống', async () => {
     quizFn.mockResolvedValue(quiz());
     render(<PlatformQuiz />);
-    const card = await history();
     expect(
-      within(card).getByText(tr(platform, 'quiz.historyEmpty')),
+      within(await history()).getByText(tr(platform, 'quiz.historyEmpty')),
     ).toBeInTheDocument();
   });
 });
