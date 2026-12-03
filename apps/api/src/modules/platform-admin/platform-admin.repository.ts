@@ -1,4 +1,5 @@
 import type {
+  Locale,
   Question,
   Quiz,
   QuizModeration,
@@ -18,13 +19,16 @@ export interface ReportQueueRow {
 
 /** Quiz đầy đủ cho quản trị nền tảng xem: câu hỏi, lịch sử kiểm duyệt (kèm tên người quyết), báo cáo. */
 export type PlatformQuizRecord = Quiz & {
-  owner: { id: string; name: string };
+  owner: { id: string; name: string; locale: Locale };
   questions: Question[];
   moderations: (QuizModeration & { decidedByName: string | null })[];
   reports: Pick<QuizReport, 'reason' | 'note' | 'createdAt' | 'resolvedAt'>[];
 };
 
-export type ModerationWithQuiz = QuizModeration & { quiz: Quiz };
+/** Lần kiểm kèm quiz và ngôn ngữ của chủ quiz (để viết thông báo theo ngôn ngữ người nhận). */
+export type ModerationWithQuiz = QuizModeration & {
+  quiz: Quiz & { owner: { locale: Locale } };
+};
 
 /** Thông báo trong ứng dụng gửi chủ quiz khi quản trị nền tảng quyết định (RB-98). */
 export interface OwnerNotice {
@@ -76,11 +80,30 @@ export interface PlatformAdminRepository {
     notice: OwnerNotice;
   }): Promise<void>;
 
-  /** Ẩn: publicHiddenAt, PRIVATE, báo cáo chưa xử lý thành đã xử lý, lần kiểm PENDING thành WITHDRAWN. */
-  hide(input: { quizId: string; at: Date; notice: OwnerNotice }): Promise<void>;
+  /**
+   * Ẩn: publicHiddenAt, PRIVATE, báo cáo chưa xử lý thành đã xử lý, lần kiểm PENDING thành WITHDRAWN; thêm một dòng
+   * lịch sử kiểm duyệt ADMIN_HIDE/HIDDEN kèm người ẩn, giờ, lý do.
+   */
+  hide(input: {
+    quizId: string;
+    quizVersion: number;
+    adminId: string;
+    reason: string;
+    at: Date;
+    notice: OwnerNotice;
+  }): Promise<void>;
 
-  /** Bỏ ẩn: publicHiddenAt null; quiz vẫn PRIVATE, chủ quiz bật lại thì kiểm duyệt lại. */
-  unhide(input: { quizId: string; notice: OwnerNotice }): Promise<void>;
+  /**
+   * Bỏ ẩn: publicHiddenAt null; quiz vẫn PRIVATE, chủ quiz bật lại thì kiểm duyệt lại. Thêm một dòng lịch sử kiểm duyệt
+   * ADMIN_UNHIDE/UNHIDDEN kèm người bỏ ẩn, giờ.
+   */
+  unhide(input: {
+    quizId: string;
+    quizVersion: number;
+    adminId: string;
+    at: Date;
+    notice: OwnerNotice;
+  }): Promise<void>;
 
   /** Bỏ qua báo cáo: báo cáo chưa xử lý thành đã xử lý; trả số báo cáo đã xử lý. */
   dismissReports(quizId: string, at: Date): Promise<number>;
