@@ -51,6 +51,7 @@ export const ERROR_HTTP_STATUS: Record<ErrorCode, HttpStatus> = {
 
   CLASS_NOT_FOUND: HttpStatus.NOT_FOUND,
   CLASS_ARCHIVED: HttpStatus.CONFLICT,
+  CLASS_NOT_ARCHIVED: HttpStatus.CONFLICT,
   CLASS_CODE_INVALID: HttpStatus.NOT_FOUND,
 
   ASSIGNMENT_NOT_FOUND: HttpStatus.NOT_FOUND,
