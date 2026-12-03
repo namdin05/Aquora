@@ -40,14 +40,16 @@ import {
 import { P, BASE_URL } from '../../routes';
 import { FEATURES } from '../../lib/features';
 import { api, errorMessage, fieldErrors } from '../../lib/api';
-import { useApiQuery } from '../../lib/query';
+import { invalidateApiQueries, useApiQuery } from '../../lib/query';
 import { Forbidden } from './Gate';
 import { dayShort, dmy } from './format';
 import {
+  classQueryKey,
   getClass,
   getClassAssignments,
   getClassMembers,
   isClassForbidden,
+  removeMember,
   resendActivation,
   resendAllActivations,
   ts,
@@ -92,7 +94,7 @@ async function loadPublished() {
 export default function ClassDetail() {
   const { classId = '' } = useParams();
   const nav = useNavigate();
-  const q = useApiQuery(['class', classId], () => loadClass(classId), {
+  const q = useApiQuery(classQueryKey(classId), () => loadClass(classId), {
     enabled: !!classId,
   });
   const quizzes = useApiQuery('published-quizzes', loadPublished);
@@ -156,6 +158,8 @@ export default function ClassDetail() {
     q.setData((d) => fn(d ?? data));
   const setCls = (next: Partial<ClassDetailView>) =>
     patch((d) => ({ ...d, cls: { ...d.cls, ...next } }));
+  /** Danh sách lớp vừa đổi (nhập, loại người học): làm mới ngầm mọi khung theo khoá lớp, gồm Bảng điểm. */
+  const rosterChanged = () => invalidateApiQueries(classQueryKey(cls.id));
 
   /** Chạy một thao tác ghi; lỗi hiện toast, lớp không còn quyền thì tải lại để sang trang Không có quyền. */
   const run = async (fn: () => Promise<void>, fallback: string) => {
@@ -774,9 +778,7 @@ export default function ClassDetail() {
                 onClick={() =>
                   void run(async () => {
                     const id = removing.accountId;
-                    await api(`/classes/${cls.id}/members/${id}`, {
-                      method: 'DELETE',
-                    });
+                    await removeMember(cls.id, id);
                     patch((d) => ({
                       ...d,
                       cls: {
@@ -785,6 +787,7 @@ export default function ClassDetail() {
                       },
                       members: d.members.filter((m) => m.accountId !== id),
                     }));
+                    void rosterChanged();
                     setRemoving(null);
                     toast(t('detail.remove.done'));
                   }, t('detail.remove.failed'))
@@ -903,7 +906,7 @@ export default function ClassDetail() {
           classId={cls.id}
           className={cls.name}
           onClose={() => setImporting(false)}
-          onSuccess={() => void q.reload()}
+          onSuccess={() => void rosterChanged()}
         />
       )}
     </TeacherShell>

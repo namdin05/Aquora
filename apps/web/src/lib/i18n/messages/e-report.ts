@@ -71,6 +71,7 @@ export const eReport = defineMessages(
       'Mẫu số là lượt đã chốt ({count}). Câu dưới 60% đúng tô màu cảnh báo kèm số.',
     questionN: 'Câu {n}',
     correctOf: 'đúng · {correct}/{total}',
+    notGraded: 'Không chấm điểm',
     openAnswers: 'Câu trả lời mở: {answers}',
   },
   {
@@ -118,13 +119,13 @@ export const eReport = defineMessages(
     },
     stat: {
       avgScore: 'Average score',
-      avgScoreSub: 'out of {max} points',
+      avgScoreSub: 'out of {max, plural, one {# point} other {# points}}',
       accuracy: 'Accuracy',
       accuracySub: '{correct} / {total} correct',
       participants: 'Participants',
       finalized: 'Finalized attempts',
       presentAtEnd: 'present at the end',
-      ofLearners: 'of {count} learners',
+      ofLearners: 'of {count, plural, one {# learner} other {# learners}}',
       unanswered: 'Unanswered',
       unansweredSub: 'counted as unanswered',
       noAttempt: 'No attempt',
@@ -142,6 +143,7 @@ export const eReport = defineMessages(
       'The denominator is finalized attempts ({count}). Questions under 60% correct are highlighted with their number.',
     questionN: 'Q{n}',
     correctOf: 'correct · {correct}/{total}',
+    notGraded: 'Not graded',
     openAnswers: 'Open answers: {answers}',
   },
 );
