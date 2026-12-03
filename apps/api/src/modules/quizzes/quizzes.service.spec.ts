@@ -73,6 +73,7 @@ const question = (
   text: 'Độ phức tạp tìm kiếm trên cây AVL?',
   options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
   correctIndex: 1,
+  explanation: null,
   ...patch,
 });
 const ADMIN: AuthUser = {
@@ -92,6 +93,7 @@ async function setup() {
     publish: jest.fn(),
     findRevisionOf: jest.fn(),
     countActivities: jest.fn(),
+    countOpenActivities: jest.fn().mockResolvedValue(0),
     applyRevision: jest.fn(),
     delete: jest.fn(),
     latestModeration: jest.fn().mockResolvedValue(null),
@@ -261,6 +263,7 @@ describe('QuizzesService', () => {
               text: '',
               options: ['', '', '', ''],
               correctIndex: null,
+              explanation: null,
             },
           ],
         }),
@@ -304,6 +307,7 @@ describe('QuizzesService', () => {
         moderation: null,
         coverImageUrl: null,
         coverImageUrlExpiresAt: null,
+        openActivityCount: 0,
       });
     });
     it('chặn tài khoản quản trị tổ chức trước khi ghi dữ liệu (RB-43)', async () => {
@@ -1167,6 +1171,7 @@ describe('QuizzesService', () => {
         updatedAt: NOW.toISOString(),
         coverImageUrl: null,
         coverImageUrlExpiresAt: null,
+        openActivityCount: 0,
         questions: [
           {
             id: '77777777-7777-4777-8777-777777777771',
@@ -2987,4 +2992,24 @@ describe('QuizzesService.list đánh giá sao (RB-102)', () => {
     );
     expect(groupBy).toHaveBeenCalledTimes(1);
   });
+});
+
+describe('QuizzesService giải thích đáp án (RB-103)', () => {
+  it.todo(
+    'save: lưu explanation đã trim từng câu; chuỗi rỗng hoặc thiếu lưu null',
+  );
+  it.todo('get: chủ quiz nhận explanation của từng câu');
+  it.todo(
+    'duplicate, createRevision, publishRevision: giải thích đi theo câu sang bản sao, bản sửa và quiz gốc',
+  );
+  it.todo(
+    'giải thích không làm đổi kết quả validate và không gửi tới AI kiểm duyệt',
+  );
+});
+
+describe('QuizzesService.get số hoạt động đang mở (RB-45)', () => {
+  it.todo(
+    'trả openActivityCount = bài giao OPEN + live chưa ENDED của quiz; bản sửa đếm theo quiz gốc',
+  );
+  it.todo('quiz chưa có hoạt động nào thì openActivityCount 0');
 });
