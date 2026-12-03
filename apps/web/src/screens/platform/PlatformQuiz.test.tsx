@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { render, screen } from '@testing-library/react';
+import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { PlatformQuizView } from '@aquora/contracts';
 import { tr } from '../../lib/i18n';
@@ -164,6 +164,56 @@ describe('PlatformQuiz: nút Ẩn khỏi trang công khai', () => {
       await screen.findByRole('button', {
         name: tr(platform, 'action.unhide'),
       }),
+    ).toBeInTheDocument();
+  });
+});
+
+describe('PlatformQuiz: Lịch sử kiểm duyệt', () => {
+  const history = async () =>
+    (await screen.findByRole('heading', { name: tr(platform, 'quiz.history') }))
+      .parentElement as HTMLElement;
+
+  it('quiz đã ẩn thì Lịch sử có dòng ẩn, xếp theo thời gian với các lần kiểm', async () => {
+    quizFn.mockResolvedValue(
+      quiz({
+        visibility: 'PRIVATE',
+        hiddenAt: '2026-12-03T02:00:00.000Z',
+        moderations: [
+          {
+            ...pendingMakePublic,
+            status: 'APPROVED',
+            decidedByName: 'Văn Hạnh',
+            decidedAt: at,
+          },
+        ],
+      }),
+    );
+    render(<PlatformQuiz />);
+    const card = await history();
+    expect(
+      within(card).queryByText(tr(platform, 'quiz.historyEmpty')),
+    ).toBeNull();
+    const rows = within(card).getAllByTestId('history-row');
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toHaveTextContent(tr(platform, 'quiz.historyHidden'));
+    expect(rows[1]).toHaveTextContent(tr(platform, 'status.APPROVED'));
+  });
+
+  it('quiz đã ẩn mà chưa có lần kiểm nào vẫn có dòng ẩn', async () => {
+    quizFn.mockResolvedValue(quiz({ visibility: 'PRIVATE', hiddenAt: at }));
+    render(<PlatformQuiz />);
+    const card = await history();
+    expect(within(card).getByTestId('history-row')).toHaveTextContent(
+      tr(platform, 'quiz.historyHidden'),
+    );
+  });
+
+  it('quiz chưa ẩn thì không có dòng ẩn', async () => {
+    quizFn.mockResolvedValue(quiz());
+    render(<PlatformQuiz />);
+    const card = await history();
+    expect(
+      within(card).getByText(tr(platform, 'quiz.historyEmpty')),
     ).toBeInTheDocument();
   });
 });
