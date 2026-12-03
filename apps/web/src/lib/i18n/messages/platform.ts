@@ -102,7 +102,7 @@ export const platform = defineMessages(
     },
     audit: {
       title: 'Nhật ký thao tác',
-      sub: 'Ai làm gì, lúc nào trên toàn nền tảng. Chỉ hiện id, không có email hay tên (RB-69).',
+      sub: 'Ai làm gì, lúc nào trên toàn nền tảng. Chỉ hiện id, không có email hay tên.',
       openQueues: 'Hàng chờ duyệt',
       openAudit: 'Nhật ký thao tác',
       filters: 'Bộ lọc nhật ký',
@@ -243,7 +243,7 @@ export const platform = defineMessages(
     },
     audit: {
       title: 'Audit log',
-      sub: 'Who did what, and when, across the platform. Only ids are shown, never emails or names (RB-69).',
+      sub: 'Who did what, and when, across the platform. Only ids are shown, never emails or names.',
       openQueues: 'Review queues',
       openAudit: 'Audit log',
       filters: 'Audit log filters',
