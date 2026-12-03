@@ -18,6 +18,12 @@ export const cAttempt = defineMessages(
       notMatched: 'Chưa ghép',
       up: 'Lên',
       down: 'Xuống',
+      moveUp: 'Đưa {item} lên',
+      moveDown: 'Đưa {item} xuống',
+      movedTo: '{item} ở vị trí {position} / {total}.',
+      orderHint: 'Dùng nút Lên, Xuống để xếp các mục theo đúng thứ tự.',
+      multiHint: 'Chọn tất cả đáp án đúng.',
+      questionAnnounce: 'Câu {n}/{total}: {text}',
     },
     attempt: {
       title: 'Làm bài',
@@ -115,6 +121,12 @@ export const cAttempt = defineMessages(
       notMatched: 'Not matched',
       up: 'Up',
       down: 'Down',
+      moveUp: 'Move {item} up',
+      moveDown: 'Move {item} down',
+      movedTo: '{item} is now at position {position} of {total}.',
+      orderHint: 'Use Up and Down to put the items in the right order.',
+      multiHint: 'Select all correct answers.',
+      questionAnnounce: 'Question {n}/{total}: {text}',
     },
     attempt: {
       title: 'Assignment',
@@ -137,7 +149,8 @@ export const cAttempt = defineMessages(
       title: 'Submit assignment?',
       review: 'Review',
       empties: 'Unanswered questions ({count}): {list}. ',
-      complete: "You've answered all {total} questions. ",
+      complete:
+        "You've answered {total, plural, one {the only question} other {all # questions}}. ",
       final:
         "You can't make changes after submitting. Submitting again only returns the same submitted state.",
     },
@@ -160,7 +173,7 @@ export const cAttempt = defineMessages(
     closed: {
       title: 'Assignment closed',
       viewResult: 'View result',
-      text: 'Your teacher closed the assignment. Your attempt was locked with {answered}/{total} questions answered. Results will appear on Home.',
+      text: 'Your teacher closed the assignment. Your attempt was locked with {answered}/{total, plural, one {# question} other {# questions}} answered. Results will appear on Home.',
     },
     result: {
       title: 'Result',
