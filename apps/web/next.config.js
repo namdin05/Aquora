@@ -1,5 +1,17 @@
 //@ts-check
 
+/** Trang quản trị (apps/admin, ADR-0009); trống thì máy dev ở cổng 3001 như routes.ts. */
+// Build trên Vercel mà chưa đặt biến thì dừng: bản đang chạy giữ nguyên thay vì deploy bản trỏ quản trị viên về
+// localhost (màn thành viên và quản trị nền tảng đã rời web). docs/staging.md mục 1.4b.
+if (process.env.VERCEL && !process.env.NEXT_PUBLIC_ADMIN_URL) {
+  throw new Error(
+    'Thiếu NEXT_PUBLIC_ADMIN_URL: dựng trang quản trị (docs/staging.md mục 1.4b) rồi đặt biến này cho project web.',
+  );
+}
+const ADMIN_URL = (
+  process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:3001'
+).replace(/\/+$/, '');
+
 /** @type {import('next').NextConfig} */
 const nextConfig = {
   // Các lib dùng chung xuất mã TypeScript gốc (libs/shared/*), Next.js biên dịch cùng ứng dụng.
@@ -33,6 +45,23 @@ const nextConfig = {
       {
         source: '/teacher/activities/:path*',
         destination: '/activities/:path*',
+        permanent: false,
+      },
+      // Thành viên tổ chức và quản trị nền tảng đã chuyển sang trang quản trị (ADR-0009). Giữ liên kết cũ đã lưu, kể
+      // cả liên kết trong email và thông báo.
+      {
+        source: '/org/members',
+        destination: `${ADMIN_URL}/org/members`,
+        permanent: false,
+      },
+      {
+        source: '/org/invite',
+        destination: `${ADMIN_URL}/org/invite`,
+        permanent: false,
+      },
+      {
+        source: '/platform/:path*',
+        destination: `${ADMIN_URL}/platform/:path*`,
         permanent: false,
       },
     ];

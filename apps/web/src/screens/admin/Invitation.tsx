@@ -16,7 +16,7 @@ import { useApiQuery } from '@aquora/web-core/query';
 import { useSession } from '@aquora/web-core/session';
 import { Button, Card, ErrorState, Ic, Notice, Skel, toast } from '@aquora/ui';
 import { P } from '../../routes';
-import { fmtDate, orgRoleLabel } from './hooks';
+import { fmtDate, orgRoleLabel } from './labels';
 import { useT } from '@aquora/web-core/i18n';
 import { cAdmin } from '@/lib/i18n/messages/c-admin';
 
