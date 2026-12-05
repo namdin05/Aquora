@@ -171,3 +171,9 @@ ALTER TABLE "tournament_rounds" ADD CONSTRAINT "tournament_rounds_keep_top_n_che
   CHECK ("keep_top_n" IS NULL OR "keep_top_n" >= 1);
 ALTER TABLE "tournament_rounds" ADD CONSTRAINT "tournament_rounds_activity_check"
   CHECK (("kind" = 'LIVE' AND "assignment_id" IS NULL) OR ("kind" = 'ASSIGNMENT' AND "live_session_id" IS NULL));
+
+-- Bảng mới bật RLS như mọi bảng (migration init): chỉ API NestJS đọc ghi, Data API của Supabase không đọc ghi được.
+ALTER TABLE "attempt_violations" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "tournaments" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "tournament_participants" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "tournament_rounds" ENABLE ROW LEVEL SECURITY;
