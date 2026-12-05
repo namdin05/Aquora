@@ -11,10 +11,10 @@ Kiểm tra chính đường ống build, kiểm thử và deploy, để lỗi c�
 
 ## 1. Cú pháp workflow
 
-`actionlint` đọc mọi tệp trong `.github/workflows/`. Bỏ qua SC2086 của shellcheck vì vài bước cố ý tách chuỗi theo dấu cách. Chạy trên máy (cần Docker):
+`actionlint` đọc mọi tệp trong `.github/workflows/`. Bỏ qua ba cảnh báo của shellcheck ở các chỗ viết cố ý: SC2086 (tách chuỗi theo dấu cách, ví dụ danh sách key Jira), SC2116 (`$(echo $x)` để gộp danh sách nhiều dòng thành một dòng), SC2001 (`sed` thêm gạch đầu dòng cho từng dòng). Lỗi khác, kể cả cảnh báo shellcheck mới, vẫn làm job đỏ. Chạy trên máy (cần Docker):
 
 ```bash
-docker run --rm -v "$PWD":/repo --workdir /repo rhysd/actionlint:1.7.7 -color -ignore SC2086
+docker run --rm -v "$PWD":/repo --workdir /repo rhysd/actionlint:1.7.7 -color -ignore SC2086 -ignore SC2116 -ignore SC2001
 ```
 
 ## 2. Migration không bị sửa

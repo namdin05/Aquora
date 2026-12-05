@@ -22,8 +22,11 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@v5
-      # SC2086 (biến không trong ngoặc kép): vài bước cố ý tách chuỗi theo dấu cách, ví dụ danh sách key Jira.
+      # Bỏ qua ba cảnh báo của shellcheck ở các chỗ viết cố ý:
+      # - SC2086 (biến không trong ngoặc kép): tách chuỗi theo dấu cách, ví dụ danh sách key Jira.
+      # - SC2116 (`$(echo $x)`): gộp danh sách nhiều dòng thành một dòng khi in thông báo.
+      # - SC2001 (sed thay cho ${x//a/b}): thêm "- " vào đầu từng dòng của danh sách migration.
       - name: actionlint
         uses: docker://rhysd/actionlint:1.7.7
         with:
-          args: -color -ignore SC2086
+          args: -color -ignore SC2086 -ignore SC2116 -ignore SC2001
