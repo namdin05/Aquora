@@ -35,6 +35,8 @@ import { TournamentsModule } from './modules/tournaments/tournaments.module';
     ConfigModule.forRoot({
       isGlobal: true,
       validate: validateEnv,
+      // Chỉ đọc bản đã kiểm tra: biến để rỗng đã bị validateEnv bỏ, không lấy lại chuỗi rỗng từ process.env (SCRUM-286).
+      skipProcessEnv: true,
       // Chạy từ gốc repo (nx serve, Docker) đọc apps/api/.env; chạy trong apps/api đọc .env.
       envFilePath: ['apps/api/.env', '.env'],
     }),
