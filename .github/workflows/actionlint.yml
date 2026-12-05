@@ -1,0 +1,29 @@
+# Kiểm tra cú pháp và lỗi thường gặp của các workflow GitHub Actions (docs/testing/ci-cd.md mục 1): biểu thức
+# `${{ }}` sai, tham chiếu output hay job không có, sự kiện và tham số action sai tên, lỗi shell trong `run`
+# (shellcheck). Workflow sai chỉ lộ ra khi chạy thật, có khi đúng lúc deploy, nên chặn từ lúc mở PR.
+name: actionlint
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/**'
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/**'
+
+permissions:
+  contents: read
+
+jobs:
+  actionlint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      # SC2086 (biến không trong ngoặc kép): vài bước cố ý tách chuỗi theo dấu cách, ví dụ danh sách key Jira.
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.7
+        with:
+          args: -color -ignore SC2086
