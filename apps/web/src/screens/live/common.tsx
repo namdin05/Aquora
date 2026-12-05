@@ -8,8 +8,8 @@ import type {
 } from '@aquora/contracts';
 import { LIVE_SOCKET } from '@aquora/contracts';
 import { io, type Socket } from 'socket.io-client';
-import { authHeaders } from '@/lib/api';
-import { Button, Choice, LETTERS } from '../../ui';
+import { authHeaders } from '@aquora/web-core/api';
+import { Button, Choice, LETTERS } from '@aquora/ui';
 import { Clock, Dices } from 'lucide-react';
 import {
   ACCESSORIES,
@@ -18,10 +18,10 @@ import {
   Avatar,
   Ic,
   type AvatarConfig,
-} from '../../ui';
+} from '@aquora/ui';
 import { useStore } from '../../mock/store';
 import { fmtClock } from '../../mock/live';
-import { tr, useT } from '@/lib/i18n';
+import { tr, useT } from '@aquora/web-core/i18n';
 import { bLivePlayer } from '@/lib/i18n/messages/b-live-player';
 import { OrderingList } from './OrderingList';
 

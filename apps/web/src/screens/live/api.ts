@@ -1,5 +1,5 @@
-import { authHeaders } from '@/lib/api';
-import { ERROR_MESSAGES_EN, tr, useLocale } from '@/lib/i18n';
+import { authHeaders } from '@aquora/web-core/api';
+import { ERROR_MESSAGES_EN, tr, useLocale } from '@aquora/web-core/i18n';
 import { bLivePlayer } from '@/lib/i18n/messages/b-live-player';
 import type {
   LiveQuestionResults,
