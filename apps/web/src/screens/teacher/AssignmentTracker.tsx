@@ -273,7 +273,17 @@ export default function AssignmentTracker() {
           </Card>
         }
       >
-        <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+        <div
+          style={{
+            display: 'grid',
+            gap: 16,
+            // Bài mở lại có thêm ô "Bị chốt khi đóng" (6 ô): chia 3 + 3 thay vì để ô cuối một mình một hàng.
+            gridTemplateColumns:
+              !closed && autoClosed > 0
+                ? 'repeat(auto-fit, minmax(max(160px, calc((100% - 32px) / 3)), 1fr))'
+                : 'repeat(auto-fit, minmax(160px, 1fr))',
+          }}
+        >
           <Stat
             label={t('stat.submitted')}
             value={submitted}
