@@ -158,22 +158,35 @@ Theo mốc ở `docs/onboarding.md` mục 2; người nhận từng việc xem J
 | R-06 | Các tính năng từ góp ý người dùng (giải thích đáp án, thêm đáp án chấp nhận, sửa bài đã giao, cảnh báo Công khai, thêm một sinh viên) còn TODO, endpoint trả 501 | Ca liên quan (ví dụ TC-LIV-048, TC-ASG-031 đến TC-ASG-034) để Ứng viên, viết test khi code xong     |
 | R-07 | Phạm vi AI kiểm duyệt có thể đổi giữa v1.0 và v1.1                                                                                                               | TC-PUB-046 đến TC-PUB-049 tách riêng; các ca duyệt tay khác chạy được khi không có khoá AI          |
 
-Khi soạn test case, đọc code thấy một số điểm có thể lệch BRD. Chưa xác minh trên `main` mới nhất nên chưa ghi Bug; người kiểm mô-đun xác minh rồi ghi Bug nếu đúng:
+Khi soạn test case, đọc code thấy 26 điểm có thể lệch BRD. Ngày 05/12/2026 mỗi điểm được xác minh trên commit `72dfe73` (bản đang chạy trên staging) và phản biện độc lập; 18 điểm là lỗi thật và đã ghi Bug ở trạng thái Idea, nhãn `qa`. Ca kiểm thử liên quan chạy lại sau khi Bug được sửa.
 
-- API chưa chặn tài khoản chưa đồng ý điều khoản (RB-62); chỉ web chặn.
-- Mời người học vào tổ chức bỏ qua bước chấp nhận lời mời.
-- Gỡ thành viên khỏi tổ chức xoá hẳn dòng thay vì giữ lịch sử (RB-34).
-- Thông báo gửi lại email ghi 3 lần trong khi quy tắc là 5.
-- Ảnh bìa chỉ kiểm mimetype; tệp quá cỡ trả thông báo 413 tiếng Anh của multer.
-- Giới hạn nhập câu hỏi từ tệp là 100 trong code, BRD ghi 200.
-- Kết quả cá nhân của người chơi sau live (`getMyResult`) còn TODO.
-- Chữ ở mã QR của màn host nói cần tài khoản, trái RB-22, RB-58.
-- Người bị loại ở live lớp không vào lại được bằng MSSV.
-- Giới hạn thân JSON 100 KB có thể chặn quiz lớn hợp lệ (TC-TEC-011).
-- Request tạo mới không trả header `Location`.
-- Công cụ "chọn người" của lớp vẫn hiện ở v1.0 dù thuộc v1.1.
-- Workflow `health-check` chạy theo lịch của GitHub nên có thể trễ hơn 5 phút.
-- Chạy tay `deploy-staging` nhận SHA không thuộc `main`.
+| Bug       | Mức | Hiện tượng                                                                                       |
+| --------- | --- | ------------------------------------------------------------------------------------------------ |
+| SCRUM-293 | S3  | API không chặn tài khoản chưa đồng ý điều khoản (RB-62), chỉ web chặn                            |
+| SCRUM-294 | S3  | Lời mời Người học của quản trị viên tự thành JOINED, người nhận không được chấp nhận hay từ chối |
+| SCRUM-295 | S3  | Trang kích hoạt ghi "tối đa 3 lần" gửi lại email, RB-57 là 5                                     |
+| SCRUM-296 | S3  | Ảnh bìa, tệp nhập quá 2 MB trả 413 tiếng Anh; ảnh GIF, SVG đổi đuôi vẫn được nhận                |
+| SCRUM-297 | S3  | Màn host, mã QR live lớp ghi cần tài khoản, trái RB-22, RB-58                                    |
+| SCRUM-298 | S3  | Người bị loại ở live lớp không vào lại được bằng MSSV (RB-41, RB-58)                             |
+| SCRUM-299 | S3  | Không lưu được quiz hợp lệ có body trên 100 KB (TC-TEC-011)                                      |
+| SCRUM-300 | S4  | Route POST tạo mới không trả header `Location`                                                   |
+| SCRUM-301 | S3  | Chạy tay `deploy-staging` nhận SHA không thuộc `main`                                            |
+| SCRUM-302 | S3  | Xoá tài khoản trả 204 dù Supabase Admin lỗi, email không đăng ký lại được (RB-63)                |
+| SCRUM-303 | S3  | Màn điều khoản ghi "đã được cập nhật" cho tài khoản mới; chú thích Đăng xuất sai                 |
+| SCRUM-304 | S3  | Trang quản trị: nhãn TH1 hứa gửi email (RB-95), ghi chú vai trò trái RB-46                       |
+| SCRUM-305 | S3  | Nhập danh sách lớp nhận MSSV không đủ 8 chữ số (RB-56)                                           |
+| SCRUM-306 | S3  | Giới hạn gửi lại kích hoạt đếm theo giảng viên, không theo từng sinh viên (RB-57)                |
+| SCRUM-307 | S3  | Năm học nhận giá trị không liên tiếp như "2026-2028"                                             |
+| SCRUM-308 | S3  | Trang tự chơi bỏ qua 5 dạng câu dù API chấm được mọi dạng (BR-GST-06)                            |
+| SCRUM-309 | S3  | Tên quá 16 ký tự ở live mở trả `VALIDATION_FAILED` thay vì `NAME_INVALID`                        |
+| SCRUM-310 | S3  | Lỗi UUID sai và route không tồn tại trả thông báo tiếng Anh                                      |
+
+Tám điểm còn lại không ghi Bug:
+
+- Đã có task: gỡ thành viên xoá hẳn dòng (task giữ MSSV khi loại, đang làm); kết quả cá nhân sau live và giải thích đáp án (task giải thích đáp án); hộp đóng bài ghi "không mở lại được" (task mở lại bài giao, PR #218).
+- Đúng thiết kế: nhập tối đa 100 câu mỗi lần vì một lần nhập ghi vào một quiz và RB-01 chỉ cho quiz tối đa 100 câu (đã hạ từ 200 có chủ ý; câu chữ RB-61 cần cập nhật); giới hạn vào phòng bằng PIN đếm theo IP; không lộ đáp án các dạng câu mới trước công bố.
+- Quyết định đã có: công cụ chọn người, chia nhóm của lớp hiện ở v1.0 theo quyết định 29/11; BRD còn ghi v1.1, cần sửa BRD cho khớp.
+- Giới hạn vận hành đã ghi nhận: `health-check` chạy theo lịch của GitHub nên có thể trễ hơn 5 phút (`docs/operations/runbook.md`).
 
 ## 10. Bảng đối chiếu AC và test case
 
