@@ -56,7 +56,7 @@ Làm sau khi staging đã chạy ([staging.md](staging.md) mục 1), vì product
    | `SUPABASE_SECRET_KEY`                                   | khoá `sb_secret_…` của `aquora-prod`                                                                               |
    | `SUPABASE_JWKS_URL`                                     | `https://<ref>.supabase.co/auth/v1/.well-known/jwks.json`                                                          |
    | `REDIS_URL`                                             | Internal URL của Key Value production (mục 1.3)                                                                    |
-   | `TRUST_PROXY`                                           | `1`                                                                                                                |
+   | `TRUST_PROXY`                                           | `1` (bắt buộc, thiếu thì API không khởi động)                                                                      |
    | `SENTRY_DSN`                                            | DSN dự án `aquora-api` (cùng dự án Sentry với staging, khác environment)                                           |
    | `SENTRY_ENVIRONMENT`                                    | `production`                                                                                                       |
    | `GEMINI_API_KEY`                                        | để trống ở v1.0: AI tạm dừng (chốt 29/11/2026, ADR-0007); v1.1 chỉ đặt khi dự án Google Cloud đã bật Cloud Billing |
@@ -111,7 +111,7 @@ Production dùng **project Vercel thứ hai**, không dùng chung project với 
    - Secret `PRODUCTION_DIRECT_URL`: Session pooler (cổng 5432) của `aquora-prod`.
    - Secret `RENDER_PRODUCTION_DEPLOY_HOOK_URL`: Deploy Hook ở 1.2.
    - Variable `PRODUCTION_API_URL`: địa chỉ API production, không có `/` ở cuối. Phải tạo ở mục **Variables**, không phải Secrets: workflow đọc `vars.PRODUCTION_API_URL`, đặt nhầm thành Secret thì job `deploy` dừng ngay vì báo thiếu `PRODUCTION_API_URL`.
-   - Variable `PRODUCTION_WEB_URL`: địa chỉ web production (không bắt buộc, hiện trong tóm tắt và trang Environments).
+   - Variable `PRODUCTION_WEB_URL`: địa chỉ web production (không bắt buộc, hiện trong tóm tắt và trang Environments; smoke sau deploy dùng để kiểm API mới nhận origin của web).
 2. Nhánh `release`: không ai push tay, không mở PR vào. Ruleset `main-owner-merge` và `main-quality` chỉ áp cho `main` nên workflow ghi được; không thêm ruleset chặn nhánh này.
 3. **Settings → Secrets and variables → Actions → Variables:** thêm địa chỉ API production vào `HEALTH_CHECK_URLS` (cách địa chỉ staging bằng dấu cách) để `health-check` theo dõi cả hai ([runbook mục 8.4](operations/runbook.md)).
 

@@ -2,15 +2,15 @@ import type { ReactNode } from 'react';
 import { render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { AssignmentDetail } from '@aquora/contracts';
-import { tr } from '../../lib/i18n';
-import { common } from '../../lib/i18n/messages/common';
+import { tr } from '@aquora/web-core/i18n';
+import { common } from '@aquora/web-core/i18n/messages/common';
 import { dAssignmentTracker } from '../../lib/i18n/messages/d-assignment-tracker';
 import AssignmentTracker from './AssignmentTracker';
 
 const apiMock = jest.fn();
 let search = '';
 
-jest.mock('@/lib/router', () => ({
+jest.mock('@aquora/web-core/router', () => ({
   Link: ({ to, children }: { to: string; children: ReactNode }) => (
     <a href={to}>{children}</a>
   ),
@@ -36,8 +36,8 @@ jest.mock('../../shells', () => ({
   ),
 }));
 
-jest.mock('../../lib/api', () => {
-  const actual = jest.requireActual('../../lib/api');
+jest.mock('@aquora/web-core/api', () => {
+  const actual = jest.requireActual('@aquora/web-core/api');
   return { ...actual, api: (...a: unknown[]) => apiMock(...a) };
 });
 

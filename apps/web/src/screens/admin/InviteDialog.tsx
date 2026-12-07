@@ -1,7 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from '@/lib/router';
+import { useNavigate } from '@aquora/web-core/router';
 import {
   Info,
   Mail,
@@ -16,11 +16,11 @@ import type {
   InviteResponse,
   OrgRole,
 } from '@aquora/contracts';
-import { api, errorMessage, isApiError } from '@/lib/api';
-import { Button, Dialog, Ic, SelectField, TextArea, toast } from '../../ui';
+import { api, errorMessage, isApiError } from '@aquora/web-core/api';
+import { Button, Dialog, Ic, SelectField, TextArea, toast } from '@aquora/ui';
 import { P } from '../../routes';
 import { orgRoleLabel, useDebounced, useOnline } from './hooks';
-import { common, useT } from '@/lib/i18n';
+import { common, useT } from '@aquora/web-core/i18n';
 import { cAdmin } from '@/lib/i18n/messages/c-admin';
 
 /** Mỗi lần mời tối đa 50 email (InviteDto). */
@@ -59,6 +59,11 @@ const KIND: Record<
     icon: Info,
     color: 'var(--muted-foreground)',
     bg: 'var(--neutral-bg)',
+  },
+  FAILED: {
+    icon: TriangleAlert,
+    color: 'var(--danger)',
+    bg: 'var(--danger-bg)',
   },
 };
 
@@ -175,8 +180,13 @@ export function InviteDialog({
         `/organizations/${orgId}/invitations`,
         { method: 'POST', body },
       );
-      if (res.sent === 0) toast(t('invite.nothingToSend'), 'warning');
-      else
+      // Email lỗi riêng lẻ (FAILED) chưa được gửi: báo số lượng để quản trị viên gửi lại.
+      const failed = res.items.filter((i) => i.outcome === 'FAILED').length;
+      if (failed > 0)
+        toast(t('invite.failedSome', { count: failed }), 'warning');
+      if (res.sent === 0) {
+        if (failed === 0) toast(t('invite.nothingToSend'), 'warning');
+      } else
         toast(
           res.sent === 1
             ? t('invite.sentOne')

@@ -110,15 +110,18 @@ export class QuizzesService {
    * GET /quizzes/{id} — nội dung đầy đủ cho chủ sở hữu (T-02). Mẫu đã làm.
    * Ảnh bìa (RB-101): URL ký có hạn; bản sửa dùng ảnh bìa của quiz gốc.
    * Giải thích đáp án (RB-103): chủ quiz luôn thấy `explanation` của từng câu (toQuestionInput, TODO(SCRUM-248)).
-   * openActivityCount (RB-45): hiện trả 0, xem TODO dưới.
+   * openActivityCount (RB-45): số bài giao OPEN cộng số phiên live chưa ENDED dùng quiz; bản sửa đếm theo quiz gốc vì
+   * hoạt động gắn với quiz gốc. Web cảnh báo khi bật Công khai mà số này lớn hơn 0, không chặn; updateVisibility không
+   * đổi hành vi.
    */
   async get(user: AuthUser, quizId: string): Promise<QuizDetail> {
     const quiz = await this.findOwned(user, quizId);
-    const moderation = await this.repo.latestModeration(quizId);
-    // TODO(SCRUM-251): repo.countOpenActivities(quiz.revisionOfId ?? quiz.id) (bài giao OPEN + live chưa ENDED; bản sửa
-    //   tính theo quiz gốc vì hoạt động gắn với quiz gốc) rồi truyền vào toQuizDetail (tham số thứ tư). Web cảnh báo khi
-    //   bật Công khai mà số này lớn hơn 0, không chặn (RB-45); updateVisibility không đổi hành vi.
-    return toQuizDetail(quiz, moderation, await this.coverOf(quiz));
+    const [moderation, cover, openActivityCount] = await Promise.all([
+      this.repo.latestModeration(quizId),
+      this.coverOf(quiz),
+      this.repo.countOpenActivities(quiz.revisionOfId ?? quiz.id),
+    ]);
+    return toQuizDetail(quiz, moderation, cover, openActivityCount);
   }
 
   /**
@@ -241,8 +244,9 @@ export class QuizzesService {
 
   /**
    * POST /quizzes/{id}/publish — xuất bản (T-03, RB-03, RB-45).
-   * Quy tắc: chủ sở hữu; không phải bản sửa (bản sửa dùng publishRevision); còn lỗi thì ném
-   * QUIZ_INVALID kèm fieldErrors từ validate(); đặt PUBLISHED, publishedAt = clock.now(), visibility theo dto.
+   * Quy tắc: chủ sở hữu; không phải bản sửa (bản sửa dùng publishRevision); chỉ quiz DRAFT: quiz đã xuất bản thì
+   * VERSION_CONFLICT, không đổi gì (sửa quiz đã xuất bản đi qua bản sửa, RB-04; bật, tắt Công khai qua PATCH); còn lỗi
+   * thì ném QUIZ_INVALID kèm fieldErrors từ validate(); đặt PUBLISHED, publishedAt = clock.now(), visibility theo dto.
    */
   async publish(
     user: AuthUser,
@@ -255,6 +259,11 @@ export class QuizzesService {
       throw new AppError(
         'VERSION_CONFLICT',
         'Bản sửa phải được xuất bản qua quiz gốc.',
+      );
+    if (quiz.status !== 'DRAFT')
+      throw new AppError(
+        'VERSION_CONFLICT',
+        'Quiz đã xuất bản. Hãy tải lại; muốn sửa nội dung thì tạo bản sửa.',
       );
     this.assertValidContent(quiz);
     if (dto.visibility === 'PUBLIC') this.assertNotHidden(quiz);
@@ -531,7 +540,11 @@ export class QuizzesService {
     };
   }
 
-  /** Kiểm duyệt rồi đặt PUBLIC (an toàn) hoặc PENDING_REVIEW (nghi ngờ, lỗi) và ghi lần kiểm (RB-99, DR-28). */
+  /**
+   * Kiểm duyệt rồi đặt PUBLIC (an toàn) hoặc PENDING_REVIEW (nghi ngờ, lỗi) và ghi lần kiểm (RB-99, DR-28).
+   * Chỉ ghi khi quiz còn đúng như lúc đọc trước khi gọi AI; quiz đổi trong lúc AI chạy (chủ quiz sửa, tắt Công khai,
+   * quản trị ẩn) thì bỏ kết quả, ghi log, không báo lỗi: response đọc lại trạng thái mới nhất.
+   */
   private async moderateAndShow(
     quiz: QuizWithQuestions,
     trigger: NewQuizModeration['trigger'],
@@ -539,12 +552,24 @@ export class QuizzesService {
   ): Promise<void> {
     const result = await this.runModeration(quiz);
     const visibility = result.verdict === 'SAFE' ? 'PUBLIC' : 'PENDING_REVIEW';
-    await this.repo.setVisibility(quiz.id, visibility);
+    const applied = await this.repo.applyModerationResult({
+      quizId: quiz.id,
+      expected: {
+        version: quiz.version,
+        visibility: quiz.visibility,
+        updatedAt: quiz.updatedAt,
+      },
+      visibility,
+      moderation: this.moderationRecord(quiz, trigger, result),
+    });
+    if (!applied) {
+      this.logger.warn(
+        `Bỏ kết quả AI kiểm duyệt quiz ${quiz.id} (version ${quiz.version}): quiz đã đổi trong lúc AI chạy.`,
+      );
+      return;
+    }
     if (quiz.visibility !== visibility)
       this.audit(actorId, 'quiz.visibility_change', quiz.id, null);
-    await this.repo.recordModeration(
-      this.moderationRecord(quiz, trigger, result),
-    );
   }
 
   private assertValidContent(quiz: QuizWithQuestions): void {
