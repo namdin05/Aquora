@@ -1,26 +1,27 @@
 'use client';
 
 import { useState } from 'react';
-import { Navigate, useNavigate, useParams } from '@/lib/router';
+import { Navigate, useNavigate, useParams } from '@aquora/web-core/router';
 import { CircleAlert, CircleCheck } from 'lucide-react';
 import type { QuizDetail, QuizValidation } from '@aquora/contracts';
 import { TeacherShell } from '../../shells';
 import {
   Button,
   Card,
+  Dialog,
   ErrorState,
   Ic,
   Notice,
   SkelCards,
   Switch,
   toast,
-} from '../../ui';
+} from '@aquora/ui';
 import { P } from '../../routes';
-import { errorMessage, isApiError } from '../../lib/api';
-import { useApiQuery } from '../../lib/query';
+import { errorMessage, isApiError } from '@aquora/web-core/api';
+import { useApiQuery } from '@aquora/web-core/query';
 import { QUIZ_FORBIDDEN, isQuizForbidden, quizApi } from './quizApi';
 import { questionTitle, QUESTION_LABELS, splitIssues } from './validate';
-import { common, tr, useT } from '../../lib/i18n';
+import { common, tr, useT } from '@aquora/web-core/i18n';
 import { dQuizPublish } from '../../lib/i18n/messages/d-quiz-publish';
 import { moderation } from '../../lib/i18n/messages/moderation';
 import { ModerationNotice } from './ModerationNotice';
@@ -92,10 +93,11 @@ function PublishBody({
   const nav = useNavigate();
   const { quiz, validation, original } = data;
   // Đang chờ duyệt cũng tính là đã bật Công khai (RB-99); tắt thì về riêng tư.
-  const [isPublic, setIsPublic] = useState(
-    (original ?? quiz).visibility !== 'PRIVATE',
-  );
+  const serverPublic = (original ?? quiz).visibility !== 'PRIVATE';
+  const [isPublic, setIsPublic] = useState(serverPublic);
   const [busy, setBusy] = useState(false);
+  // Hộp thoại cảnh báo khi bật Công khai quiz đang dùng cho hoạt động đang mở (RB-45, AC-45).
+  const [warnOpenActivities, setWarnOpenActivities] = useState(false);
   const t = useT(dQuizPublish);
   const tc = useT(common);
 
@@ -103,6 +105,18 @@ function PublishBody({
   const total = validation.issues.length;
   const valid = validation.valid && total === 0;
   const isRevision = !!quiz.revisionOfId;
+  // API đã đếm theo quiz gốc khi đây là bản sửa (hoạt động gắn với quiz gốc).
+  const openActivityCount = quiz.openActivityCount;
+
+  // Chỉ cảnh báo, không chặn (RB-45): quiz đang riêng tư mà có hoạt động đang mở thì hỏi lại trước khi bật.
+  // Quiz đã công khai sẵn thì bật lại công tắc không đổi gì ở trang tự chơi nên không hỏi.
+  const changePublic = (next: boolean) => {
+    if (next && !serverPublic && openActivityCount > 0) {
+      setWarnOpenActivities(true);
+      return;
+    }
+    setIsPublic(next);
+  };
 
   const publish = async () => {
     if (!valid || busy) return;
@@ -230,7 +244,7 @@ function PublishBody({
         >
           <Switch
             checked={isPublic}
-            onChange={setIsPublic}
+            onChange={changePublic}
             label={t('publicLabel')}
           />
           <span style={{ flex: 1 }}>
@@ -257,6 +271,37 @@ function PublishBody({
           </Button>
         </div>
       </Card>
+      {warnOpenActivities && (
+        <Dialog
+          title={t('openActivityWarning.title')}
+          onClose={() => setWarnOpenActivities(false)}
+          actions={
+            <>
+              <Button
+                variant="ghost"
+                onClick={() => setWarnOpenActivities(false)}
+              >
+                {t('openActivityWarning.later')}
+              </Button>
+              <Button
+                onClick={() => {
+                  setWarnOpenActivities(false);
+                  setIsPublic(true);
+                }}
+              >
+                {t('openActivityWarning.confirm')}
+              </Button>
+            </>
+          }
+        >
+          <span style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+            <span>
+              {t('openActivityWarning.text', { count: openActivityCount })}
+            </span>
+            <span className="muted">{t('openActivityWarning.hint')}</span>
+          </span>
+        </Dialog>
+      )}
     </TeacherShell>
   );
 }

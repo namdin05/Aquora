@@ -1,4 +1,4 @@
-import { defineMessages } from '../core';
+import { defineMessages } from '@aquora/web-core/i18n';
 
 /** T-03 Kiểm tra và xuất bản (QuizPublish.tsx). */
 export const dQuizPublish = defineMessages(
@@ -26,6 +26,13 @@ export const dQuizPublish = defineMessages(
     backToEdit: 'Quay lại soạn',
     publish: 'Xuất bản',
     republish: 'Xuất bản lại',
+    openActivityWarning: {
+      title: 'Quiz đang được dùng cho hoạt động đang mở',
+      text: 'Quiz này đang được dùng cho {count} hoạt động đang mở (bài tự làm chưa đóng hoặc phiên live chưa kết thúc). Trang tự chơi của quiz công khai hiện đáp án đúng sau mỗi câu, nên người đang làm bài có thể xem đáp án ở đó.',
+      hint: 'Bạn vẫn có thể công khai ngay, hoặc để sau khi các hoạt động này kết thúc.',
+      confirm: 'Vẫn công khai',
+      later: 'Để sau',
+    },
   },
   {
     sub: '{title} · {count, plural, one {# question} other {# questions}}',
@@ -52,5 +59,12 @@ export const dQuizPublish = defineMessages(
     backToEdit: 'Back to editing',
     publish: 'Publish',
     republish: 'Republish',
+    openActivityWarning: {
+      title: 'This quiz is in use by open activities',
+      text: '{count, plural, one {# open activity uses} other {# open activities use}} this quiz (an assignment not yet closed or a live session not yet ended). The self-play page of a public quiz shows the correct answer after each question, so people still taking it could see the answers there.',
+      hint: 'You can still make it public now, or wait until these activities end.',
+      confirm: 'Make public anyway',
+      later: 'Later',
+    },
   },
 );
