@@ -135,3 +135,8 @@ UPDATE "organizations" SET "plan_id" = 'a0000000-0000-4000-8000-000000000002';
 
 -- Lượt gọi AI của kiểm duyệt quiz ghi trước đây: exam_id null, question_index -1.
 UPDATE "ai_calls" SET "feature" = 'QUIZ_MODERATION' WHERE "exam_id" IS NULL AND "question_index" = -1;
+
+-- RLS: API đọc ghi bằng vai trò postgres (bỏ qua RLS); bật RLS để khoá đường PostgREST của Supabase như các bảng khác.
+ALTER TABLE "plans" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "org_subscriptions" ENABLE ROW LEVEL SECURITY;
+ALTER TABLE "system_notices" ENABLE ROW LEVEL SECURITY;
