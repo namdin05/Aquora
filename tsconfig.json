@@ -26,6 +26,9 @@
     },
     {
       "path": "./libs/shared/ui"
+    },
+    {
+      "path": "./apps/admin"
     }
   ],
   "compilerOptions": {}

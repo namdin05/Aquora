@@ -6,6 +6,7 @@ Staging chạy bản mới nhất của `main` trên hạ tầng thật để ki
 | ------------------------ | ----------------------------------------------------------------- | ------------------------------------------------------------------------------------------- |
 | API (NestJS + Socket.IO) | Render, Web Service từ image Docker, vùng Singapore               | Workflow `deploy-staging` sau khi CI của `main` xanh: build image, migrate, gọi Deploy Hook |
 | Web (Next.js)            | Vercel, thư mục gốc `apps/web`                                    | Vercel tự deploy khi `main` đổi; mỗi PR có bản xem trước                                    |
+| Trang quản trị (Next.js) | Vercel, project riêng, thư mục gốc `apps/admin`                   | Như web: tự deploy khi `main` đổi                                                           |
 | Database và Auth         | Dự án Supabase riêng `aquora-staging`, vùng ap-southeast-1        | Migration do workflow chạy (`prisma migrate deploy`); seed chạy tay khi cần                 |
 | Image API                | GitHub Container Registry, `ghcr.io/namdin05/aquora-api:<commit>` | Mỗi commit trên `main` một image, dùng lại khi quay về bản cũ                               |
 
@@ -18,6 +19,7 @@ Dựng xong ngày 28/11/2026. Không ghi khoá, mật khẩu hay chuỗi kết n
 | Phần             | Địa chỉ                                                                                                                          | Quản lý                                                                                         |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | Web              | https://aquora-dev.vercel.app                                                                                                    | Vercel, tài khoản của chủ dự án; đổi từ `aquora-inky.vercel.app` ngày 29/11/2026 (tên cũ đã gỡ) |
+| Trang quản trị   | https://aquora-admin-dev.vercel.app (project `aquora-admin-dev`, chỉ Quản trị nền tảng)                                          | Vercel, tài khoản của chủ dự án                                                                 |
 | API              | https://aquora-api-staging.onrender.com (health: `/api/v1/health`, Swagger: `/api/docs`)                                         | Render, tài khoản của chủ dự án; Key Value `aquora-redis-staging` cùng vùng                     |
 | Database và Auth | Supabase `aquora-staging`, ref `bdbgjmdfrtvtasyfiueu` ([dashboard](https://supabase.com/dashboard/project/bdbgjmdfrtvtasyfiueu)) | Tổ chức Supabase của chủ dự án                                                                  |
 | Deploy, giám sát | GitHub environment `staging`, workflow `deploy-staging` và `health-check` (mỗi 5 phút)                                           | `namdin05`                                                                                      |
@@ -37,6 +39,7 @@ Staging tự deploy từ `main`: merge vào `main`, CI xanh thì `deploy-staging
 | Site URL và Redirect URL `https://aquora-dev.vercel.app/**`                                                                                                                                                            | 1.1 bước 4 |
 | API trên Render gói Free, vùng Singapore; Key Value `aquora-redis-staging` qua `REDIS_URL`                                                                                                                             | 1.3, 1.3b  |
 | Web trên Vercel, `NEXT_PUBLIC_API_URL` có `/api/v1`                                                                                                                                                                    | 1.4        |
+| Trang quản trị trên Vercel (`aquora-admin-dev`, 07/12/2026), `NEXT_PUBLIC_WEB_URL` trỏ về web staging                                                                                                                  | 1.4b       |
 | Environment `staging` trên GitHub, deploy tự động sau CI; `HEALTH_CHECK_URLS` cho `health-check`                                                                                                                       | 1.5        |
 | Bucket `paper-sheets` riêng tư (ảnh phiếu, dùng khi bật lại bài giấy ở v1.1)                                                                                                                                           | 1.1 bước 6 |
 | Đã thử: đăng nhập bằng tài khoản seed, mở trang quiz, lớp, hoạt động; tạo phiên live, khách vào qua WebSocket, trả lời, kết thúc                                                                                       |            |
@@ -91,7 +94,7 @@ Merge PR thêm workflow này (hoặc chạy **Actions → deploy-staging → Run
    | Biến                  | Giá trị                                                                                                                                                                                                       |
    | --------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
    | `NODE_ENV`            | `production`                                                                                                                                                                                                  |
-   | `WEB_ORIGIN`          | địa chỉ web staging trên Vercel (nhiều địa chỉ cách nhau bằng dấu phẩy)                                                                                                                                       |
+   | `WEB_ORIGIN`          | địa chỉ web staging, rồi địa chỉ trang quản trị staging, cách nhau bằng dấu phẩy. Địa chỉ đầu tiên phải là web: API dùng nó cho liên kết trong email                                                          |
    | `DATABASE_URL`        | Transaction pooler (cổng 6543) của staging                                                                                                                                                                    |
    | `SUPABASE_URL`        | `https://<ref>.supabase.co` của staging                                                                                                                                                                       |
    | `SUPABASE_SECRET_KEY` | khoá `sb_secret_…` của staging                                                                                                                                                                                |
@@ -133,6 +136,18 @@ Merge PR thêm workflow này (hoặc chạy **Actions → deploy-staging → Run
    | `NEXT_PUBLIC_GAMES`, `NEXT_PUBLIC_EXAM_ROOMS` | để trống như bản v1.0; đặt `on` khi cần thử Trò chơi, Phòng thi |
 
 4. Production branch: `main`. Sau khi có địa chỉ, cập nhật `WEB_ORIGIN` trên Render và Redirect URLs của Supabase (1.1 bước 4).
+
+### 1.4b Vercel: trang quản trị Aquora
+
+Trang quản trị Aquora (`apps/admin`, chỉ Quản trị nền tảng) là project Vercel thứ hai, cùng repo, có trang đăng nhập riêng. Web không liên kết hay chuyển hướng sang đây nên project web không cần biết địa chỉ này; Quản trị tổ chức vẫn làm việc ở web.
+
+1. **Add New → Project**, import lại repo `namdin05/Aquora`, tên ví dụ `aquora-admin-dev`.
+2. **Root Directory:** `apps/admin`; Framework: Next.js; Node 24.
+3. **Environment Variables** (Production và Preview): `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_AUTH_DEV_BYPASS`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT` giống web (mục 1.4), thêm `NEXT_PUBLIC_WEB_URL` là địa chỉ web staging (nút "Mở Aquora", quên mật khẩu, điều khoản trỏ về web).
+4. Production branch: `main`. Sau khi có địa chỉ:
+   - Render: thêm địa chỉ này vào sau địa chỉ web trong `WEB_ORIGIN` (mục 1.3).
+   - Supabase: thêm `https://<địa chỉ trang quản trị>/**` vào Redirect URLs.
+   - Cloudflare Turnstile: thêm hostname trang quản trị vào widget (runbook mục 8.2).
 
 ### 1.5 GitHub
 
