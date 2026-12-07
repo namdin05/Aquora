@@ -4,11 +4,11 @@ Trang quản trị của Aquora, tách khỏi `apps/web` (SCRUM-277). Next.js Ap
 
 Chỉ dành cho đội vận hành Aquora (Quản trị nền tảng, RB-98): tài khoản có cờ quản trị nền tảng trong `/me`.
 
-| Trang                         | Việc                                |
-| ----------------------------- | ----------------------------------- |
-| `/platform`                   | hàng chờ duyệt và báo cáo (F52)     |
-| `/platform/quizzes/[quizId]`  | xem, quyết định một quiz            |
-| `/platform/audit`             | nhật ký thao tác (RB-69)            |
+| Trang                        | Việc                            |
+| ---------------------------- | ------------------------------- |
+| `/platform`                  | hàng chờ duyệt và báo cáo (F52) |
+| `/platform/quizzes/[quizId]` | xem, quyết định một quiz        |
+| `/platform/audit`            | nhật ký thao tác (RB-69)        |
 
 Trang có đăng nhập riêng (`/login`). Tài khoản khác, kể cả Quản trị tổ chức, đăng nhập được nhưng thấy trang giải thích kèm nút đổi tài khoản, không bị chuyển hướng im lặng. Quản trị tổ chức (thành viên, lời mời, đăng ký tổ chức), nhận lời mời và kích hoạt tài khoản vẫn ở web. Web không có liên kết hay chuyển hướng nào sang trang này: đội vận hành mở thẳng địa chỉ trang quản trị.
 
