@@ -2,10 +2,16 @@
 
 import { useCallback, useEffect, useState } from 'react';
 import {
+  Bot,
+  Building2,
   ChevronsLeft,
   ChevronsRight,
   Crown,
+  Gauge,
+  Megaphone,
+  Package,
   ScrollText,
+  UserRound,
   type LucideIcon,
 } from 'lucide-react';
 import { BoatMark, Ic, RoleDot, Wordmark, type Role } from '@aquora/ui';
@@ -15,11 +21,24 @@ import { Link, useNavigate } from '@aquora/web-core/router';
 import { useMe, useSession } from '@aquora/web-core/session';
 import { isPlatformAdmin } from '../lib/access';
 import { admin } from '../messages/admin';
+import { system } from '../messages/system';
 import { P } from '../routes';
 import { AccountMenu } from './AccountMenu';
 
 /** Mục thanh bên của trang quản trị. */
-export type AdminNav = 'platform' | 'platformAudit';
+export type AdminNav =
+  | 'platform'
+  | 'platformAudit'
+  | 'systemOverview'
+  | 'systemOrgs'
+  | 'systemPlans'
+  | 'systemAccounts'
+  | 'systemAi'
+  | 'systemNotices';
+
+type SystemNav = Extract<AdminNav, `system${string}`>;
+
+const isSystemNav = (id: AdminNav): id is SystemNav => id.startsWith('system');
 
 const COLLAPSE_KEY = 'aq-admin-side-collapsed';
 
@@ -87,6 +106,7 @@ export function AdminShell({
   const nav = useNavigate();
   const t = useT(aShell);
   const ta = useT(admin);
+  const ts = useT(system);
   const narrow = useNarrow();
   const [collapsed, toggleCollapsed] = useSideCollapsed();
   // Trang chỉ có quản trị nền tảng: ảnh đại diện, ô tròn mang vương miện.
@@ -97,6 +117,29 @@ export function AdminShell({
   }[] = [
     ...(isPlatformAdmin(me)
       ? [
+          {
+            label: ts('group'),
+            items: [
+              {
+                id: 'systemOverview' as const,
+                icon: Gauge,
+                to: P.system,
+              },
+              { id: 'systemOrgs' as const, icon: Building2, to: P.systemOrgs },
+              { id: 'systemPlans' as const, icon: Package, to: P.systemPlans },
+              {
+                id: 'systemAccounts' as const,
+                icon: UserRound,
+                to: P.systemAccounts,
+              },
+              { id: 'systemAi' as const, icon: Bot, to: P.systemAi },
+              {
+                id: 'systemNotices' as const,
+                icon: Megaphone,
+                to: P.systemNotices,
+              },
+            ],
+          },
           {
             label: ta('groupPlatform'),
             items: [
@@ -185,19 +228,24 @@ export function AdminShell({
   const itemLink = (
     it: { id: AdminNav; icon: LucideIcon; to: string },
     style?: React.CSSProperties,
-  ) => (
-    <Link
-      key={it.id}
-      to={it.to}
-      className={`navitem ${it.id === active ? 'navitem-active' : ''}`}
-      aria-current={it.id === active ? 'page' : undefined}
-      title={collapsed && !narrow ? t(`teacherNav.${it.id}`) : undefined}
-      style={style}
-    >
-      <Ic i={it.icon} size={18} />
-      <span className="navtext">{t(`teacherNav.${it.id}`)}</span>
-    </Link>
-  );
+  ) => {
+    const label = isSystemNav(it.id)
+      ? ts(`nav.${it.id}`)
+      : t(`teacherNav.${it.id}`);
+    return (
+      <Link
+        key={it.id}
+        to={it.to}
+        className={`navitem ${it.id === active ? 'navitem-active' : ''}`}
+        aria-current={it.id === active ? 'page' : undefined}
+        title={collapsed && !narrow ? label : undefined}
+        style={style}
+      >
+        <Ic i={it.icon} size={18} />
+        <span className="navtext">{label}</span>
+      </Link>
+    );
+  };
   if (narrow) {
     const compactItem: React.CSSProperties = {
       flex: 'none',

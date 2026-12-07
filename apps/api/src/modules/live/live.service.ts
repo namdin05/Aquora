@@ -374,6 +374,7 @@ export class LiveService {
    * - questionDuration 10 đến 300 giây đã kiểm ở DTO (RB-25); advanceMode cố định từ đây (RB-37, RB-38).
    * - PIN: newPin() lặp tới khi repo.isPinInUse trả false (RB-06). Phiên mới ở WAITING.
    */
+  // TODO(SCRUM-316): live lớp (kind CLASS) gọi PlansService.assertCanCreate(orgId, 'live') trước khi tạo (RB-117).
   async create(
     user: AuthUser,
     dto: CreateLiveDto,

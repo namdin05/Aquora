@@ -97,6 +97,7 @@ export class AssignmentsService {
    * - Chụp câu hỏi của quiz thành QuestionSnapshot[] theo position (RB-04); title lấy tên quiz; openedAt = clock.now().
    * - Giao lại cùng quiz tạo hoạt động độc lập (RB-11). Tạo bài và danh sách trong một giao dịch (repo.create).
    */
+  // TODO(SCRUM-316): gọi PlansService.assertCanCreate(orgId, 'class', 0) để chặn giao bài khi gói READ_ONLY (RB-117).
   async create(
     user: AuthUser,
     dto: CreateAssignmentDto,
