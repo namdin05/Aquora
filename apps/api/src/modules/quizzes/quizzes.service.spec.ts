@@ -98,6 +98,7 @@ async function setup() {
     delete: jest.fn(),
     latestModeration: jest.fn().mockResolvedValue(null),
     recordModeration: jest.fn(),
+    applyModerationResult: jest.fn().mockResolvedValue(true),
     withdrawPendingModerations: jest.fn(),
     logModerationCall: jest.fn().mockResolvedValue(undefined),
     setCoverImagePath: jest.fn(),
@@ -718,8 +719,15 @@ describe('QuizzesService', () => {
         // Luôn xuất bản riêng tư trước; công khai đi qua kiểm duyệt AI (RB-99).
         expect(repo.publish).toHaveBeenCalledWith(quiz().id, 'PRIVATE', NOW);
         if (visibility === 'PUBLIC')
-          expect(repo.setVisibility).toHaveBeenCalledWith(quiz().id, 'PUBLIC');
-        else expect(repo.setVisibility).not.toHaveBeenCalled();
+          expect(repo.applyModerationResult).toHaveBeenCalledWith(
+            expect.objectContaining({
+              quizId: quiz().id,
+              expected: { version: 4, visibility: 'PUBLIC', updatedAt: NOW },
+              visibility: 'PUBLIC',
+            }),
+          );
+        else expect(repo.applyModerationResult).not.toHaveBeenCalled();
+        expect(repo.setVisibility).not.toHaveBeenCalled();
       },
     );
     it.each([0, 101])(
@@ -760,23 +768,22 @@ describe('QuizzesService', () => {
       ).rejects.toMatchObject({ code: 'VERSION_CONFLICT' });
       expect(repo.publish).not.toHaveBeenCalled();
     });
-    it('cho phép xuất bản lại quiz gốc hợp lệ theo JSDoc và mock, không sửa nội dung', async () => {
-      const { service, repo } = await setup();
-      repo.findById
-        .mockResolvedValueOnce(quiz({ questions: [question()] }))
-        .mockResolvedValueOnce(
-          quiz({ version: 2, visibility: 'PRIVATE', questions: [question()] }),
+    it.each(['PUBLIC', 'PENDING_REVIEW', 'PRIVATE'] as const)(
+      'xuất bản lại quiz đã xuất bản (%s) thì VERSION_CONFLICT, không về riêng tư, không tăng version (SCRUM-287)',
+      async (visibility) => {
+        const { service, repo, moderator } = await setup();
+        repo.findById.mockResolvedValue(
+          quiz({ visibility, version: 7, questions: [question()] }),
         );
-      await expect(
-        service.publish(HA, quiz().id, { visibility: 'PRIVATE' }),
-      ).resolves.toMatchObject({
-        status: 'PUBLISHED',
-        version: 2,
-        visibility: 'PRIVATE',
-        publishedAt: NOW.toISOString(),
-      });
-      expect(repo.publish).toHaveBeenCalledWith(quiz().id, 'PRIVATE', NOW);
-    });
+        for (const target of ['PRIVATE', 'PUBLIC'] as const)
+          await expect(
+            service.publish(HA, quiz().id, { visibility: target }),
+          ).rejects.toMatchObject({ code: 'VERSION_CONFLICT', status: 409 });
+        expect(repo.publish).not.toHaveBeenCalled();
+        expect(repo.setVisibility).not.toHaveBeenCalled();
+        expect(moderator.check).not.toHaveBeenCalled();
+      },
+    );
     it('chặn người khác xuất bản quiz (RB-19)', async () => {
       const { service, repo } = await setup();
       repo.findById.mockResolvedValue(
@@ -836,9 +843,11 @@ describe('QuizzesService', () => {
           },
         ],
       });
-      expect(repo.setVisibility).toHaveBeenCalledWith(quiz().id, 'PUBLIC');
-      expect(repo.recordModeration).toHaveBeenCalledWith(
-        expect.objectContaining({
+      expect(repo.applyModerationResult).toHaveBeenCalledWith({
+        quizId: quiz().id,
+        expected: { version: 5, visibility: 'PRIVATE', updatedAt: NOW },
+        visibility: 'PUBLIC',
+        moderation: expect.objectContaining({
           quizId: quiz().id,
           quizVersion: 5,
           trigger: 'MAKE_PUBLIC',
@@ -846,7 +855,9 @@ describe('QuizzesService', () => {
           status: 'AUTO_APPROVED',
           checkedAt: NOW,
         }),
-      );
+      });
+      expect(repo.setVisibility).not.toHaveBeenCalled();
+      expect(repo.recordModeration).not.toHaveBeenCalled();
       expect(repo.logModerationCall).toHaveBeenCalledWith(
         expect.objectContaining({ model: 'gemini-test', ok: true }),
       );
@@ -877,16 +888,15 @@ describe('QuizzesService', () => {
       const detail = await service.updateVisibility(HA, quiz().id, {
         visibility: 'PUBLIC',
       });
-      expect(repo.setVisibility).toHaveBeenCalledWith(
-        quiz().id,
-        'PENDING_REVIEW',
-      );
-      expect(repo.recordModeration).toHaveBeenCalledWith(
+      expect(repo.applyModerationResult).toHaveBeenCalledWith(
         expect.objectContaining({
-          verdict: 'SUSPICIOUS',
-          categories: ['HATE'],
-          aiReason: suspicious.reason,
-          status: 'PENDING',
+          visibility: 'PENDING_REVIEW',
+          moderation: expect.objectContaining({
+            verdict: 'SUSPICIOUS',
+            categories: ['HATE'],
+            aiReason: suspicious.reason,
+            status: 'PENDING',
+          }),
         }),
       );
       // Chủ quiz thấy trạng thái, không thấy lý do của AI.
@@ -911,12 +921,14 @@ describe('QuizzesService', () => {
         .mockResolvedValueOnce(quiz())
         .mockResolvedValueOnce(quiz({ visibility: 'PENDING_REVIEW' }));
       await service.updateVisibility(HA, quiz().id, { visibility: 'PUBLIC' });
-      expect(repo.setVisibility).toHaveBeenCalledWith(
-        quiz().id,
-        'PENDING_REVIEW',
-      );
-      expect(repo.recordModeration).toHaveBeenCalledWith(
-        expect.objectContaining({ verdict: 'ERROR', status: 'PENDING' }),
+      expect(repo.applyModerationResult).toHaveBeenCalledWith(
+        expect.objectContaining({
+          visibility: 'PENDING_REVIEW',
+          moderation: expect.objectContaining({
+            verdict: 'ERROR',
+            status: 'PENDING',
+          }),
+        }),
       );
     });
 
@@ -930,7 +942,35 @@ describe('QuizzesService', () => {
       }
       expect(moderator.check).not.toHaveBeenCalled();
       expect(repo.setVisibility).not.toHaveBeenCalled();
+      expect(repo.applyModerationResult).not.toHaveBeenCalled();
     });
+
+    it.each([
+      ['chủ quiz sửa nội dung', { version: 6 }],
+      ['chủ quiz tắt Công khai', { updatedAt: new Date(NOW.getTime() + 1) }],
+      ['quản trị nền tảng ẩn', { publicHiddenAt: NOW }],
+    ])(
+      '%s trong lúc AI chạy: bỏ kết quả, không bật Công khai, không lỗi, không ghi nhật ký (SCRUM-287)',
+      async (_label, patch) => {
+        const { service, repo, events } = await setup();
+        repo.findById
+          .mockResolvedValueOnce(quiz({ version: 5, questions: [question()] }))
+          .mockResolvedValueOnce(quiz({ version: 5, ...patch }));
+        repo.applyModerationResult.mockResolvedValue(false);
+        const detail = await service.updateVisibility(HA, quiz().id, {
+          visibility: 'PUBLIC',
+        });
+        expect(repo.applyModerationResult).toHaveBeenCalledWith(
+          expect.objectContaining({
+            expected: { version: 5, visibility: 'PRIVATE', updatedAt: NOW },
+          }),
+        );
+        expect(repo.setVisibility).not.toHaveBeenCalled();
+        expect(repo.recordModeration).not.toHaveBeenCalled();
+        expect(events.emit).not.toHaveBeenCalled();
+        expect(detail.visibility).toBe('PRIVATE');
+      },
+    );
 
     it('quiz bị quản trị nền tảng ẩn thì QUIZ_PUBLIC_BLOCKED, không gọi AI (RB-68)', async () => {
       const { service, repo, moderator } = await setup();
@@ -1015,7 +1055,15 @@ describe('QuizzesService', () => {
         await expect(
           service.updateVisibility(HA, quiz().id, { visibility }),
         ).resolves.toMatchObject({ visibility });
-        expect(repo.setVisibility).toHaveBeenCalledWith(quiz().id, visibility);
+        if (visibility === 'PUBLIC')
+          expect(repo.applyModerationResult).toHaveBeenCalledWith(
+            expect.objectContaining({ quizId: quiz().id, visibility }),
+          );
+        else
+          expect(repo.setVisibility).toHaveBeenCalledWith(
+            quiz().id,
+            visibility,
+          );
       },
     );
     it('cho phép giữ nháp riêng tư', async () => {
@@ -1967,7 +2015,7 @@ describe('QuizzesPrismaRepository.publish', () => {
     expect(updateMany).toHaveBeenCalledWith({
       where: {
         id: quiz().id,
-        status: { in: ['DRAFT', 'PUBLISHED'] },
+        status: 'DRAFT',
         revisionOfId: null,
       },
       data: {
@@ -1994,6 +2042,70 @@ describe('QuizzesPrismaRepository.publish', () => {
     await expect(repo.publish(quiz().id, 'PRIVATE', NOW)).rejects.toMatchObject(
       { code: 'VERSION_CONFLICT' },
     );
+  });
+});
+
+// Ghi kết quả AI kiểm duyệt có điều kiện (SCRUM-287); mock không chứng minh hoàn tác trên Postgres thật.
+describe('QuizzesPrismaRepository.applyModerationResult', () => {
+  function setupTx() {
+    const tx = {
+      quiz: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      quizModeration: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        create: jest.fn(),
+      },
+    };
+    const repo = new QuizzesPrismaRepository({
+      db: { $transaction: jest.fn((fn: (t: typeof tx) => unknown) => fn(tx)) },
+    } as unknown as PrismaService);
+    return { repo, tx };
+  }
+  const moderation = {
+    quizId: quiz().id,
+    quizVersion: 5,
+    trigger: 'MAKE_PUBLIC' as const,
+    verdict: 'SAFE' as const,
+    categories: [],
+    aiReason: '',
+    aiModel: 'gemini-test',
+    checkedAt: NOW,
+    status: 'AUTO_APPROVED' as const,
+  };
+  const input = {
+    quizId: quiz().id,
+    expected: { version: 5, visibility: 'PRIVATE' as const, updatedAt: NOW },
+    visibility: 'PUBLIC' as const,
+    moderation,
+  };
+
+  it('chỉ đặt visibility khi quiz còn đúng version, visibility, updatedAt, chưa bị ẩn; rồi ghi lần kiểm', async () => {
+    const { repo, tx } = setupTx();
+    await expect(repo.applyModerationResult(input)).resolves.toBe(true);
+    expect(tx.quiz.updateMany).toHaveBeenCalledWith({
+      where: {
+        id: quiz().id,
+        version: 5,
+        visibility: 'PRIVATE',
+        updatedAt: NOW,
+        status: 'PUBLISHED',
+        revisionOfId: null,
+        publicHiddenAt: null,
+      },
+      data: { visibility: 'PUBLIC' },
+    });
+    expect(tx.quizModeration.updateMany).toHaveBeenCalledWith({
+      where: { quizId: quiz().id, status: 'PENDING' },
+      data: { status: 'WITHDRAWN' },
+    });
+    expect(tx.quizModeration.create).toHaveBeenCalledWith({ data: moderation });
+  });
+
+  it('quiz đã đổi trong lúc AI chạy thì trả false, không ghi lần kiểm', async () => {
+    const { repo, tx } = setupTx();
+    tx.quiz.updateMany.mockResolvedValue({ count: 0 });
+    await expect(repo.applyModerationResult(input)).resolves.toBe(false);
+    expect(tx.quizModeration.updateMany).not.toHaveBeenCalled();
+    expect(tx.quizModeration.create).not.toHaveBeenCalled();
   });
 });
 
@@ -2239,7 +2351,9 @@ describe('Soạn tám dạng câu hỏi', () => {
     'xuất bản câu %s hợp lệ',
     async (_type, input) => {
       const { service, repo } = await setup();
-      repo.findById.mockResolvedValue(quiz({ questions: [rowOf(input)] }));
+      repo.findById.mockResolvedValue(
+        quiz({ status: 'DRAFT', questions: [rowOf(input)] }),
+      );
       expect(await service.validate(HA, quiz().id)).toEqual({
         valid: true,
         issues: [],
@@ -2259,7 +2373,9 @@ describe('Soạn tám dạng câu hỏi', () => {
     { ...inputs[7], maxLength: 2001 },
   ] as AnyQuestionInput[])('chặn câu sai %j trước xuất bản', async (input) => {
     const { service, repo } = await setup();
-    repo.findById.mockResolvedValue(quiz({ questions: [rowOf(input)] }));
+    repo.findById.mockResolvedValue(
+      quiz({ status: 'DRAFT', questions: [rowOf(input)] }),
+    );
     expect((await service.validate(HA, quiz().id)).valid).toBe(false);
     await expect(
       service.publish(HA, quiz().id, { visibility: 'PRIVATE' }),
@@ -2641,7 +2757,9 @@ describe('Biên RB-02a..h và nhập file nguyên vẹn', () => {
 describe('QuizzesService audit sau ghi thành công', () => {
   it('publish dùng quiz gốc làm target; lỗi repository không phát audit', async () => {
     const { service, repo, events } = await setup();
-    repo.findById.mockResolvedValue(quiz({ questions: [question()] }));
+    repo.findById.mockResolvedValue(
+      quiz({ status: 'DRAFT', questions: [question()] }),
+    );
     await service.publish(HA, quiz().id, { visibility: 'PRIVATE' });
     expect(events.emit).toHaveBeenCalledWith('audit.action', {
       actorId: HA.id,
@@ -3055,8 +3173,134 @@ describe('QuizzesService giải thích đáp án (RB-103)', () => {
 });
 
 describe('QuizzesService.get số hoạt động đang mở (RB-45)', () => {
-  it.todo(
-    'trả openActivityCount = bài giao OPEN + live chưa ENDED của quiz; bản sửa đếm theo quiz gốc',
-  );
-  it.todo('quiz chưa có hoạt động nào thì openActivityCount 0');
+  const ORIGINAL_ID = '66666666-6666-4666-8666-666666666666';
+
+  it('trả openActivityCount = bài giao OPEN + live chưa ENDED của quiz', async () => {
+    const { service, repo } = await setup();
+    repo.findById.mockResolvedValue(quiz());
+    repo.countOpenActivities.mockResolvedValue(2);
+
+    const result = await service.get(HA, quiz().id);
+
+    expect(repo.countOpenActivities).toHaveBeenCalledWith(quiz().id);
+    expect(result.openActivityCount).toBe(2);
+  });
+
+  it('bản sửa đếm theo quiz gốc vì hoạt động gắn với quiz gốc', async () => {
+    const { service, repo } = await setup();
+    const revision = quiz({
+      id: '77777777-7777-4777-8777-777777777777',
+      status: 'DRAFT',
+      revisionOfId: ORIGINAL_ID,
+    });
+    repo.findById.mockResolvedValue(revision);
+    repo.countOpenActivities.mockResolvedValue(1);
+
+    const result = await service.get(HA, revision.id);
+
+    expect(repo.countOpenActivities).toHaveBeenCalledTimes(1);
+    expect(repo.countOpenActivities).toHaveBeenCalledWith(ORIGINAL_ID);
+    expect(result.openActivityCount).toBe(1);
+  });
+
+  it('quiz chưa có hoạt động nào thì openActivityCount 0', async () => {
+    const { service, repo } = await setup();
+    repo.findById.mockResolvedValue(quiz());
+    repo.countOpenActivities.mockResolvedValue(0);
+
+    await expect(service.get(HA, quiz().id)).resolves.toMatchObject({
+      openActivityCount: 0,
+    });
+  });
+
+  it('không phải chủ quiz thì không đếm hoạt động (RB-19)', async () => {
+    const { service, repo } = await setup();
+    repo.findById.mockResolvedValue(quiz());
+
+    await expect(service.get(OTHER, quiz().id)).rejects.toBeInstanceOf(
+      AppError,
+    );
+    expect(repo.countOpenActivities).not.toHaveBeenCalled();
+  });
+});
+
+// Adapter giả lọc dữ liệu trong bộ nhớ theo đúng điều kiện where mà repository gửi; không chạy trên Postgres thật.
+describe('QuizzesPrismaRepository.countOpenActivities (RB-45)', () => {
+  const QUIZ_ID = quiz().id;
+  const OTHER_QUIZ_ID = '88888888-8888-4888-8888-888888888888';
+  type Row = { quizId: string; status: string };
+  type StatusFilter = string | { not: string };
+  type Where = { quizId: string; status: StatusFilter };
+
+  const matches = (row: Row, where: Where) =>
+    row.quizId === where.quizId &&
+    (typeof where.status === 'string'
+      ? row.status === where.status
+      : row.status !== where.status.not);
+
+  function setupAdapter(assignments: Row[], liveSessions: Row[]) {
+    const assignmentCount = jest.fn(
+      async ({ where }: { where: Where }) =>
+        assignments.filter((row) => matches(row, where)).length,
+    );
+    const liveSessionCount = jest.fn(
+      async ({ where }: { where: Where }) =>
+        liveSessions.filter((row) => matches(row, where)).length,
+    );
+    const repo = new QuizzesPrismaRepository({
+      db: {
+        assignment: { count: assignmentCount },
+        liveSession: { count: liveSessionCount },
+      },
+    } as unknown as PrismaService);
+    return { repo, assignmentCount, liveSessionCount };
+  }
+
+  it('đếm bài giao OPEN và phiên live đang chờ (WAITING) hoặc đang chạy (RUNNING)', async () => {
+    const { repo, assignmentCount, liveSessionCount } = setupAdapter(
+      [
+        { quizId: QUIZ_ID, status: 'OPEN' },
+        { quizId: QUIZ_ID, status: 'CLOSED' },
+        { quizId: OTHER_QUIZ_ID, status: 'OPEN' },
+      ],
+      [
+        { quizId: QUIZ_ID, status: 'WAITING' },
+        { quizId: QUIZ_ID, status: 'RUNNING' },
+        { quizId: QUIZ_ID, status: 'ENDED' },
+        { quizId: OTHER_QUIZ_ID, status: 'RUNNING' },
+      ],
+    );
+
+    await expect(repo.countOpenActivities(QUIZ_ID)).resolves.toBe(3);
+    expect(assignmentCount).toHaveBeenCalledWith({
+      where: { quizId: QUIZ_ID, status: 'OPEN' },
+    });
+    expect(liveSessionCount).toHaveBeenCalledWith({
+      where: { quizId: QUIZ_ID, status: { not: 'ENDED' } },
+    });
+  });
+
+  it('chỉ có bài giao OPEN thì đếm bài giao', async () => {
+    const { repo } = setupAdapter([{ quizId: QUIZ_ID, status: 'OPEN' }], []);
+    await expect(repo.countOpenActivities(QUIZ_ID)).resolves.toBe(1);
+  });
+
+  it('mọi bài giao đã đóng và mọi phiên live đã kết thúc thì 0', async () => {
+    const { repo } = setupAdapter(
+      [
+        { quizId: QUIZ_ID, status: 'CLOSED' },
+        { quizId: QUIZ_ID, status: 'CLOSED' },
+      ],
+      [{ quizId: QUIZ_ID, status: 'ENDED' }],
+    );
+    await expect(repo.countOpenActivities(QUIZ_ID)).resolves.toBe(0);
+  });
+
+  it('quiz chưa có hoạt động nào thì 0', async () => {
+    const { repo } = setupAdapter(
+      [{ quizId: OTHER_QUIZ_ID, status: 'OPEN' }],
+      [{ quizId: OTHER_QUIZ_ID, status: 'WAITING' }],
+    );
+    await expect(repo.countOpenActivities(QUIZ_ID)).resolves.toBe(0);
+  });
 });

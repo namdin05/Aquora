@@ -461,7 +461,11 @@ importers:
         specifier: ^11.0.0
         version: 11.2.8(@nestjs/common@11.2.8(class-transformer@0.5.1)(class-validator@0.14.4)(reflect-metadata@0.2.2)(rxjs@7.8.1))(@nestjs/core@11.2.8)(@nestjs/platform-express@11.2.8)
 
-  apps/api-e2e: {}
+  apps/api-e2e:
+    dependencies:
+      '@aquora/contracts':
+        specifier: workspace:*
+        version: link:../../libs/shared/contracts
 
   apps/docs:
     dependencies:
@@ -586,6 +590,12 @@ importers:
       '@aquora/contracts':
         specifier: workspace:*
         version: link:../../libs/shared/contracts
+      '@aquora/ui':
+        specifier: workspace:*
+        version: link:../../libs/shared/ui
+      '@aquora/web-core':
+        specifier: workspace:*
+        version: link:../../libs/shared/web-core
       '@fontsource-variable/bricolage-grotesque':
         specifier: 5.3.0
         version: 5.3.0
@@ -617,6 +627,21 @@ importers:
   apps/web-e2e: {}
 
   libs/shared/contracts: {}
+
+  libs/shared/ui:
+    dependencies:
+      '@aquora/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+      '@aquora/web-core':
+        specifier: workspace:*
+        version: link:../web-core
+
+  libs/shared/web-core:
+    dependencies:
+      '@aquora/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
 packages:
 
