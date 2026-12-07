@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { OrgRole } from '@aquora/contracts';
 import { useMe } from '@aquora/web-core/session';
 import { localeTag, tr } from '@aquora/web-core/i18n';
-import { cAdmin } from '../../messages/c-admin';
+import { cAdmin } from '@/lib/i18n/messages/c-admin';
 
 /** Nhãn vai trò trong tổ chức (RB-31), dịch lúc vẽ theo ngôn ngữ đang chọn. */
 export const orgRoleLabel = (role: OrgRole) => tr(cAdmin, `role.${role}`);

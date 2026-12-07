@@ -9,7 +9,7 @@ import { common } from '@aquora/web-core/i18n/messages/common';
 import { Navigate, useLocation } from '@aquora/web-core/router';
 import { useMe, useSession } from '@aquora/web-core/session';
 import { Button, Card, ErrorState, SkelCards } from '@aquora/ui';
-import { adminHome, isOrgAdmin, isPlatformAdmin } from '../lib/access';
+import { isPlatformAdmin } from '../lib/access';
 import { admin } from '../messages/admin';
 import { P, WEB } from '../routes';
 import { NoAccess } from './NoAccess';
@@ -57,7 +57,7 @@ export function RequireAuth({ children }: { children: React.ReactNode }) {
       </div>
     );
   if (status === 'anonymous') {
-    // Trang đầu không cần returnTo: sau đăng nhập vẫn về trang đầu theo quyền.
+    // Trang đầu không cần returnTo: sau đăng nhập vẫn về trang đầu.
     const here = loc.pathname + loc.search;
     return (
       <Navigate to={P.login(here === P.home ? undefined : here)} replace />
@@ -121,37 +121,15 @@ function TermsAcceptance() {
 }
 
 /**
- * Cả trang quản trị: cần là Quản trị tổ chức hoặc Quản trị nền tảng. Tài khoản thường thấy trang giải thích kèm lối
- * sang web, không bị chuyển hướng im lặng (RB-43). Dùng bên trong RequireAuth.
+ * Cả trang quản trị: cần cờ quản trị nền tảng (RB-98). Tài khoản khác, kể cả Quản trị tổ chức, thấy trang giải thích
+ * kèm lối đổi tài khoản, không bị chuyển hướng im lặng. Dùng bên trong RequireAuth.
  */
-export function RequireAnyAdmin({ children }: { children: React.ReactNode }) {
-  const me = useMe();
-  if (!adminHome(me)) return <NoAccess kind="any" />;
-  return <>{children}</>;
-}
-
-/** Thành viên, lời mời: cần vai trò Quản trị ở một tổ chức. */
-export function RequireOrgAdmin({ children }: { children: React.ReactNode }) {
-  const me = useMe();
-  if (!isOrgAdmin(me)) return <NoAccess kind="org" />;
-  return <>{children}</>;
-}
-
-/** Hàng chờ duyệt, xem quiz, nhật ký: cần cờ quản trị nền tảng. */
 export function RequirePlatformAdmin({
   children,
 }: {
   children: React.ReactNode;
 }) {
   const me = useMe();
-  if (!isPlatformAdmin(me)) return <NoAccess kind="platform" />;
+  if (!isPlatformAdmin(me)) return <NoAccess />;
   return <>{children}</>;
-}
-
-/** Trang `/`: sang trang đầu theo quyền. */
-export function AdminHomeRedirect() {
-  const me = useMe();
-  const home = adminHome(me);
-  if (!home) return <NoAccess kind="any" />;
-  return <Navigate to={home} replace />;
 }

@@ -25,11 +25,10 @@ import { P, WEB } from '../routes';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
-/** Tài khoản mẫu hiện ở đây: quản trị nền tảng, quản trị tổ chức và một giảng viên để thử trang không có quyền. */
+/** Tài khoản mẫu hiện ở đây: quản trị nền tảng, và quản trị tổ chức để thử trang không có quyền (họ làm việc ở web). */
 const DEV_EMAILS: readonly string[] = [
   'vanhanh@hcmus.edu.vn',
   'vinh.lq@hcmus.edu.vn',
-  'ha.nt@hcmus.edu.vn',
 ];
 const devAccounts = DEV_ACCOUNTS.filter((a) => DEV_EMAILS.includes(a.email));
 

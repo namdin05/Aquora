@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import { Navigate } from '@aquora/web-core/router';
 import {
   ChevronLeft,
   ChevronRight,
@@ -27,8 +28,7 @@ import {
   type QueryParams,
 } from '@aquora/web-core/api';
 import { useApiQuery } from '@aquora/web-core/query';
-import { AdminShell } from '../../components/AdminShell';
-import { NoAccess } from '../../components/NoAccess';
+import { TeacherShell } from '../../shells';
 import {
   Button,
   Card,
@@ -46,9 +46,10 @@ import {
   toast,
   type BadgeKind,
 } from '@aquora/ui';
+import { P } from '../../routes';
 import { InviteDialog } from './InviteDialog';
 import { common, useT } from '@aquora/web-core/i18n';
-import { cAdmin } from '../../messages/c-admin';
+import { cAdmin } from '@/lib/i18n/messages/c-admin';
 import {
   fmtDate,
   orgRoleLabel,
@@ -179,15 +180,14 @@ export function MembersPage({ invite = false }: { invite?: boolean }) {
     };
   }, [menu]);
 
-  // Không có vai trò Quản trị ở tổ chức nào (RequireOrgAdmin đã chặn, phòng khi /me đổi giữa chừng) hoặc API báo
-  // không quản trị được tổ chức này: báo cần vai trò Quản trị tổ chức (RB-43), không chuyển hướng im lặng.
+  if (noOrg) return <Navigate to={P.orgCreate} replace />;
+  // Thành viên tổ chức không phải Quản trị: báo cần vai trò Quản trị tổ chức (RB-43).
+  if (!isAdmin) return <Navigate to={P.forbiddenNeed('admin')} replace />;
   if (
-    noOrg ||
-    !isAdmin ||
     !orgId ||
     isApiError(summary.error, 'ADMIN_ACCOUNT_ONLY', 'ORGANIZATION_NOT_FOUND')
   )
-    return <NoAccess kind="org" />;
+    return <Navigate to={P.forbiddenGeneric} replace />;
 
   const org = summary.data?.org;
   const counts = summary.data?.counts ?? {
@@ -569,7 +569,8 @@ export function MembersPage({ invite = false }: { invite?: boolean }) {
     );
 
   return (
-    <AdminShell
+    <TeacherShell
+      role="admin"
       active="members"
       title={t('members.title')}
       sub={`${org?.name ?? membership?.orgName ?? ''} · Enterprise${org?.domain ? ` · ${org.domain}` : ''}`}
@@ -690,7 +691,7 @@ export function MembersPage({ invite = false }: { invite?: boolean }) {
           onClose={invite ? undefined : () => setInviteOpen(false)}
         />
       )}
-    </AdminShell>
+    </TeacherShell>
   );
 }
 

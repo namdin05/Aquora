@@ -12,7 +12,7 @@ pnpm nx lint @aquora/web
 
 ## Cấu trúc
 
-Thành phần giao diện (Button, Form, Card, Dialog, Toast, logo, hình vẽ tay, chuyển ngôn ngữ và chủ đề) ở `@aquora/ui` (`libs/shared/ui`); gọi API, phiên, Supabase Auth, i18n và điều hướng ở `@aquora/web-core` (`libs/shared/web-core`). Trang quản trị `apps/admin` dùng chung hai thư viện này.
+Thành phần giao diện (Button, Form, Card, Dialog, Toast, logo, hình vẽ tay, chuyển ngôn ngữ và chủ đề) ở `@aquora/ui` (`libs/shared/ui`); gọi API, phiên, Supabase Auth, i18n và điều hướng ở `@aquora/web-core` (`libs/shared/web-core`). Trang quản trị tách riêng sẽ dùng lại hai thư viện này.
 
 ```
 src/
@@ -23,7 +23,7 @@ src/
       activities/ Hoạt động và báo cáo (/activities, /activities/[id]/report), RequireAuthor; host/ cũng vậy
       teacher/    giao diện Giảng viên trong tổ chức (/teacher/classes, /teacher/subjects…), layout.tsx bọc RequireMode teacher
       learn/      giao diện Người học (/learn, /learn/assignments/[aid]…), RequireMode learner
-      org/        đăng ký tổ chức (/org/new); thành viên, lời mời đã sang trang quản trị apps/admin, /org/members, /org/invite, /platform/... chuyển hướng sang đó (next.config.js, NEXT_PUBLIC_ADMIN_URL)
+      org/        Quản trị tổ chức (/org/members, /org/invite: RequireMode admin; /org/new: đăng ký tổ chức)
     layout.tsx    font Be Vietnam Pro và Bricolage Grotesque (Fontsource, đóng gói cục bộ), metadata, Providers; icon.svg, apple-icon.png, opengraph-image.png
     not-found.tsx 404 (C-06)
   screens/        màn hình theo nhóm: common · teacher · live (host + khách + live lớp) · learner · admin
@@ -66,7 +66,7 @@ Vai trò chỉ có nghĩa trong một tổ chức, nên sau khi đăng nhập (k
 - Dùng token qua biến CSS (`var(--ink)`, `var(--c-primary)`, …) hoặc lớp Tailwind đã ánh xạ (`text-ink`, `bg-c-primary`). Không viết hex. Màu vai trò đổi bằng class `role-*` ở khung.
 - Mỗi màn có dữ liệu máy chủ phải có đủ rỗng, đang tải, lỗi (và mất kết nối, đã khoá, không có quyền nếu áp dụng). Tải dữ liệu bằng `useApiQuery` (`@aquora/web-core/query`), gọi API bằng `api()` (`@aquora/web-core/api`); hiện trạng thái bằng `Gate` hoặc `ErrorState`/`EmptyState`/`Skel*`. Thông báo lỗi lấy bằng `errorMessage()` (tiếng Việt dùng câu máy chủ trả, tiếng Anh dùng câu theo mã lỗi), lỗi theo trường lấy bằng `fieldErrors()`.
 - Copy tiếng Việt theo `DESIGN.md` §8; mã BRD không hiện trong giao diện.
-- **Ngôn ngữ (F54, RB-96):** không viết chữ cứng trong màn hình. Chữ của mỗi nhóm màn nằm ở `src/lib/i18n/messages/*.ts` (`defineMessages(vi, en)`), lấy bằng `useT`/`tr`; ngày giờ dùng `localeTag()`/`useLocaleTag()`. `useT`, `tr`, `defineMessages` import từ `@aquora/web-core/i18n`; chữ dùng chung với trang quản trị ở `@aquora/web-core/i18n/messages/*`. Hướng dẫn và bảng thuật ngữ: `libs/shared/web-core/src/i18n/GUIDE.md`. CI chạy `pnpm nx run @aquora/web:check-i18n` để chặn chuỗi tiếng Việt viết cứng.
+- **Ngôn ngữ (F54, RB-96):** không viết chữ cứng trong màn hình. Chữ của mỗi nhóm màn nằm ở `src/lib/i18n/messages/*.ts` (`defineMessages(vi, en)`), lấy bằng `useT`/`tr`; ngày giờ dùng `localeTag()`/`useLocaleTag()`. `useT`, `tr`, `defineMessages` import từ `@aquora/web-core/i18n`; chữ dùng chung giữa các frontend ở `@aquora/web-core/i18n/messages/*`. Hướng dẫn và bảng thuật ngữ: `libs/shared/web-core/src/i18n/GUIDE.md`. CI chạy `pnpm nx run @aquora/web:check-i18n` để chặn chuỗi tiếng Việt viết cứng.
 - **Giao diện Sáng, Tối (F55, RB-97):** `@aquora/web-core/theme` đặt `data-theme` ở `<html>`; màn hình chỉ dùng token để tự đổi theo (`DESIGN.md` §2, Biển tối).
 - Kiểu request/response, mã lỗi và hằng số dùng chung với backend import từ `@aquora/contracts` (`libs/shared/contracts`), không định nghĩa lại. Điểm, hạng, tỷ lệ lấy từ API, web không tự tính lại.
 - Phiên đăng nhập nằm ở trình duyệt nên `components/Providers.tsx` chỉ dựng giao diện sau khi trình duyệt đã gắn (tránh lệch SSR), rồi tải `GET /me`.

@@ -1,6 +1,6 @@
-import { RequireAnyAdmin, RequireAuth } from '@/components/Guards';
+import { RequireAuth, RequirePlatformAdmin } from '@/components/Guards';
 
-/** Mọi màn quản trị: cần đăng nhập và là Quản trị tổ chức hoặc Quản trị nền tảng. */
+/** Mọi màn của trang quản trị Aquora: cần đăng nhập và có cờ quản trị nền tảng (RB-98); API chặn người không có cờ. */
 export default function AdminLayout({
   children,
 }: {
@@ -8,7 +8,7 @@ export default function AdminLayout({
 }) {
   return (
     <RequireAuth>
-      <RequireAnyAdmin>{children}</RequireAnyAdmin>
+      <RequirePlatformAdmin>{children}</RequirePlatformAdmin>
     </RequireAuth>
   );
 }

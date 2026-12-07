@@ -122,33 +122,29 @@ Merge PR thêm workflow này (hoặc chạy **Actions → deploy-staging → Run
 2. **Root Directory:** `apps/web`; Framework: Next.js; Node 24. Vercel tự cài gói từ gốc workspace pnpm.
 3. **Environment Variables** (Production và Preview):
 
-   | Biến                                          | Giá trị                                                                                        |
-   | --------------------------------------------- | ---------------------------------------------------------------------------------------------- |
-   | `NEXT_PUBLIC_API_URL`                         | địa chỉ API trên Render, thêm `/api/v1`                                                        |
-   | `NEXT_PUBLIC_SUPABASE_URL`                    | `https://<ref>.supabase.co` của staging                                                        |
-   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`        | khoá `sb_publishable_…` của staging                                                            |
-   | `NEXT_PUBLIC_AUTH_DEV_BYPASS`                 | `false` (không bật ở staging)                                                                  |
-   | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`              | Site Key Turnstile (runbook mục 8.2)                                                           |
-   | `NEXT_PUBLIC_SENTRY_DSN`                      | DSN dự án `aquora-web` trên Sentry                                                             |
-   | `NEXT_PUBLIC_SENTRY_ENVIRONMENT`              | `staging`                                                                                      |
-   | `NEXT_PUBLIC_PAPER_EXAMS`                     | để trống như bản v1.0; đặt `on` khi cần thử bài kiểm tra giấy                                  |
-   | `NEXT_PUBLIC_GAMES`, `NEXT_PUBLIC_EXAM_ROOMS` | để trống như bản v1.0; đặt `on` khi cần thử Trò chơi, Phòng thi                                |
-   | `NEXT_PUBLIC_ADMIN_URL`                       | địa chỉ trang quản trị staging (mục 1.4b), không có `/` cuối; thiếu thì build trên Vercel dừng |
+   | Biến                                          | Giá trị                                                         |
+   | --------------------------------------------- | --------------------------------------------------------------- |
+   | `NEXT_PUBLIC_API_URL`                         | địa chỉ API trên Render, thêm `/api/v1`                         |
+   | `NEXT_PUBLIC_SUPABASE_URL`                    | `https://<ref>.supabase.co` của staging                         |
+   | `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`        | khoá `sb_publishable_…` của staging                             |
+   | `NEXT_PUBLIC_AUTH_DEV_BYPASS`                 | `false` (không bật ở staging)                                   |
+   | `NEXT_PUBLIC_TURNSTILE_SITE_KEY`              | Site Key Turnstile (runbook mục 8.2)                            |
+   | `NEXT_PUBLIC_SENTRY_DSN`                      | DSN dự án `aquora-web` trên Sentry                              |
+   | `NEXT_PUBLIC_SENTRY_ENVIRONMENT`              | `staging`                                                       |
+   | `NEXT_PUBLIC_PAPER_EXAMS`                     | để trống như bản v1.0; đặt `on` khi cần thử bài kiểm tra giấy   |
+   | `NEXT_PUBLIC_GAMES`, `NEXT_PUBLIC_EXAM_ROOMS` | để trống như bản v1.0; đặt `on` khi cần thử Trò chơi, Phòng thi |
 
 4. Production branch: `main`. Sau khi có địa chỉ, cập nhật `WEB_ORIGIN` trên Render và Redirect URLs của Supabase (1.1 bước 4).
 
-`NEXT_PUBLIC_ADMIN_URL` vào lúc build: các đường dẫn cũ `/org/members`, `/org/invite`, `/platform/...` của web chuyển hướng sang trang quản trị theo biến này (`apps/web/next.config.js`). Đổi địa chỉ trang quản trị thì sửa biến rồi deploy lại web.
+### 1.4b Vercel: trang quản trị Aquora
 
-### 1.4b Vercel: trang quản trị
-
-Trang quản trị (`apps/admin`) là project Vercel thứ hai, cùng repo. Phiên Supabase lưu theo địa chỉ nên quản trị viên đăng nhập lại ở đây.
+Trang quản trị Aquora (`apps/admin`, chỉ Quản trị nền tảng) là project Vercel thứ hai, cùng repo, có trang đăng nhập riêng. Web không liên kết hay chuyển hướng sang đây nên project web không cần biết địa chỉ này; Quản trị tổ chức vẫn làm việc ở web.
 
 1. **Add New → Project**, import lại repo `namdin05/Aquora`, tên ví dụ `aquora-admin-dev`.
 2. **Root Directory:** `apps/admin`; Framework: Next.js; Node 24.
 3. **Environment Variables** (Production và Preview): `NEXT_PUBLIC_API_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `NEXT_PUBLIC_AUTH_DEV_BYPASS`, `NEXT_PUBLIC_TURNSTILE_SITE_KEY`, `NEXT_PUBLIC_SENTRY_DSN`, `NEXT_PUBLIC_SENTRY_ENVIRONMENT` giống web (mục 1.4), thêm `NEXT_PUBLIC_WEB_URL` là địa chỉ web staging (nút "Mở Aquora", quên mật khẩu, điều khoản trỏ về web).
 4. Production branch: `main`. Sau khi có địa chỉ:
    - Render: thêm địa chỉ này vào sau địa chỉ web trong `WEB_ORIGIN` (mục 1.3).
-   - Vercel project web: đặt `NEXT_PUBLIC_ADMIN_URL`, deploy lại web.
    - Supabase: thêm `https://<địa chỉ trang quản trị>/**` vào Redirect URLs.
    - Cloudflare Turnstile: thêm hostname trang quản trị vào widget (runbook mục 8.2).
 

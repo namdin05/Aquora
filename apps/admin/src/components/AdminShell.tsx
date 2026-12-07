@@ -8,7 +8,6 @@ import {
   ExternalLink,
   LogOut,
   ScrollText,
-  Users,
   type LucideIcon,
 } from 'lucide-react';
 import {
@@ -25,12 +24,12 @@ import { useT } from '@aquora/web-core/i18n';
 import { aShell } from '@aquora/web-core/i18n/messages/a-shell';
 import { Link, useNavigate } from '@aquora/web-core/router';
 import { initials, useMe, useSession } from '@aquora/web-core/session';
-import { isOrgAdmin, isPlatformAdmin } from '../lib/access';
+import { isPlatformAdmin } from '../lib/access';
 import { admin } from '../messages/admin';
 import { P, WEB } from '../routes';
 
 /** Mục thanh bên của trang quản trị. */
-export type AdminNav = 'members' | 'platform' | 'platformAudit';
+export type AdminNav = 'platform' | 'platformAudit';
 
 const COLLAPSE_KEY = 'aq-admin-side-collapsed';
 
@@ -100,20 +99,12 @@ export function AdminShell({
   const ta = useT(admin);
   const narrow = useNarrow();
   const [collapsed, toggleCollapsed] = useSideCollapsed();
-  const onPlatform = active === 'platform' || active === 'platformAudit';
-  const userRole: Role = onPlatform ? 'platform' : 'admin';
+  // Trang chỉ có quản trị nền tảng: ảnh đại diện, ô tròn mang vương miện.
+  const userRole: Role = 'platform';
   const groups: {
     label: string;
     items: { id: AdminNav; icon: LucideIcon; to: string }[];
   }[] = [
-    ...(isOrgAdmin(me)
-      ? [
-          {
-            label: t('teacherNav.groupOrg'),
-            items: [{ id: 'members' as const, icon: Users, to: P.orgMembers }],
-          },
-        ]
-      : []),
     ...(isPlatformAdmin(me)
       ? [
           {

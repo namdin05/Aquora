@@ -21,7 +21,7 @@ import { Button, Dialog, Ic, SelectField, TextArea, toast } from '@aquora/ui';
 import { P } from '../../routes';
 import { orgRoleLabel, useDebounced, useOnline } from './hooks';
 import { common, useT } from '@aquora/web-core/i18n';
-import { cAdmin } from '../../messages/c-admin';
+import { cAdmin } from '@/lib/i18n/messages/c-admin';
 
 /** Mỗi lần mời tối đa 50 email (InviteDto). */
 const MAX_EMAILS = 50;

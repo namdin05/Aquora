@@ -2,14 +2,15 @@
 
 Trang quản trị của Aquora, tách khỏi `apps/web` (SCRUM-277). Next.js App Router như web, chỉ là lớp giao diện: mọi quy tắc và kiểm tra quyền nằm ở API NestJS, trang này không có Route Handlers hay Server Actions và không đọc ghi database.
 
-Hai nhóm người dùng:
+Chỉ dành cho đội vận hành Aquora (Quản trị nền tảng, RB-98): tài khoản có cờ quản trị nền tảng trong `/me`.
 
-| Vai trò           | Cần có                                 | Trang                                                                                                |
-| ----------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
-| Quản trị tổ chức  | vai trò Quản trị ở một tổ chức (`/me`) | `/org/members` thành viên, `/org/invite` mở sẵn hộp mời                                              |
-| Quản trị nền tảng | cờ quản trị nền tảng (`/me`)           | `/platform` hàng chờ duyệt và báo cáo (F52), `/platform/quizzes/[quizId]`, `/platform/audit` (RB-69) |
+| Trang                         | Việc                                |
+| ----------------------------- | ----------------------------------- |
+| `/platform`                   | hàng chờ duyệt và báo cáo (F52)     |
+| `/platform/quizzes/[quizId]`  | xem, quyết định một quiz            |
+| `/platform/audit`             | nhật ký thao tác (RB-69)            |
 
-Tài khoản thường (Giảng viên, Người học) đăng nhập được nhưng thấy trang giải thích kèm lối sang web, không bị chuyển hướng im lặng. Đăng ký tổ chức (`/org/new`), nhận lời mời, kích hoạt tài khoản vẫn ở web vì người làm chưa phải quản trị viên.
+Trang có đăng nhập riêng (`/login`). Tài khoản khác, kể cả Quản trị tổ chức, đăng nhập được nhưng thấy trang giải thích kèm nút đổi tài khoản, không bị chuyển hướng im lặng. Quản trị tổ chức (thành viên, lời mời, đăng ký tổ chức), nhận lời mời và kích hoạt tài khoản vẫn ở web. Web không có liên kết hay chuyển hướng nào sang trang này: đội vận hành mở thẳng địa chỉ trang quản trị.
 
 ```bash
 pnpm nx dev @aquora/admin        # http://localhost:3001
@@ -24,23 +25,21 @@ pnpm nx run @aquora/admin:check-i18n
 
 1. `cp apps/admin/.env.example apps/admin/.env.local`, điền cùng giá trị API và Supabase như `apps/web/.env.local`.
 2. API phải cho phép địa chỉ này: `WEB_ORIGIN=http://localhost:3000,http://localhost:3001` trong `apps/api/.env` (địa chỉ đầu là web, dùng cho liên kết trong email).
-3. Web chuyển các đường dẫn cũ `/org/members`, `/org/invite`, `/platform/...` sang `NEXT_PUBLIC_ADMIN_URL` (mặc định `http://localhost:3001`).
 
-Phiên Supabase lưu theo địa chỉ (origin), nên đã đăng nhập ở web vẫn phải đăng nhập lại ở đây. Chế độ dev không có Supabase (`NEXT_PUBLIC_AUTH_DEV_BYPASS=true`) hiện ba tài khoản mẫu: quản trị nền tảng, quản trị tổ chức HCMUS và một giảng viên để thử trang không có quyền.
+Phiên Supabase lưu theo địa chỉ (origin), nên đã đăng nhập ở web vẫn phải đăng nhập lại ở đây. Chế độ dev không có Supabase (`NEXT_PUBLIC_AUTH_DEV_BYPASS=true`) hiện hai tài khoản mẫu: quản trị nền tảng, và quản trị tổ chức HCMUS để thử trang không có quyền.
 
 ## Cấu trúc
 
 ```
 src/
   app/
-    login/            đăng nhập (email, mật khẩu, CAPTCHA); quên mật khẩu và đăng ký sang web
-    (admin)/          layout bọc RequireAuth và RequireAnyAdmin; page.tsx về trang đầu theo quyền
-      org/            layout bọc RequireOrgAdmin: members/, invite/
-      platform/       layout bọc RequirePlatformAdmin: trang chính, audit/, quizzes/[quizId]/
-  components/         AdminShell (thanh bên Tổ chức, Nền tảng), Guards, NoAccess, CenterFrame, Providers
-  lib/access.ts       isOrgAdmin, isPlatformAdmin, adminHome
+    login/            đăng nhập (email, mật khẩu, CAPTCHA); quên mật khẩu sang web
+    (admin)/          layout bọc RequireAuth và RequirePlatformAdmin; page.tsx sang /platform
+      platform/       trang chính, audit/, quizzes/[quizId]/
+  components/         AdminShell (thanh bên Nền tảng), Guards, NoAccess, CenterFrame, Providers
+  lib/access.ts       isPlatformAdmin
   messages/           chữ riêng của trang quản trị (vi, en)
-  screens/            Login, org/ (Members, InviteDialog), platform/ (hàng chờ, xem quiz, nhật ký)
+  screens/            Login, platform/ (hàng chờ, xem quiz, nhật ký)
   routes.ts           đường dẫn trong trang (P) và liên kết sang web (WEB, NEXT_PUBLIC_WEB_URL)
   styles/globals.css  Tailwind và @aquora/ui/styles/base.css
 ```
@@ -49,4 +48,4 @@ Thành phần giao diện lấy từ `@aquora/ui`, gọi API, phiên, i18n, đi�
 
 ## Deploy
 
-Project Vercel riêng, **Root Directory** `apps/admin`: staging theo `docs/staging.md` mục 1.4b, production theo `docs/production.md` mục 1.4b. Sau khi có địa chỉ, thêm vào `WEB_ORIGIN` của API, đặt `NEXT_PUBLIC_ADMIN_URL` ở project web, thêm Redirect URLs trên Supabase và hostname trên widget Turnstile.
+Project Vercel riêng, **Root Directory** `apps/admin`: staging theo `docs/staging.md` mục 1.4b, production theo `docs/production.md` mục 1.4b. Sau khi có địa chỉ, thêm vào `WEB_ORIGIN` của API, thêm Redirect URLs trên Supabase và hostname trên widget Turnstile. Project web không cần biết địa chỉ này.

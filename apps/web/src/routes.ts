@@ -16,14 +16,6 @@ export const isSettingsSection = (v: string): v is SettingsSection =>
   (SETTINGS_SECTIONS as readonly string[]).includes(v);
 
 /**
- * Trang quản trị (apps/admin, ADR-0009): thành viên tổ chức và quản trị nền tảng đã chuyển sang app riêng, khác origin
- * nên phải đăng nhập lại ở đó. Máy dev chạy trang quản trị ở cổng 3001 (pnpm nx dev @aquora/admin).
- */
-export const ADMIN_URL = (
-  process.env.NEXT_PUBLIC_ADMIN_URL || 'http://localhost:3001'
-).replace(/\/+$/, '');
-
-/**
  * Đường dẫn dùng chung. Mọi liên kết trong app đi qua đây để không lệch giữa các màn hình.
  * URL viết bằng tiếng Anh; mã màn hình (C-01, T-05, …) theo docs/design/02 §4.
  */
@@ -50,8 +42,6 @@ export const P = {
   // C-07 Cài đặt là hộp thoại, không phải trang: liên kết này mở trang vào kèm hộp Cài đặt ở mục cho trước.
   settings: (section: SettingsSection = 'account') =>
     `/?${SETTINGS_PARAM}=${section}`,
-  platform: `${ADMIN_URL}/platform`, // Quản trị nền tảng ở trang quản trị: hàng chờ duyệt, báo cáo (F52)
-  platformAudit: `${ADMIN_URL}/platform/audit`, // Quản trị nền tảng ở trang quản trị: nhật ký thao tác (RB-69)
   notifications: '/notifications', // N-01
   help: (group?: 'teacher' | 'learner' | 'account') =>
     group ? `/help?for=${group}` : '/help', // Trợ giúp (F24)
@@ -117,9 +107,10 @@ export const P = {
   history: '/learn/history', // S-09
   myEssayResult: (examId: string) => `/learn/essay-exams/${examId}`, // F30: điểm, nhận xét bài tự luận
 
-  // Quản trị tổ chức: đăng ký tổ chức ở web; thành viên, lời mời ở trang quản trị
+  // Quản trị tổ chức
   orgCreate: '/org/new', // A-01
-  orgMembers: `${ADMIN_URL}/org/members`, // A-02 (trang quản trị)
+  orgMembers: '/org/members', // A-02
+  orgInvite: '/org/invite', // A-03
   invitation: (memberId: string) => `/invitations/${memberId}`, // I-01
   activate: (token: string) => `/activate/${token}`, // I-02
 } as const;
