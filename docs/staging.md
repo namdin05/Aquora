@@ -52,7 +52,7 @@ Staging tự deploy từ `main`: merge vào `main`, CI xanh thì `deploy-staging
 | Bucket `quiz-covers` riêng tư                    | Tải ảnh bìa quiz trả `503 FILE_STORAGE_UNAVAILABLE`; thẻ quiz không có ảnh bìa                                                                                   | Mục 1.1 bước 7                   |
 | Render gói không ngủ (API và Key Value)          | API ngủ giữa các lượt `health-check` (GitHub chỉ chạy vài lần mỗi ngày); lần mở đầu chờ khoảng một phút; không đủ cho đo tải và buổi thử                         | Mục 1.3 bước 3, mục 5            |
 | Mô hình AI kiểm duyệt quiz (ADR-0010, hạn 20/12) | Quiz bật Công khai vào hàng chờ cho quản trị nền tảng duyệt tay; chưa có số đo độ chính xác trên bộ quiz mẫu                                                     | ADR-0010                         |
-| Cổng quản trị riêng `apps/admin` (ADR-0009)      | Quản trị tổ chức và quản trị nền tảng dùng trang trên web chính như hiện nay                                                                                     | ADR-0009                         |
+| Cổng quản trị riêng `apps/admin` (ADR-0009)      | Quản trị nền tảng dùng trang trên web chính như hiện nay; quản trị tổ chức vẫn ở web sau khi tách                                                                | ADR-0009                         |
 
 **Không làm ở staging:** không chứa dữ liệu thật (mật khẩu seed công khai trong repo), không dùng database dev dùng chung, không có tên miền riêng, sao lưu tự động hay SMTP của bản phát hành; các phần đó thuộc production ([production.md](production.md)).
 

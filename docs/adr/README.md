@@ -14,7 +14,7 @@ Mỗi quyết định kỹ thuật có đánh đổi quan trọng được ghi m
 | [0006](0006-app-giang-vien-expo.md)        | App giảng viên bằng Expo (React Native) trong monorepo Nx                    | Đề xuất    |
 | [0007](0007-mo-hinh-ai-cham-tu-luan.md)    | Gợi ý điểm tự luận viết tay bằng Gemini                                      | Đề xuất    |
 | [0008](0008-redis-realtime.md)             | Redis cho realtime, 1000 người cùng lúc, 120 người mỗi phòng                 | Đã chốt    |
-| [0009](0009-admin-web-rieng.md)            | Trang quản trị tách thành frontend riêng `apps/admin`                        | Đề xuất    |
+| [0009](0009-admin-web-rieng.md)            | Quản trị nền tảng tách thành frontend riêng `apps/admin`                     | Đề xuất    |
 | [0010](0010-mo-hinh-ai-kiem-duyet-quiz.md) | Mô hình AI kiểm duyệt quiz công khai, chọn nhà cung cấp bằng biến môi trường | Đề xuất    |
 
 ## Mẫu
