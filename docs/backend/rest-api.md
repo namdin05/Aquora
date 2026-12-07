@@ -211,6 +211,8 @@ Trạng thái gói (`PlanState`, RB-117): `NONE` chưa gán gói (dùng hạn m�
 
 Tạm khoá tổ chức hay tài khoản đã khoá, mở khoá cái không khoá (kể cả do quản trị khác vừa làm) trả `200` với trạng thái hiện tại, không ghi nhật ký lần hai. Tổ chức không tồn tại: `404 ORGANIZATION_NOT_FOUND`; tài khoản không tồn tại hay đã xoá: `404 ACCOUNT_NOT_FOUND`; gói: `404 PLAN_NOT_FOUND`; thông báo: `404 NOTICE_NOT_FOUND`.
 
+Thông báo hệ thống (RB-120): `endsAt` không sau `startsAt` trả `400 VALIDATION_FAILED` (lỗi ở trường `endsAt`); sửa thông báo đã gỡ hay đã kết thúc trả `400 VALIDATION_FAILED`; gỡ thông báo đã gỡ trả `200` với thông báo hiện tại, không ghi nhật ký lần hai. `GET /system-notices/active` xếp `WARNING` trước `INFO`; web cache 30 giây, tải lại khi quay lại tab.
+
 ### Quizzes (E3, SCRUM-91)
 
 | Phương thức | Đường dẫn                            | Quyền                     | Việc                                                               | Màn, quy tắc       |
