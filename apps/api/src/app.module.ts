@@ -29,6 +29,7 @@ import { GamesModule } from './modules/games/games.module';
 import { ExamRoomsModule } from './modules/exam-rooms/exam-rooms.module';
 import { PlatformAdminModule } from './modules/platform-admin/platform-admin.module';
 import { PlatformSystemModule } from './modules/platform-system/platform-system.module';
+import { TournamentsModule } from './modules/tournaments/tournaments.module';
 
 @Module({
   imports: [
@@ -64,6 +65,7 @@ import { PlatformSystemModule } from './modules/platform-system/platform-system.
     ExamRoomsModule,
     PlatformAdminModule,
     PlatformSystemModule,
+    TournamentsModule,
   ],
   providers: [
     { provide: APP_GUARD, useClass: SupabaseJwtGuard },
