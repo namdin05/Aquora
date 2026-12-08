@@ -153,7 +153,11 @@ export class SupabaseJwtGuard implements CanActivate {
         suspendedAt: true,
         memberships: {
           where: { status: 'JOINED' },
-          select: { orgId: true, role: true },
+          select: {
+            orgId: true,
+            role: true,
+            org: { select: { suspendedAt: true } },
+          },
         },
       },
     });
@@ -167,16 +171,32 @@ export class SupabaseJwtGuard implements CanActivate {
         'UNAUTHENTICATED',
         'Phiên đăng nhập không hợp lệ hoặc tài khoản không còn hoạt động.',
       );
-    // TODO(SCRUM-315): memberships kèm organization.suspendedAt; tổ chức bị khoá thì bỏ khỏi memberships và ghi id vào
-    // AuthUser.suspendedOrgIds để requireAdminOf, requireTeacherRole, requireLearnerRole ném 403 ORG_SUSPENDED (RB-116).
     // Tài khoản bị quản trị nền tảng khoá (RB-118): từ chối mọi request có token, kể cả route @Public, để phiên đang
     // mở nhận lỗi ngay thay vì chờ token hết hạn. Khách không gửi token thì route @Public vẫn dùng được.
-    const { suspendedAt, ...user } = account;
+    const { memberships: joined, suspendedAt, ...profile } = account;
     if (suspendedAt)
       throw new AppError(
         'ACCOUNT_SUSPENDED',
         'Tài khoản đã bị khoá. Liên hệ đội vận hành Aquora.',
       );
+    // Tổ chức bị quản trị nền tảng tạm khoá (RB-116): bỏ khỏi memberships, ghi vào suspendedOrgIds và
+    // suspendedMemberships để requireAdminOf, requireTeacherRole, requireLearnerRole ném 403 ORG_SUSPENDED.
+    const memberships = joined
+      .filter((m) => !m.org.suspendedAt)
+      .map(({ orgId, role }) => ({ orgId, role }));
+    const suspendedMemberships = joined
+      .filter((m) => m.org.suspendedAt)
+      .map(({ orgId, role }) => ({ orgId, role }));
+    const user: AuthUser = {
+      ...profile,
+      memberships,
+      ...(suspendedMemberships.length
+        ? {
+            suspendedOrgIds: suspendedMemberships.map((m) => m.orgId),
+            suspendedMemberships,
+          }
+        : {}),
+    };
     return user;
   }
 }
