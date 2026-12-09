@@ -410,6 +410,17 @@ export default function ActivityReport() {
                             })}
                       </span>
                     )}
+                    {s.explanation && (
+                      <span
+                        className="cap"
+                        style={{
+                          gridColumn: '2 / -1',
+                          color: 'var(--primary)',
+                        }}
+                      >
+                        {t('explanation', { text: s.explanation })}
+                      </span>
+                    )}
                   </li>
                 );
               })}

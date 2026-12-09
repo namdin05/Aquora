@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type {
   AnswerValue,
   LeaderboardView,
+  LiveParticipantResult,
   ParticipantStateView,
 } from '@aquora/contracts';
 import { useNavigate, useParams } from '@aquora/web-core/router';
@@ -57,6 +58,8 @@ export default function RealRoom() {
   const [ready, setReady] = useState(false);
   const [board, setBoard] = useState<LeaderboardView | null>(null);
   const [boardError, setBoardError] = useState('');
+  const [myResult, setMyResult] = useState<LiveParticipantResult | null>(null);
+  const [myResultError, setMyResultError] = useState('');
   const busyRef = useRef(false);
   const mutationVersion = useRef(0);
   const latestServerTime = useRef(0);
@@ -173,10 +176,25 @@ export default function RealRoom() {
       );
     }
   }, [sid]);
+  const loadMyResult = useCallback(async () => {
+    const current = getParticipantToken(sid);
+    if (!current) return;
+    try {
+      setMyResult(await liveApi.myResult(sid, current));
+      setMyResultError('');
+    } catch (e) {
+      setMyResultError(
+        e instanceof Error ? e.message : tr(bLivePlayer, 'room.resultFailed'),
+      );
+    }
+  }, [sid]);
   const ended = state?.status === 'ENDED' && !state.kicked;
   useEffect(() => {
     if (ended && !board) void loadBoard();
   }, [ended, board, loadBoard]);
+  useEffect(() => {
+    if (ended && !myResult) void loadMyResult();
+  }, [ended, myResult, loadMyResult]);
 
   const saveAvatar = async () => {
     if (
@@ -513,7 +531,13 @@ export default function RealRoom() {
             </h1>
             <p>{t('room.thanks', { name: state.participant.name })}</p>
             {board ? (
-              <FinalResult board={board} questionCount={state.questionCount} />
+              <FinalResult
+                board={board}
+                questionCount={state.questionCount}
+                result={myResult}
+                resultError={myResultError}
+                onRetryResult={() => void loadMyResult()}
+              />
             ) : boardError ? (
               <div role="alert" style={{ width: '100%' }}>
                 <p>{boardError}</p>
@@ -554,9 +578,15 @@ export default function RealRoom() {
 function FinalResult({
   board,
   questionCount,
+  result,
+  resultError,
+  onRetryResult,
 }: {
   board: LeaderboardView;
   questionCount: number;
+  result: LiveParticipantResult | null;
+  resultError: string;
+  onRetryResult: () => void;
 }) {
   const t = useT(bLivePlayer);
   const { me } = board;
@@ -638,6 +668,51 @@ function FinalResult({
         !board.rows.some((row) => row.participantId === me.participantId) && (
           <p>{t('result.outsideTop', { rank: me.rank, score: me.score })}</p>
         )}
+      {result ? (
+        <Card style={{ overflow: 'hidden', width: '100%' }}>
+          <div
+            style={{
+              padding: '14px 16px',
+              borderBottom: '1px solid var(--border)',
+            }}
+          >
+            <span className="label">{t('result.review')}</span>
+          </div>
+          <ul>
+            {result.items.map((item, index) => (
+              <li
+                key={item.index}
+                style={{
+                  padding: '12px 16px',
+                  borderBottom:
+                    index < result.items.length - 1
+                      ? '1px solid var(--border)'
+                      : undefined,
+                }}
+              >
+                <div className="sm md">
+                  {t('result.questionLine', {
+                    n: item.index + 1,
+                    text: item.text,
+                  })}
+                </div>
+                {item.explanation && (
+                  <div className="cap" style={{ color: 'var(--primary)' }}>
+                    {t('result.explanation', { text: item.explanation })}
+                  </div>
+                )}
+              </li>
+            ))}
+          </ul>
+        </Card>
+      ) : resultError ? (
+        <div role="alert" style={{ width: '100%' }}>
+          <p>{resultError}</p>
+          <Button onClick={onRetryResult}>{t('room.reloadResults')}</Button>
+        </div>
+      ) : (
+        <p role="status">{t('room.loadingResults')}</p>
+      )}
     </>
   );
 }
