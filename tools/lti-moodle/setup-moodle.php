@@ -1,13 +1,16 @@
 <?php
 // Bản thử LTI 1.3 Aquora ↔ Moodle (SCRUM-349). Dựng sẵn Moodle Docker cho demo, thay cho bấm tay trên giao diện:
 // - mở cURL tới máy chủ (chỉ máy dev) để Moodle gọi được JWKS của Aquora;
-// - tạo khoá học CSC10004, giảng viên ha.nt, sinh viên minh.tran, trang.lt (email trùng tài khoản mẫu của db-seed);
-// - đăng ký Aquora là External tool LTI 1.3 (bảng ở docs/research/lti-moodle.md mục 2.2);
-// - có --assignment: thêm (hoặc sửa) hoạt động Aquora trong khoá học, custom parameter assignment_id, điểm tối đa 10.
+// - tạo khoá học CSC10004, giảng viên ha.nt, sinh viên minh.tran, trang.lt (email trùng tài khoản mẫu của db-seed) và
+//   lan.pham (email @fit.hcmus.edu.vn, chưa có tài khoản Aquora: thử luồng tạo tài khoản từ Moodle);
+// - đăng ký Aquora là External tool LTI 1.3 (bảng ở docs/research/lti-moodle.md mục 2.2), bật Deep Linking;
+// - có --assignment: thêm (hoặc sửa) hoạt động trong khoá học, custom parameter aquora_assignment, điểm tối đa 10.
 // In ra các biến LTI_* cần chép vào apps/api/.env. Chạy lại được nhiều lần (sửa thay vì tạo trùng).
 //
 // Chạy trong container webserver của moodle-docker (hướng dẫn: tools/lti-moodle/README.md):
 //   php aquora-setup-moodle.php --password=<mật khẩu người dùng Moodle> [--assignment=<uuid>]
+// Bản song song trên Render (API HTTPS): thêm tool thứ hai, không đụng tool "Aquora" trỏ vào máy:
+//   php aquora-setup-moodle.php --password=… --tool-name="Aquora staging" --api=https://<api> --api-internal=https://<api>
 
 define('CLI_SCRIPT', true);
 require('/var/www/html/config.php');
@@ -21,18 +24,20 @@ require_once($CFG->dirroot . '/mod/lti/locallib.php');
     'assignment' => '',
     'api' => 'http://localhost:3333',
     'api-internal' => 'http://host.docker.internal:3333',
+    'tool-name' => 'Aquora',
     'help' => false,
 ], ['h' => 'help']);
 
 if ($options['help'] || $options['password'] === '') {
     cli_writeln('php aquora-setup-moodle.php --password=<mật khẩu người dùng> [--assignment=<uuid>] ' .
-        '[--api=http://localhost:3333] [--api-internal=http://host.docker.internal:3333]');
+        '[--api=http://localhost:3333] [--api-internal=http://host.docker.internal:3333] [--tool-name=Aquora]');
     exit($options['help'] ? 0 : 1);
 }
 
 \core\session\manager::set_user(get_admin());
 $api = rtrim($options['api'], '/');
 $apiinternal = rtrim($options['api-internal'], '/');
+$toolname = $options['tool-name'];
 
 // 1. Chỉ máy dev: Moodle mặc định chặn dải IP riêng và cổng khác 80, 443; host.docker.internal:3333 nằm trong đó.
 set_config('curlsecurityblockedhosts', '');
@@ -43,6 +48,8 @@ $people = [
     ['ha.nt', 'ha.nt@hcmus.edu.vn', 'Thu Hà', 'Nguyễn', '', 'editingteacher'],
     ['minh.tran', 'minh.tran@hcmus.edu.vn', 'Minh', 'Trần', '23127001', 'student'],
     ['trang.lt', 'trang.lt@hcmus.edu.vn', 'Thu Trang', 'Lê', '23127002', 'student'],
+    // Tên miền con, chưa có tài khoản Aquora: launch đầu tiên tạo tài khoản (khi API có Supabase).
+    ['lan.pham', 'lan.pham@fit.hcmus.edu.vn', 'Lan', 'Phạm', '23127003', 'student'],
 ];
 $userids = [];
 foreach ($people as [$username, $email, $first, $last, $idnumber]) {
@@ -85,7 +92,7 @@ foreach ($people as [$username, , , , , $role]) {
 
 // 5. Đăng ký Aquora: External tool LTI 1.3, keyset URL, AGS "grade sync only", chia sẻ tên và email, nhận điểm.
 $config = (object) [
-    'lti_typename' => 'Aquora',
+    'lti_typename' => $toolname,
     'lti_description' => 'Quiz Aquora (bản thử LTI 1.3, SCRUM-349)',
     'lti_toolurl' => "{$api}/api/v1/lti/launch",
     'lti_ltiversion' => LTI_VERSION_1P3,
@@ -107,7 +114,7 @@ $config = (object) [
     'ltiservice_memberships' => 0,
     'ltiservice_toolsettings' => 0,
 ];
-$type = $DB->get_record('lti_types', ['name' => 'Aquora', 'course' => SITEID]);
+$type = $DB->get_record('lti_types', ['name' => $toolname, 'course' => SITEID]);
 if ($type) {
     $type->state = LTI_TOOL_STATE_CONFIGURED;
     lti_update_type($type, $config);
@@ -119,7 +126,7 @@ $type = $DB->get_record('lti_types', ['id' => $typeid], '*', MUST_EXIST);
 
 // 6. Hoạt động Aquora trong khoá học, chọn bài bằng custom parameter (thay Deep Linking).
 if ($options['assignment'] !== '') {
-    $custom = 'assignment_id=' . $options['assignment'];
+    $custom = 'aquora_assignment=' . $options['assignment'];
     $lti = $DB->get_record('lti', ['course' => $course->id, 'typeid' => $typeid]);
     if ($lti) {
         $DB->set_field('lti', 'instructorcustomparameters', $custom, ['id' => $lti->id]);
@@ -131,7 +138,7 @@ if ($options['assignment'] !== '') {
             'course' => $course->id,
             'section' => 1,
             'visible' => 1,
-            'name' => 'Aquora · Bài kiểm tra CSC10004',
+            'name' => "{$toolname} · Bài kiểm tra CSC10004",
             'introeditor' => ['text' => 'Làm bài trên Aquora; điểm thang 10 về sổ điểm khi giảng viên đóng bài.',
                 'format' => FORMAT_HTML, 'itemid' => 0],
             'showdescription' => 1,
@@ -160,3 +167,13 @@ cli_writeln("LTI_PLATFORM_AUTH_URL={$wwwroot}/mod/lti/auth.php");
 cli_writeln("LTI_PLATFORM_TOKEN_URL={$wwwroot}/mod/lti/token.php");
 cli_writeln("LTI_PLATFORM_JWKS_URL={$wwwroot}/mod/lti/certs.php");
 cli_writeln("LTI_TOOL_URL={$api}/api/v1/lti/launch");
+cli_writeln('');
+cli_writeln('Hoặc một phần tử của LTI_PLATFORMS (API trên Render):');
+cli_writeln(json_encode([
+    'issuer' => $wwwroot,
+    'clientId' => $type->clientid,
+    'deploymentId' => (string) $typeid,
+    'authUrl' => "{$wwwroot}/mod/lti/auth.php",
+    'tokenUrl' => "{$wwwroot}/mod/lti/token.php",
+    'jwksUrl' => "{$wwwroot}/mod/lti/certs.php",
+], JSON_UNESCAPED_SLASHES));

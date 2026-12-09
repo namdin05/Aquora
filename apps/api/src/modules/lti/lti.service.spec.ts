@@ -13,11 +13,13 @@ import type { Env } from '../../config/env.validation';
 import { AppError } from '../../common/errors/app-error';
 import type { ClockService } from '../../infrastructure/clock/clock.service';
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import type { SupabaseAdminService } from '../../infrastructure/supabase/supabase-admin.service';
 import type { AuthUser } from '../../common/auth/auth-user';
 import {
   LTI_AGS_CLAIM,
   LTI_CLAIM,
   LTI_DL_CLAIM,
+  emailInDomains,
   LtiService,
 } from './lti.service';
 
@@ -54,16 +56,41 @@ const ENV: Partial<Record<keyof Env, string>> = {
   LTI_PRIVATE_KEY: toolPem.replace(/\n/g, '\\n'),
   LTI_KEY_ID: 'aquora-test-1',
   WEB_ORIGIN: 'http://localhost:3000',
+  // Mặc định như máy dev: không Supabase, đổi vé lấy id tài khoản.
+  AUTH_DEV_BYPASS: 'true',
 };
 
 let platformKey: CryptoKey;
 let otherKey: CryptoKey;
 let platformJwks: JWTVerifyGetKey;
+let platform2Key: CryptoKey;
+let platform2Jwks: JWTVerifyGetKey;
+
+/** Moodle thứ hai (Moodle của khoa) khai báo cùng Moodle Docker qua LTI_PLATFORMS. */
+const PLATFORM2 = {
+  issuer: 'https://courses.fit.hcmus.edu.vn',
+  clientId: 'fit-client',
+  deploymentId: '7',
+  authUrl: 'https://courses.fit.hcmus.edu.vn/mod/lti/auth.php',
+  tokenUrl: 'https://courses.fit.hcmus.edu.vn/mod/lti/token.php',
+  jwksUrl: 'https://courses.fit.hcmus.edu.vn/mod/lti/certs.php',
+};
 
 beforeAll(async () => {
   const pair = await generateKeyPair('RS256');
   platformKey = pair.privateKey;
   otherKey = (await generateKeyPair('RS256')).privateKey;
+  const pair2 = await generateKeyPair('RS256');
+  platform2Key = pair2.privateKey;
+  platform2Jwks = createLocalJWKSet({
+    keys: [
+      {
+        ...(await exportJWK(pair2.publicKey)),
+        kid: 'fit-1',
+        alg: 'RS256',
+      },
+    ],
+  });
   platformJwks = createLocalJWKSet({
     keys: [
       {
@@ -80,24 +107,54 @@ function makeService(
     now?: () => Date;
     fetchFn?: jest.Mock;
     account?: { id: string; deletedAt: Date | null } | null;
+    /** Mỗi lần tra tài khoản trả lần lượt các giá trị (tạo tài khoản rồi đọc lại). */
+    accounts?: Array<{ id: string; deletedAt: Date | null } | null>;
     assignment?: unknown;
+    env?: Partial<Record<keyof Env, string>>;
+    /** Có Supabase (staging): tạo tài khoản, generateLink, Storage. */
+    supabase?: boolean;
+    stored?: string;
+    createdVia?: string;
+    member?: unknown;
   } = {},
 ) {
   let now = opts.now ?? (() => NOW);
   const clock = { now: () => now() } as ClockService;
+  const env = { ...ENV, ...opts.env };
   const config = {
-    get: (k: keyof Env) => ENV[k],
+    get: (k: keyof Env) => env[k],
   } as unknown as ConfigService<Env, true>;
+  const findAccount = jest.fn();
+  for (const a of opts.accounts ?? []) findAccount.mockResolvedValueOnce(a);
+  findAccount.mockResolvedValue(
+    opts.account === undefined ? { id: MINH, deletedAt: null } : opts.account,
+  );
+  const bucket = {
+    upload: jest.fn().mockResolvedValue({ error: null }),
+    download: jest
+      .fn()
+      .mockResolvedValue(
+        opts.stored
+          ? { data: new Blob([opts.stored]), error: null }
+          : { data: null, error: { message: 'Object not found' } },
+      ),
+  };
+  const supabase = {
+    isConfigured: Boolean(opts.supabase),
+    createUser: jest.fn().mockResolvedValue(MINH),
+    magicLinkTokenHash: jest.fn().mockResolvedValue('hash-1'),
+    createdVia: jest.fn().mockResolvedValue(opts.createdVia ?? null),
+    bucket: jest.fn().mockReturnValue(bucket),
+  };
   const prisma = {
     db: {
       account: {
-        findUnique: jest
-          .fn()
-          .mockResolvedValue(
-            opts.account === undefined
-              ? { id: MINH, deletedAt: null }
-              : opts.account,
-          ),
+        findUnique: findAccount,
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      orgMember: {
+        findUnique: jest.fn().mockResolvedValue(opts.member ?? null),
+        upsert: jest.fn().mockResolvedValue({}),
       },
       assignment: {
         findUnique: jest.fn().mockResolvedValue(opts.assignment ?? null),
@@ -105,10 +162,24 @@ function makeService(
     },
   } as unknown as PrismaService;
   const fetchFn = opts.fetchFn ?? jest.fn();
-  const service = new LtiService(config, clock, prisma, platformJwks, fetchFn);
+  const keysFor = jest.fn((url: string) =>
+    url === PLATFORM2.jwksUrl ? platform2Jwks : platformJwks,
+  );
+  const service = new LtiService(
+    config,
+    clock,
+    prisma,
+    supabase as unknown as SupabaseAdminService,
+    keysFor,
+    fetchFn,
+  );
   return {
     service,
     prisma,
+    supabase,
+    bucket,
+    findAccount,
+    keysFor,
     fetchFn,
     setNow: (d: Date) => {
       now = () => d;
@@ -464,12 +535,12 @@ describe('LtiService.handleLaunch và redeem (chuyển phiên sang web)', () => 
     const to = await service.handleLaunch(await sign(claims(nonce)), state);
     expect(to).toMatch(/^http:\/\/localhost:3000\/lti\/launch#t=/);
     const ticket = new URLSearchParams(new URL(to).hash.slice(1)).get('t')!;
-    expect(service.redeem(ticket)).toEqual({
+    expect(await service.redeem(ticket)).toEqual({
       accountId: MINH,
       path: `/learn/assignments/${ASSIGNMENT}`,
       mode: 'learner',
     });
-    expect(() => service.redeem(ticket)).toThrow(AppError);
+    await expectRejected(service.redeem(ticket));
   });
 
   it('vé quá 60 giây bị từ chối', async () => {
@@ -478,7 +549,7 @@ describe('LtiService.handleLaunch và redeem (chuyển phiên sang web)', () => 
     const to = await service.handleLaunch(await sign(claims(nonce)), state);
     const ticket = new URLSearchParams(new URL(to).hash.slice(1)).get('t')!;
     setNow(new Date(NOW.getTime() + 61_000));
-    expect(() => service.redeem(ticket)).toThrow(AppError);
+    await expectRejected(service.redeem(ticket));
   });
 
   it('không có tài khoản trùng email thì NOT_FOUND', async () => {
@@ -654,7 +725,7 @@ describe('LtiService Deep Linking (giảng viên chọn bài trong Moodle)', () 
       state,
     );
     const ticket = new URLSearchParams(new URL(to).hash.slice(1)).get('t')!;
-    const r = service.redeem(ticket);
+    const r = await service.redeem(ticket);
     expect(r.mode).toBe('teacher');
     expect(r.accountId).toBe(HA);
     const m = /^\/lti\/deep-link\?c=([0-9a-f-]{36})$/.exec(r.path);
@@ -778,7 +849,7 @@ describe('LtiService Deep Linking (giảng viên chọn bài trong Moodle)', () 
           type: 'ltiResourceLink',
           title: 'Kiểm tra giữa kỳ CSC10004',
           url: TOOL_URL,
-          custom: { assignment_id: ASSIGNMENT },
+          custom: { aquora_assignment: ASSIGNMENT },
           lineItem: { scoreMaximum: 10, resourceId: ASSIGNMENT },
         },
       ],
@@ -850,5 +921,471 @@ describe('LtiService Deep Linking (giảng viên chọn bài trong Moodle)', () 
     await expectRejected(service.respondDeepLink(id, ha, assignmentId), code);
     // Lỗi chọn bài không đốt phiên: chọn lại bài khác vẫn được.
     expect(service.getDeepLink(id, ha)).toHaveProperty('contextTitle');
+  });
+});
+
+describe('LtiService trên staging (phiên Supabase thật, email HCMUS, nhiều Moodle)', () => {
+  const ticketOf = (to: string) =>
+    new URLSearchParams(new URL(to).hash.slice(1)).get('t')!;
+
+  it('tài khoản đã có: đổi vé gọi generateLink lúc đổi vé, trả token_hash, không trả id tài khoản', async () => {
+    const { service, supabase } = makeService({
+      supabase: true,
+      env: { AUTH_DEV_BYPASS: undefined },
+    });
+    const { state, nonce } = login(service);
+    const to = await service.handleLaunch(await sign(claims(nonce)), state);
+    expect(supabase.magicLinkTokenHash).not.toHaveBeenCalled();
+    expect(await service.redeem(ticketOf(to))).toEqual({
+      path: `/learn/assignments/${ASSIGNMENT}`,
+      mode: 'learner',
+      tokenHash: 'hash-1',
+    });
+    expect(supabase.magicLinkTokenHash).toHaveBeenCalledWith(
+      'minh.tran@hcmus.edu.vn',
+    );
+    expect(supabase.createUser).not.toHaveBeenCalled();
+  });
+
+  it('không Supabase, không AUTH_DEV_BYPASS thì không đổi được vé', async () => {
+    const { service } = makeService({ env: { AUTH_DEV_BYPASS: undefined } });
+    const { state, nonce } = login(service);
+    const to = await service.handleLaunch(await sign(claims(nonce)), state);
+    await expectRejected(service.redeem(ticketOf(to)), 'AUTH_NOT_CONFIGURED');
+  });
+
+  it('email @fit.hcmus.edu.vn chưa có tài khoản: tạo người dùng Supabase đánh dấu lti-moodle, khớp nguyên văn chữ thường', async () => {
+    const created = {
+      id: '0b000000-0000-4000-8000-0000000000f1',
+      deletedAt: null,
+    };
+    const { service, supabase, findAccount } = makeService({
+      supabase: true,
+      accounts: [null, created],
+    });
+    const { state, nonce } = login(service);
+    const to = await service.handleLaunch(
+      await sign(
+        claims(nonce, {
+          email: 'Lan.Pham@FIT.hcmus.edu.vn',
+          name: 'Phạm Lan',
+        }),
+      ),
+      state,
+    );
+    expect(findAccount).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { email: 'lan.pham@fit.hcmus.edu.vn' },
+      }),
+    );
+    expect(supabase.createUser).toHaveBeenCalledWith({
+      email: 'lan.pham@fit.hcmus.edu.vn',
+      name: 'Phạm Lan',
+      emailConfirmed: true,
+      metadata: { created_via: 'lti-moodle', lti_issuer: ISSUER },
+    });
+    await service.redeem(ticketOf(to));
+    expect(supabase.magicLinkTokenHash).toHaveBeenCalledWith(
+      'lan.pham@fit.hcmus.edu.vn',
+    );
+  });
+
+  it('email @student.hcmus.edu.vn được nhận', async () => {
+    const { service, supabase } = makeService({
+      supabase: true,
+      accounts: [null, { id: MINH, deletedAt: null }],
+    });
+    const { state, nonce } = login(service);
+    await service.handleLaunch(
+      await sign(claims(nonce, { email: '23127001@student.hcmus.edu.vn' })),
+      state,
+    );
+    expect(supabase.createUser).toHaveBeenCalledTimes(1);
+  });
+
+  it.each([
+    'someone@gmail.com',
+    'x@evilhcmus.edu.vn',
+    'x@hcmus.edu.vn.evil.com',
+  ])(
+    'email %s ngoài tên miền HCMUS bị từ chối, không tạo tài khoản',
+    async (email) => {
+      const { service, supabase, findAccount } = makeService({
+        supabase: true,
+      });
+      const { state, nonce } = login(service);
+      await expectRejected(
+        service.handleLaunch(await sign(claims(nonce, { email })), state),
+        'NOT_FOUND',
+      );
+      expect(findAccount).not.toHaveBeenCalled();
+      expect(supabase.createUser).not.toHaveBeenCalled();
+    },
+  );
+
+  it('emailInDomains: tên miền và mọi tên miền con, không nhận tên miền giống chữ', () => {
+    const d = ['hcmus.edu.vn'];
+    expect(emailInDomains('a@hcmus.edu.vn', d)).toBe(true);
+    expect(emailInDomains('a@fit.hcmus.edu.vn', d)).toBe(true);
+    expect(emailInDomains('a@student.hcmus.edu.vn', d)).toBe(true);
+    expect(emailInDomains('a@HCMUS.EDU.VN', d)).toBe(true);
+    expect(emailInDomains('a@xhcmus.edu.vn', d)).toBe(false);
+    expect(emailInDomains('a@hcmus.edu.vn.com', d)).toBe(false);
+    expect(emailInDomains('hcmus.edu.vn', d)).toBe(false);
+  });
+
+  it('tài khoản đã xoá thì từ chối, không tạo lại', async () => {
+    const { service, supabase } = makeService({
+      supabase: true,
+      account: { id: MINH, deletedAt: NOW },
+    });
+    const { state, nonce } = login(service);
+    await expectRejected(
+      service.handleLaunch(await sign(claims(nonce)), state),
+      'NOT_FOUND',
+    );
+    expect(supabase.createUser).not.toHaveBeenCalled();
+  });
+
+  it('nhận tham số aquora_assignment như hướng dẫn cho Moodle của khoa', async () => {
+    const { service } = makeService();
+    const { state, nonce } = login(service);
+    const to = await service.handleLaunch(
+      await sign(
+        claims(nonce, {
+          [`${LTI_CLAIM}custom`]: { aquora_assignment: ASSIGNMENT },
+        }),
+      ),
+      state,
+    );
+    expect((await service.redeem(ticketOf(to))).path).toBe(
+      `/learn/assignments/${ASSIGNMENT}`,
+    );
+  });
+
+  it('aquora_assignment không phải UUID thì VALIDATION_FAILED', async () => {
+    const { service } = makeService();
+    const { state, nonce } = login(service);
+    await expectRejected(
+      service.handleLaunch(
+        await sign(
+          claims(nonce, {
+            [`${LTI_CLAIM}custom`]: { aquora_assignment: '<id>' },
+          }),
+        ),
+        state,
+      ),
+      'VALIDATION_FAILED',
+    );
+  });
+
+  it('LTI_PLATFORMS rỗng: JWKS vẫn chạy (Moodle cần nó để đăng ký), launch từ Moodle lạ bị từ chối', () => {
+    const { service } = makeService({
+      env: {
+        LTI_PLATFORMS: '[]',
+        LTI_PLATFORM_ISSUER: undefined,
+        LTI_CLIENT_ID: undefined,
+        LTI_DEPLOYMENT_ID: undefined,
+        LTI_PLATFORM_AUTH_URL: undefined,
+        LTI_PLATFORM_TOKEN_URL: undefined,
+        LTI_PLATFORM_JWKS_URL: undefined,
+      },
+    });
+    expect(service.jwks().keys).toHaveLength(1);
+    expect(() =>
+      service.buildAuthRedirect({
+        iss: ISSUER,
+        login_hint: '2',
+        target_link_uri: TOOL_URL,
+      }),
+    ).toThrow('Moodle này chưa được đăng ký với Aquora.');
+  });
+
+  describe('LTI_PLATFORMS: Moodle Docker và Moodle của khoa cùng lúc', () => {
+    const env = {
+      LTI_PLATFORMS: JSON.stringify([
+        {
+          issuer: ISSUER,
+          clientId: CLIENT_ID,
+          deploymentId: DEPLOYMENT_ID,
+          authUrl: `${ISSUER}/mod/lti/auth.php`,
+          tokenUrl: `${ISSUER}/mod/lti/token.php`,
+          jwksUrl: `${ISSUER}/mod/lti/certs.php`,
+        },
+        { ...PLATFORM2, deploymentId: 7 },
+      ]),
+      LTI_PLATFORM_ISSUER: undefined,
+    };
+    const lineitem2 = `${PLATFORM2.issuer}/mod/lti/services.php/9/lineitems/3/lineitem?type_id=7`;
+
+    function login2(service: LtiService) {
+      const url = new URL(
+        service.buildAuthRedirect({
+          iss: PLATFORM2.issuer,
+          client_id: PLATFORM2.clientId,
+          lti_deployment_id: '7',
+          login_hint: '42',
+          target_link_uri: TOOL_URL,
+        }),
+      );
+      return {
+        url,
+        state: url.searchParams.get('state')!,
+        nonce: url.searchParams.get('nonce')!,
+      };
+    }
+
+    function claims2(nonce: string): Claims {
+      return claims(nonce, {
+        sub: '42',
+        email: 'lan.pham@fit.hcmus.edu.vn',
+        [`${LTI_CLAIM}deployment_id`]: '7',
+        [LTI_AGS_CLAIM]: {
+          scope: ['https://purl.imsglobal.org/spec/lti-ags/scope/score'],
+          lineitem: lineitem2,
+        },
+      });
+    }
+
+    it('login chuyển tới auth.php của đúng Moodle, client_id của Moodle đó', () => {
+      const { service } = makeService({ env });
+      const { url } = login2(service);
+      expect(`${url.origin}${url.pathname}`).toBe(PLATFORM2.authUrl);
+      expect(url.searchParams.get('client_id')).toBe(PLATFORM2.clientId);
+      expect(login(service).url.origin).toBe(ISSUER);
+    });
+
+    it('Moodle lạ hay client_id lạ bị từ chối', () => {
+      const { service } = makeService({ env });
+      expect(() =>
+        service.buildAuthRedirect({
+          iss: 'https://moodle.khac.edu.vn',
+          login_hint: '1',
+          target_link_uri: TOOL_URL,
+        }),
+      ).toThrow(AppError);
+      expect(() =>
+        service.buildAuthRedirect({
+          iss: PLATFORM2.issuer,
+          client_id: 'khac',
+          login_hint: '1',
+          target_link_uri: TOOL_URL,
+        }),
+      ).toThrow(AppError);
+    });
+
+    it('id_token kiểm bằng JWKS của Moodle đã ghi ở state; ký bằng khoá Moodle khác thì từ chối', async () => {
+      const { service, keysFor } = makeService({ env });
+      const a = login2(service);
+      const launch = await service.verifyLaunch(
+        await sign(claims2(a.nonce), {
+          iss: PLATFORM2.issuer,
+          aud: PLATFORM2.clientId,
+          key: platform2Key,
+          kid: 'fit-1',
+        }),
+        a.state,
+      );
+      expect(launch.platform.issuer).toBe(PLATFORM2.issuer);
+      expect(keysFor).toHaveBeenLastCalledWith(PLATFORM2.jwksUrl);
+
+      // Token của Moodle Docker gửi vào state của Moodle khoa: sai iss, aud và khoá.
+      const b = login2(service);
+      await expectRejected(
+        service.verifyLaunch(await sign(claims(b.nonce)), b.state),
+      );
+    });
+
+    it('đóng bài: xin token và gửi điểm ở Moodle đã mở hoạt động, lưu liên kết vào bucket', async () => {
+      const fetchFn = jest
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: 'tok2' }), {
+            status: 200,
+          }),
+        )
+        .mockResolvedValueOnce(new Response('', { status: 200 }));
+      const { service, bucket } = makeService({
+        env: { ...env, LTI_STATE_BUCKET: 'lti-prototype' },
+        supabase: true,
+        fetchFn,
+        assignment: {
+          questions: [
+            {
+              type: 'SINGLE_CHOICE',
+              text: 'Câu 1',
+              options: ['A', 'B'],
+              correctIndex: 0,
+              timeLimitSec: 20,
+            },
+          ],
+          attempts: [
+            {
+              accountId: MINH,
+              answers: [{ questionIndex: 0, choice: 0, response: null }],
+            },
+          ],
+        },
+      });
+      const a = login2(service);
+      await service.handleLaunch(
+        await sign(claims2(a.nonce), {
+          iss: PLATFORM2.issuer,
+          aud: PLATFORM2.clientId,
+          key: platform2Key,
+          kid: 'fit-1',
+        }),
+        a.state,
+      );
+      const [object, body] = bucket.upload.mock.calls[0];
+      expect(object).toBe('line-items.json');
+      expect(JSON.parse(body.toString())).toEqual({
+        [ASSIGNMENT]: {
+          issuer: PLATFORM2.issuer,
+          clientId: PLATFORM2.clientId,
+          lineitem: lineitem2,
+          users: { [MINH]: '42' },
+        },
+      });
+
+      expect(await service.pushScores(ASSIGNMENT)).toEqual([
+        { accountId: MINH, grade10: 10, status: 200 },
+      ]);
+      expect(fetchFn.mock.calls[0][0]).toBe(PLATFORM2.tokenUrl);
+      expect(fetchFn.mock.calls[1][0]).toBe(
+        `${PLATFORM2.issuer}/mod/lti/services.php/9/lineitems/3/lineitem/scores?type_id=7`,
+      );
+    });
+
+    it('API khởi động lại (Render ngủ, deploy lại): đọc liên kết từ bucket rồi vẫn gửi điểm', async () => {
+      const fetchFn = jest
+        .fn()
+        .mockResolvedValueOnce(
+          new Response(JSON.stringify({ access_token: 'tok2' }), {
+            status: 200,
+          }),
+        )
+        .mockResolvedValueOnce(new Response('', { status: 200 }));
+      const { service } = makeService({
+        env: { ...env, LTI_STATE_BUCKET: 'lti-prototype' },
+        supabase: true,
+        fetchFn,
+        stored: JSON.stringify({
+          [ASSIGNMENT]: {
+            issuer: PLATFORM2.issuer,
+            clientId: PLATFORM2.clientId,
+            lineitem: lineitem2,
+            users: { [MINH]: '42' },
+          },
+        }),
+        assignment: {
+          questions: [
+            {
+              type: 'SINGLE_CHOICE',
+              text: 'Câu 1',
+              options: ['A', 'B'],
+              correctIndex: 0,
+              timeLimitSec: 20,
+            },
+          ],
+          attempts: [
+            {
+              accountId: MINH,
+              answers: [{ questionIndex: 0, choice: 1, response: null }],
+            },
+          ],
+        },
+      });
+      expect(await service.pushScores(ASSIGNMENT)).toEqual([
+        { accountId: MINH, grade10: 0, status: 200 },
+      ]);
+      expect(JSON.parse(fetchFn.mock.calls[1][1].body)).toMatchObject({
+        userId: '42',
+        scoreGiven: 0,
+      });
+    });
+  });
+});
+
+describe('LtiService: người học tạo từ Moodle vào tổ chức LTI_ORG_ID', () => {
+  const ORG = '0a000000-0000-4000-8000-000000000001';
+  const NEW_ID = '0b000000-0000-4000-8000-0000000000f1';
+  const lan = { email: 'lan.pham@fit.hcmus.edu.vn', name: 'Phạm Lan' };
+
+  async function launchAs(service: LtiService, overrides: Claims = {}) {
+    const { state, nonce } = login(service);
+    return service.handleLaunch(
+      await sign(claims(nonce, { ...lan, ...overrides })),
+      state,
+    );
+  }
+
+  it('vừa tạo tài khoản: thêm vào tổ chức với vai trò Người học, JOINED, chọn làm tổ chức đang dùng', async () => {
+    const { service, prisma } = makeService({
+      supabase: true,
+      env: { LTI_ORG_ID: ORG },
+      accounts: [null, { id: NEW_ID, deletedAt: null }],
+    });
+    await launchAs(service);
+    expect(prisma.db.orgMember.upsert).toHaveBeenCalledWith({
+      where: { orgId_email: { orgId: ORG, email: lan.email } },
+      update: {},
+      create: expect.objectContaining({
+        orgId: ORG,
+        accountId: NEW_ID,
+        email: lan.email,
+        name: 'Phạm Lan',
+        role: 'LEARNER',
+        status: 'JOINED',
+      }),
+    });
+    expect(prisma.db.account.updateMany).toHaveBeenCalledWith({
+      where: { id: NEW_ID, activeOrgId: null },
+      data: { activeOrgId: ORG },
+    });
+  });
+
+  it('tài khoản có sẵn trên staging (không do Moodle tạo): không đổi tổ chức, vai trò', async () => {
+    const { service, prisma, supabase } = makeService({
+      supabase: true,
+      env: { LTI_ORG_ID: ORG },
+      account: { id: MINH, deletedAt: null },
+    });
+    await launchAs(service);
+    expect(supabase.createdVia).toHaveBeenCalledWith(MINH);
+    expect(prisma.db.orgMember.upsert).not.toHaveBeenCalled();
+  });
+
+  it('tài khoản Moodle tạo lần trước mà chưa vào tổ chức: thêm ở lần mở sau', async () => {
+    const { service, prisma } = makeService({
+      supabase: true,
+      env: { LTI_ORG_ID: ORG },
+      account: { id: NEW_ID, deletedAt: null },
+      createdVia: 'lti-moodle',
+    });
+    await launchAs(service);
+    expect(prisma.db.orgMember.upsert).toHaveBeenCalledTimes(1);
+  });
+
+  it('đã là thành viên tổ chức: không ghi gì', async () => {
+    const { service, prisma, supabase } = makeService({
+      supabase: true,
+      env: { LTI_ORG_ID: ORG },
+      account: { id: NEW_ID, deletedAt: null },
+      member: { id: 'm1' },
+    });
+    await launchAs(service);
+    expect(supabase.createdVia).not.toHaveBeenCalled();
+    expect(prisma.db.orgMember.upsert).not.toHaveBeenCalled();
+  });
+
+  it('giảng viên tạo từ Moodle: không tự thêm vào tổ chức (không tự nâng quyền)', async () => {
+    const { service, prisma } = makeService({
+      supabase: true,
+      env: { LTI_ORG_ID: ORG },
+      accounts: [null, { id: NEW_ID, deletedAt: null }],
+    });
+    await launchAs(service, { [`${LTI_CLAIM}roles`]: [ROLE_INSTRUCTOR] });
+    expect(prisma.db.orgMember.upsert).not.toHaveBeenCalled();
   });
 });

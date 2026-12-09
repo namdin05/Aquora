@@ -749,7 +749,7 @@ Bước sinh viên ở đây chạy bằng script HTTP giả trình duyệt (đ�
 | Sinh link mới rồi dùng link cũ chưa dùng                   | Link cũ bị từ chối: mỗi người chỉ có một link còn hiệu lực                                                                 |
 | `generateLink` magiclink với email **chưa có** người dùng  | **Tự tạo người dùng mới**, kể cả khi tắt đăng ký (`DISABLE_SIGNUP=true`)                                                   |
 
-Kết luận: phương án A khả thi, và không cần `AUTH_DEV_BYPASS`. Hai điều phải làm đúng ở v1.1: (1) tra tài khoản trước, chỉ gọi `generateLink` cho người đã ghép, nếu không mỗi email lạ từ Moodle tạo một người dùng Supabase (và một dòng `accounts` qua trigger); (2) gọi `generateLink` lúc web đổi vé, không gọi lúc launch, vì hai launch gần nhau của cùng người (hai tab) làm link trước mất hiệu lực. Còn phải thử trên Supabase đã host: giới hạn tần suất của Admin API, hạn token (`Email OTP Expiration` của dự án) và trigger `on_auth_user_created`.
+Kết luận: phương án A khả thi, và không cần `AUTH_DEV_BYPASS`. Bản thử đã làm theo phương án này (10.6). Hai điều phải làm đúng ở v1.1: (1) tra tài khoản trước, chỉ gọi `generateLink` cho người đã ghép, nếu không mỗi email lạ từ Moodle tạo một người dùng Supabase (và một dòng `accounts` qua trigger); (2) gọi `generateLink` lúc web đổi vé, không gọi lúc launch, vì hai launch gần nhau của cùng người (hai tab) làm link trước mất hiệu lực. Còn phải thử trên Supabase đã host: giới hạn tần suất của Admin API, hạn token (`Email OTP Expiration` của dự án) và trigger `on_auth_user_created`.
 
 ### 10.3 Điều cần sửa trong báo cáo
 
@@ -769,9 +769,28 @@ Kết luận: phương án A khả thi, và không cần `AUTH_DEV_BYPASS`. Hai 
 - `state` chưa gắn với trình duyệt (cookie Partitioned): bản thử chỉ dựa vào state một lần lưu ở máy chủ và nonce.
 - Gửi `Submitted` lúc sinh viên nộp, gửi lại khi chấm lại (`activity.regraded`), outbox và gửi lại khi lỗi: chưa làm.
 - Chưa giới hạn tần suất các route `/lti/*`; chưa có hợp đồng trong `@aquora/contracts`, chưa có `apps/api/http/lti.http`.
-- State, nonce, vé nằm trong bộ nhớ một instance; liên kết cột điểm ghi ra tệp JSON (`LTI_STATE_FILE`) thay cho bảng `lti_resource_links`, `lti_user_links`.
+- State, nonce, vé nằm trong bộ nhớ một instance; liên kết cột điểm ghi ra tệp JSON (`LTI_STATE_FILE`) hoặc tệp trong bucket Storage (`LTI_STATE_BUCKET`) thay cho bảng `lti_resource_links`, `lti_user_links`.
 - `api:check-structure` đỏ vì thêm `apps/api/src/modules/lti/*`, đúng như dự kiến; đó là lý do nhánh không mở PR.
 
 ### 10.5 Ảnh hưởng tới v1.1
 
 Không có phát hiện nào làm đổi kết luận "khả thi cho bài tự làm" hay ước lượng 30 đến 36 người-ngày (6.2). Thêm vào phạm vi v1.1: luật `timestamp` theo giây trong outbox AGS; tra tài khoản trước `generateLink` và gọi lúc đổi vé; dùng lại `setup-moodle.php` làm môi trường thử; một test tích hợp chạy Moodle Docker trong CI nếu thời gian CI cho phép (dựng Moodle mất vài phút).
+
+### 10.6 Chuyển phiên Supabase thật và bản song song trên staging (09/12/2026)
+
+Để demo trên Moodle của khoa (Moodle 4.3 trở lên, giảng viên tự thêm "LTI External tool" ở khoá học), bản thử bỏ phụ thuộc `AUTH_DEV_BYPASS` và chạy được trên một API riêng dùng chung Supabase `aquora-staging`. Việc của chủ dự án: `tools/lti-moodle/staging-song-song.md`; hướng dẫn thầy: `tools/lti-moodle/huong-dan-moodle-khoa.md`.
+
+| Thay đổi                        | Cách làm                                                                                                                                                                                                                                                                                                    |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Chuyển phiên (phương án A, 4.4) | Web đổi vé ở `POST /lti/tickets/redeem`; API có Supabase thì gọi `admin.generateLink` **lúc này** (không phải lúc launch) và trả `tokenHash`; web gọi `verifyOtp({ token_hash, type: 'email' })`. Không có Supabase (máy dev) thì trả id tài khoản cho `AUTH_DEV_BYPASS` như trước, không có cả hai thì 503 |
+| Tạo tài khoản                   | Tra theo email trước. Chưa có thì `admin.createUser` (email đã xác nhận, `user_metadata.created_via = 'lti-moodle'`, `lti_issuer`); trigger `on_auth_user_created` tạo dòng `accounts`. `generateLink` chỉ gọi cho tài khoản đã có, nên không tạo người dùng ngoài ý muốn (10.2)                            |
+| Tên miền email                  | `LTI_EMAIL_DOMAINS` (mặc định `hcmus.edu.vn`): nhận tên miền đó và mọi tên miền con (`fit.hcmus.edu.vn`, `student.hcmus.edu.vn`). Ghép đúng email, không gộp `x@fit.hcmus.edu.vn` với `x@hcmus.edu.vn` vì có thể là hai người                                                                               |
+| Tổ chức                         | Người học tạo từ Moodle là tài khoản Cá nhân, không mở được trang Người học (kể cả bài giao qua link). `LTI_ORG_ID`: thêm họ vào tổ chức đó với vai trò Người học. Không áp cho giảng viên và tài khoản có sẵn (không tự nâng quyền); giảng viên được cấp vai trò bằng SQL của chủ dự án                    |
+| Nhiều Moodle                    | `LTI_PLATFORMS` (mảng JSON) thay bộ biến `LTI_PLATFORM_*` (vẫn nhận): Moodle Docker và Moodle của khoa cùng lúc; state nhớ Moodle nào, JWKS, token AGS theo từng Moodle. Mảng rỗng vẫn phục vụ JWKS để Moodle của khoa đăng ký trước khi có Client ID                                                       |
+| Tham số bài                     | `aquora_assignment` (Deep Linking gửi tên này; vẫn nhận `assignment_id`), kiểm dạng UUID                                                                                                                                                                                                                    |
+| Liên kết cột điểm               | `LTI_STATE_BUCKET`: tệp `line-items.json` trong bucket riêng tư, vì đĩa của Render Free mất khi deploy, ngủ dậy                                                                                                                                                                                             |
+| Xoá sau demo                    | `tools/lti-moodle/cleanup-lti-accounts.sql`: xoá người dùng Supabase có `created_via = 'lti-moodle'` cùng dòng `accounts`, thành viên tổ chức (mọi khoá ngoại tới `accounts` là CASCADE hoặc SET NULL)                                                                                                      |
+
+Thử trên máy: GoTrue v2.177.0 trong Docker trỏ vào Postgres Docker (schema `auth`, trigger lấy từ migration đầu), proxy nhỏ giả đường dẫn `/auth/v1` và CORS như Supabase; web tắt `AUTH_DEV_BYPASS`. Sinh viên `lan.pham@fit.hcmus.edu.vn` chưa có tài khoản bấm hoạt động trên Moodle Docker: tài khoản được tạo, vào tổ chức HCMUS với vai trò Người học, web có phiên do GoTrue cấp (`amr: otp`), mở trang bài; làm bài, nộp; giảng viên đóng bài; sổ điểm Moodle **5.00**. Script xoá chạy trên cùng database: xoá đúng tài khoản đó, ba tài khoản mẫu còn nguyên. 77 unit test cho `lti.service.ts`.
+
+Chưa thử: Render, Vercel preview, Supabase đã host (giới hạn tần suất Admin API, hạn token), Moodle của khoa, Moodle Docker qua đường hầm HTTPS. Các bước đó cần tài khoản của chủ dự án.

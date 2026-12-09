@@ -83,6 +83,7 @@ export class LtiController {
   @Post('tickets/redeem')
   @HttpCode(200)
   redeem(@Body() body: { ticket?: string }) {
+    // Trả Promise: Nest chờ generateLink của Supabase.
     return this.lti.redeem(body?.ticket ?? '');
   }
 

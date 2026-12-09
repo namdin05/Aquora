@@ -29,10 +29,12 @@ import { AppError } from '../../common/errors/app-error';
 import { EVENTS, type AssignmentClosedEvent } from '../../common/events';
 import { ClockService } from '../../infrastructure/clock/clock.service';
 import { PrismaService } from '../../infrastructure/prisma/prisma.service';
+import { SupabaseAdminService } from '../../infrastructure/supabase/supabase-admin.service';
 
-// Bản thử LTI 1.3 (SCRUM-349, nhánh spike, không merge main). Một Moodle cấu hình bằng biến môi trường; state, nonce,
-// vé và liên kết cột điểm giữ trong bộ nhớ (liên kết cột điểm ghi thêm ra LTI_STATE_FILE nếu đặt). Thiết kế đầy đủ:
-// docs/research/lti-moodle.md mục 4; bảng kiểm id_token: mục 2.4.
+// Bản thử LTI 1.3 (SCRUM-349, nhánh spike, không merge main). Một hay nhiều Moodle cấu hình bằng biến môi trường;
+// state, nonce, vé, phiên chọn bài giữ trong bộ nhớ; liên kết cột điểm ghi ra bucket Supabase Storage
+// (LTI_STATE_BUCKET) hoặc tệp (LTI_STATE_FILE). Thiết kế đầy đủ: docs/research/lti-moodle.md mục 4; bảng kiểm
+// id_token: mục 2.4; kết quả bản thử: mục 10.
 
 export const LTI_CLAIM = 'https://purl.imsglobal.org/spec/lti/claim/';
 export const LTI_AGS_CLAIM =
@@ -43,8 +45,9 @@ export const LTI_DL_CLAIM = 'https://purl.imsglobal.org/spec/lti-dl/claim/';
 const ROLE_INSTRUCTOR =
   'http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor';
 
-/** Khoá công khai của Moodle để kiểm chữ ký id_token (JWKS từ xa; test dùng JWKS cục bộ). */
+/** Hàm trả khoá công khai của một Moodle theo Public keyset URL (JWKS từ xa; test dùng JWKS cục bộ). */
 export const LTI_PLATFORM_KEYS = Symbol('LTI_PLATFORM_KEYS');
+export type PlatformKeysFn = (jwksUrl: string) => JWTVerifyGetKey;
 /** fetch để gọi Moodle (token, Score); test thay bằng hàm giả. */
 export const LTI_FETCH = Symbol('LTI_FETCH');
 
@@ -61,22 +64,39 @@ const DEEP_LINK_TTL_MS = 30 * 60_000;
 const DEEP_LINK_RESPONSE_TTL_S = 300;
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Tệp trong bucket LTI_STATE_BUCKET giữ liên kết cột điểm. */
+const STATE_OBJECT = 'line-items.json';
+/** Đánh dấu tài khoản Supabase do bản thử tạo từ Moodle, để xoá sau buổi demo (tools/lti-moodle/cleanup-lti-accounts.sql). */
+export const LTI_CREATED_VIA = 'lti-moodle';
 
-export interface LtiConfig {
+/** Một Moodle đã đăng ký Aquora (các giá trị ở "View configuration details" của tool trên Moodle). */
+export interface LtiPlatform {
+  /** Platform ID (`$CFG->wwwroot`). */
   issuer: string;
   clientId: string;
   deploymentId: string;
   authUrl: string;
   tokenUrl: string;
+  jwksUrl: string;
+}
+
+export interface LtiConfig {
+  platforms: LtiPlatform[];
   toolUrl: string;
   webUrl: string;
   keyId: string;
   privateKey: KeyObject;
+  /** Tên miền email được ghép hoặc tạo tài khoản, gồm cả tên miền con (fit.hcmus.edu.vn thuộc hcmus.edu.vn). */
+  emailDomains: string[];
+  /** Tổ chức nhận người học tạo từ Moodle với vai trò Người học (trang Người học đòi vai trò trong tổ chức). */
+  orgId?: string;
   stateFile?: string;
+  stateBucket?: string;
 }
 
 /** Thông tin đã kiểm từ id_token; không giữ id_token gốc. */
 export interface LtiLaunch {
+  platform: LtiPlatform;
   sub: string;
   email: string | null;
   name: string | null;
@@ -104,6 +124,7 @@ export interface LtiDeepLinkSettings {
 
 /** Phiên chọn bài của giảng viên, giữ ở máy chủ tới khi gửi kết quả về Moodle. */
 interface DeepLinkContext extends LtiDeepLinkSettings {
+  platform: LtiPlatform;
   accountId: string;
   contextTitle: string | null;
   exp: number;
@@ -120,16 +141,31 @@ export interface DeepLinkResponse {
   jwt: string;
 }
 
-export interface LtiTicketResult {
+interface TicketEntry {
   accountId: string;
+  email: string;
   /** Đường dẫn trên web để mở sau khi nhận phiên. */
   path: string;
   /** Giao diện web cần chọn: giảng viên mở màn theo dõi bài, sinh viên mở trang làm bài. */
   mode: 'teacher' | 'learner';
 }
 
-/** Liên kết cột điểm của một bài giao: lineitem trên Moodle và `sub` Moodle của từng tài khoản đã mở hoạt động. */
+/**
+ * Kết quả đổi vé. Có Supabase (staging): `tokenHash` để web gọi `verifyOtp({ token_hash, type: 'email' })` lấy phiên
+ * thật (báo cáo mục 4.4 phương án A). Không có Supabase mà bật AUTH_DEV_BYPASS (máy dev, Moodle Docker): `accountId`.
+ */
+export interface LtiTicketResult {
+  path: string;
+  mode: 'teacher' | 'learner';
+  tokenHash?: string;
+  accountId?: string;
+}
+
+/** Liên kết cột điểm của một bài giao: Moodle nào, lineitem nào, và `sub` Moodle của từng tài khoản đã mở hoạt động. */
 interface LineItemLink {
+  /** Platform ID; bản ghi cũ (một Moodle) không có thì hiểu là Moodle đầu tiên. */
+  issuer?: string;
+  clientId?: string;
   lineitem: string;
   users: Record<string, string>;
 }
@@ -149,25 +185,39 @@ const sameUrl = (a: string, b: string) =>
 
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 
+/** Email thuộc một trong các tên miền (kể cả tên miền con): x@fit.hcmus.edu.vn thuộc hcmus.edu.vn, x@evilhcmus.edu.vn thì không. */
+export function emailInDomains(email: string, domains: string[]): boolean {
+  const at = email.lastIndexOf('@');
+  if (at < 1) return false;
+  const host = email.slice(at + 1).toLowerCase();
+  return domains.some((d) => host === d || host.endsWith(`.${d}`));
+}
+
 @Injectable()
 export class LtiService {
   private readonly logger = new Logger(LtiService.name);
-  private readonly pending = new Map<string, { nonce: string; exp: number }>();
-  private readonly tickets = new Map<
+  private readonly pending = new Map<
     string,
-    LtiTicketResult & { exp: number }
+    { nonce: string; exp: number; platform: LtiPlatform }
   >();
+  private readonly tickets = new Map<string, TicketEntry & { exp: number }>();
   private readonly lineItems = new Map<string, LineItemLink>();
+  private lineItemsLoaded: Promise<void> | null = null;
   private readonly deepLinks = new Map<string, DeepLinkContext>();
   private cachedConfig: LtiConfig | null | undefined;
-  private agsToken: { value: string; exp: number } | null = null;
+  /** Token AGS theo từng Moodle (khoá: issuer + client_id). */
+  private readonly agsTokens = new Map<
+    string,
+    { value: string; exp: number }
+  >();
 
   constructor(
     private readonly config: ConfigService<Env, true>,
     private readonly clock: ClockService,
     private readonly prisma: PrismaService,
+    private readonly supabase: SupabaseAdminService,
     @Inject(LTI_PLATFORM_KEYS)
-    private readonly platformKeys: JWTVerifyGetKey | null,
+    private readonly platformKeys: PlatformKeysFn,
     @Inject(LTI_FETCH) private readonly fetchFn: FetchFn,
   ) {}
 
@@ -186,30 +236,106 @@ export class LtiService {
     const get = (k: keyof Env) =>
       this.config.get(k, { infer: true }) as string | undefined;
     const pem = get('LTI_PRIVATE_KEY');
-    const values = {
-      issuer: get('LTI_PLATFORM_ISSUER'),
-      clientId: get('LTI_CLIENT_ID'),
-      deploymentId: get('LTI_DEPLOYMENT_ID'),
-      authUrl: get('LTI_PLATFORM_AUTH_URL'),
-      tokenUrl: get('LTI_PLATFORM_TOKEN_URL'),
-      toolUrl: get('LTI_TOOL_URL'),
-      keyId: get('LTI_KEY_ID'),
-    };
-    if (!pem || Object.values(values).some((v) => !v)) return null;
+    const toolUrl = get('LTI_TOOL_URL');
+    const keyId = get('LTI_KEY_ID');
+    // Chưa có Moodle nào (LTI_PLATFORMS rỗng) vẫn là đã cấu hình: JWKS phải chạy trước để Moodle của khoa đăng ký công
+    // cụ, rồi mới có Client ID gửi lại; launch từ Moodle chưa khai báo bị từ chối ở platformFor.
+    const platforms = this.readPlatforms(get);
+    if (!pem || !toolUrl || !keyId) return null;
     const webUrl =
       get('LTI_WEB_URL') ??
       String(get('WEB_ORIGIN') ?? 'http://localhost:3000')
         .split(',')[0]
         .trim();
-    const config: LtiConfig = {
-      ...(values as Omit<LtiConfig, 'privateKey' | 'webUrl'>),
+    return {
+      platforms,
+      toolUrl,
+      keyId,
       webUrl: webUrl.replace(/\/+$/, ''),
       // Biến môi trường một dòng: \n viết dạng chữ.
       privateKey: createPrivateKey(pem.replace(/\\n/g, '\n')),
+      emailDomains: (get('LTI_EMAIL_DOMAINS') ?? 'hcmus.edu.vn')
+        .split(',')
+        .map((d) => d.trim().toLowerCase().replace(/^@/, ''))
+        .filter(Boolean),
+      orgId: get('LTI_ORG_ID'),
       stateFile: get('LTI_STATE_FILE'),
+      stateBucket: get('LTI_STATE_BUCKET'),
     };
-    this.loadLineItems(config.stateFile);
-    return config;
+  }
+
+  /**
+   * LTI_PLATFORMS (mảng JSON, mỗi phần tử một Moodle) cho bản song song trên Render: Moodle của khoa và Moodle Docker
+   * dùng cùng lúc. Không đặt thì đọc một Moodle từ các biến LTI_PLATFORM_* như bản chạy trên máy.
+   */
+  private readPlatforms(get: (k: keyof Env) => string | undefined) {
+    const raw = get('LTI_PLATFORMS');
+    const keys = [
+      'issuer',
+      'clientId',
+      'deploymentId',
+      'authUrl',
+      'tokenUrl',
+      'jwksUrl',
+    ] as const;
+    let list: Partial<LtiPlatform>[];
+    if (raw) {
+      try {
+        const parsed = JSON.parse(raw) as unknown;
+        list = Array.isArray(parsed) ? parsed : [parsed as LtiPlatform];
+      } catch (e) {
+        this.logger.error(
+          `LTI_PLATFORMS không phải JSON hợp lệ: ${(e as Error).message}`,
+        );
+        return [];
+      }
+    } else {
+      list = [
+        {
+          issuer: get('LTI_PLATFORM_ISSUER'),
+          clientId: get('LTI_CLIENT_ID'),
+          deploymentId: get('LTI_DEPLOYMENT_ID'),
+          authUrl: get('LTI_PLATFORM_AUTH_URL'),
+          tokenUrl: get('LTI_PLATFORM_TOKEN_URL'),
+          jwksUrl: get('LTI_PLATFORM_JWKS_URL'),
+        },
+      ];
+    }
+    return (
+      list
+        // deploymentId thường là số ("View configuration details" hiện 1, 7…): nhận cả số lẫn chuỗi.
+        .filter((p) =>
+          keys.every(
+            (k) =>
+              (typeof p[k] === 'string' || typeof p[k] === 'number') &&
+              String(p[k]) !== '',
+          ),
+        )
+        .map((p) => ({
+          ...(p as LtiPlatform),
+          issuer: (p.issuer as string).replace(/\/+$/, ''),
+          deploymentId: String(p.deploymentId),
+        }))
+    );
+  }
+
+  private platformFor(issuer: unknown, clientId?: unknown): LtiPlatform {
+    const iss =
+      typeof issuer === 'string' ? issuer.replace(/\/+$/, '') : undefined;
+    const candidates = this.cfg.platforms.filter((p) => p.issuer === iss);
+    if (!candidates.length)
+      throw new AppError(
+        'UNAUTHENTICATED',
+        'Moodle này chưa được đăng ký với Aquora.',
+      );
+    if (clientId === undefined) return candidates[0];
+    const found = candidates.find((p) => p.clientId === clientId);
+    if (!found)
+      throw new AppError(
+        'UNAUTHENTICATED',
+        'Client ID không khớp đăng ký của Aquora.',
+      );
+    return found;
   }
 
   /** GET /lti/jwks — khoá công khai của Aquora; Moodle dùng để kiểm client_assertion khi cấp token AGS. */
@@ -228,18 +354,9 @@ export class LtiService {
     const cfg = this.cfg;
     const str = (k: string) =>
       typeof p[k] === 'string' ? (p[k] as string) : undefined;
-    if (str('iss') !== cfg.issuer)
-      throw new AppError(
-        'UNAUTHENTICATED',
-        'Moodle này chưa được đăng ký với Aquora.',
-      );
-    if (str('client_id') && str('client_id') !== cfg.clientId)
-      throw new AppError(
-        'UNAUTHENTICATED',
-        'Client ID không khớp đăng ký của Aquora.',
-      );
+    const platform = this.platformFor(str('iss'), str('client_id'));
     const deployment = str('lti_deployment_id');
-    if (deployment && deployment !== cfg.deploymentId)
+    if (deployment && deployment !== platform.deploymentId)
       throw new AppError(
         'UNAUTHENTICATED',
         'Deployment ID không khớp đăng ký của Aquora.',
@@ -262,6 +379,7 @@ export class LtiService {
     const nonce = randomBytes(16).toString('base64url');
     this.pending.set(state, {
       nonce,
+      platform,
       exp: this.clock.now().getTime() + STATE_TTL_MS,
     });
     const messageHint = str('lti_message_hint');
@@ -270,14 +388,14 @@ export class LtiService {
       response_type: 'id_token',
       response_mode: 'form_post',
       prompt: 'none',
-      client_id: cfg.clientId,
+      client_id: platform.clientId,
       redirect_uri: cfg.toolUrl,
       login_hint: loginHint,
       state,
       nonce,
       ...(messageHint ? { lti_message_hint: messageHint } : {}),
     });
-    return `${cfg.authUrl}?${q}`;
+    return `${platform.authUrl}?${q}`;
   }
 
   /**
@@ -286,11 +404,6 @@ export class LtiService {
    */
   async verifyLaunch(idToken: string, state: string): Promise<LtiLaunch> {
     const cfg = this.cfg;
-    if (!this.platformKeys)
-      throw new AppError(
-        'AUTH_NOT_CONFIGURED',
-        'API chưa cấu hình LTI_PLATFORM_JWKS_URL.',
-      );
     const pending = state ? this.pending.get(state) : undefined;
     if (state) this.pending.delete(state);
     if (!pending || pending.exp < this.clock.now().getTime())
@@ -301,17 +414,23 @@ export class LtiService {
     if (!idToken)
       throw new AppError('UNAUTHENTICATED', 'Moodle không gửi id_token.');
 
+    // Moodle của state (ghi lúc login), không lấy theo iss trong token chưa kiểm.
+    const platform = pending.platform;
     let t: JWTPayload;
     try {
-      ({ payload: t } = await jwtVerify(idToken, this.platformKeys, {
-        algorithms: ['RS256'],
-        issuer: cfg.issuer,
-        audience: cfg.clientId,
-        clockTolerance: CLOCK_TOLERANCE_S,
-        maxTokenAge: MAX_TOKEN_AGE_S,
-        currentDate: this.clock.now(),
-        requiredClaims: ['exp', 'iat', 'nonce'],
-      }));
+      ({ payload: t } = await jwtVerify(
+        idToken,
+        this.platformKeys(platform.jwksUrl),
+        {
+          algorithms: ['RS256'],
+          issuer: platform.issuer,
+          audience: platform.clientId,
+          clockTolerance: CLOCK_TOLERANCE_S,
+          maxTokenAge: MAX_TOKEN_AGE_S,
+          currentDate: this.clock.now(),
+          requiredClaims: ['exp', 'iat', 'nonce'],
+        },
+      ));
     } catch (e) {
       this.logger.warn(`id_token bị từ chối: ${(e as Error).message}`);
       throw new AppError(
@@ -330,10 +449,10 @@ export class LtiService {
     const claim = <T>(name: string) => t[`${LTI_CLAIM}${name}`] as T;
     if (Array.isArray(t.aud) && t.aud.length > 1 && !t['azp'])
       throw reject('nhiều aud mà thiếu azp');
-    if (t['azp'] !== undefined && t['azp'] !== cfg.clientId)
+    if (t['azp'] !== undefined && t['azp'] !== platform.clientId)
       throw reject('azp khác client_id');
     if (t['nonce'] !== pending.nonce) throw reject('nonce không khớp');
-    if (claim<string>('deployment_id') !== cfg.deploymentId)
+    if (claim<string>('deployment_id') !== platform.deploymentId)
       throw reject('deployment_id khác đăng ký');
     if (claim<string>('version') !== '1.3.0')
       throw reject('version khác 1.3.0');
@@ -388,6 +507,7 @@ export class LtiService {
       { lineitem?: string; scope?: string[] } | undefined;
     const rawCustom = claim<Record<string, unknown> | undefined>('custom');
     return {
+      platform,
       sub: t.sub,
       email: typeof t['email'] === 'string' ? t['email'] : null,
       name: typeof t['name'] === 'string' ? t['name'] : null,
@@ -407,44 +527,36 @@ export class LtiService {
   }
 
   /**
-   * POST /lti/launch — kiểm id_token, ghép tài khoản theo email (bản thử), nhớ lineitem cho sinh viên, tạo vé 60 giây
+   * POST /lti/launch — kiểm id_token, ghép hoặc tạo tài khoản theo email, nhớ lineitem cho sinh viên, tạo vé 60 giây
    * rồi trả URL trang /lti/launch của web (vé ở phần # nên không vào log máy chủ).
    */
   async handleLaunch(idToken: string, state: string): Promise<string> {
     const launch = await this.verifyLaunch(idToken, state);
-    if (!launch.email)
-      throw new AppError(
-        'UNAUTHENTICATED',
-        "Moodle chưa chia sẻ email người dùng với Aquora. Liên hệ quản trị Moodle (Privacy: Share launcher's email).",
-      );
-    const account = await this.prisma.db.account.findUnique({
-      where: { email: launch.email.trim().toLowerCase() },
-      select: { id: true, deletedAt: true },
-    });
-    if (!account || account.deletedAt)
-      throw new AppError(
-        'NOT_FOUND',
-        'Chưa có tài khoản Aquora trùng email Moodle của bạn. Bản thử chỉ ghép với tài khoản mẫu HCMUS.',
-      );
+    const account = await this.accountFor(launch);
     if (launch.deepLinking)
-      return this.startDeepLink(launch, launch.deepLinking, account.id);
-    const assignmentId = launch.custom['assignment_id'];
-    if (!assignmentId)
+      return this.startDeepLink(launch, launch.deepLinking, account);
+    // aquora_assignment theo hướng dẫn cho Moodle của khoa; assignment_id là tên cũ của bản chạy trên máy.
+    const assignmentId =
+      launch.custom['aquora_assignment'] ?? launch.custom['assignment_id'];
+    if (!assignmentId || !UUID_RE.test(assignmentId))
       throw new AppError(
         'VALIDATION_FAILED',
-        'Hoạt động Moodle chưa có tham số assignment_id (Custom parameters).',
+        'Hoạt động Moodle chưa có tham số aquora_assignment=<mã bài giao> (Custom parameters), hoặc mã không đúng.',
       );
 
     if (launch.lineitem && !launch.isInstructor) {
+      await this.loadLineItems();
       const link = this.lineItems.get(assignmentId) ?? {
         lineitem: launch.lineitem,
         users: {},
       };
       // Moodle có thể đổi URL cột điểm: giữ bản mới nhất.
+      link.issuer = launch.platform.issuer;
+      link.clientId = launch.platform.clientId;
       link.lineitem = launch.lineitem;
-      link.users[account.id] = launch.sub;
+      link.users[account.accountId] = launch.sub;
       this.lineItems.set(assignmentId, link);
-      this.saveLineItems();
+      await this.saveLineItems();
     }
     this.logger.log(
       `Launch LTI: ${launch.isInstructor ? 'giảng viên' : 'sinh viên'} sub=${launch.sub} → bài ${assignmentId}` +
@@ -452,12 +564,127 @@ export class LtiService {
     );
 
     return this.issueTicket({
-      accountId: account.id,
+      ...account,
       path: launch.isInstructor
         ? `/teacher/assignments/${assignmentId}`
         : `/learn/assignments/${assignmentId}`,
       mode: launch.isInstructor ? 'teacher' : 'learner',
     });
+  }
+
+  /**
+   * Ghép tài khoản Aquora theo email Moodle (khớp nguyên văn, chữ thường; không gộp x@fit.hcmus.edu.vn với
+   * x@hcmus.edu.vn vì có thể là hai người). Chỉ nhận email thuộc LTI_EMAIL_DOMAINS (mặc định hcmus.edu.vn và mọi tên miền
+   * con). Chưa có tài khoản mà API có Supabase thì tạo người dùng Supabase đã xác minh email, đánh dấu
+   * `created_via: lti-moodle` (trigger on_auth_user_created tạo dòng accounts cùng id).
+   */
+  private async accountFor(
+    launch: LtiLaunch,
+  ): Promise<{ accountId: string; email: string }> {
+    if (!launch.email)
+      throw new AppError(
+        'UNAUTHENTICATED',
+        "Moodle chưa chia sẻ email người dùng với Aquora. Liên hệ quản trị Moodle (Privacy: Share launcher's email).",
+      );
+    const email = launch.email.trim().toLowerCase();
+    if (!emailInDomains(email, this.cfg.emailDomains))
+      throw new AppError(
+        'NOT_FOUND',
+        `Bản thử chỉ nhận email thuộc ${this.cfg.emailDomains.join(', ')} (kể cả tên miền con).`,
+      );
+    const find = () =>
+      this.prisma.db.account.findUnique({
+        where: { email },
+        select: { id: true, deletedAt: true },
+      });
+    let account = await find();
+    let created = false;
+    if (account?.deletedAt)
+      throw new AppError(
+        'NOT_FOUND',
+        'Tài khoản Aquora trùng email Moodle của bạn đã bị xoá.',
+      );
+    if (!account) {
+      if (!this.supabase.isConfigured)
+        throw new AppError(
+          'NOT_FOUND',
+          'Chưa có tài khoản Aquora trùng email Moodle của bạn. Bản chạy trên máy chỉ ghép với tài khoản mẫu HCMUS.',
+        );
+      try {
+        const id = await this.supabase.createUser({
+          email,
+          name: launch.name?.trim() || email.split('@')[0],
+          emailConfirmed: true,
+          metadata: {
+            created_via: LTI_CREATED_VIA,
+            lti_issuer: launch.platform.issuer,
+          },
+        });
+        created = true;
+        this.logger.log(
+          `Tạo tài khoản từ Moodle ${launch.platform.issuer}: ${id}`,
+        );
+      } catch (e) {
+        // Hai launch cùng lúc của cùng người: lần sau gặp "đã có email" thì đọc lại.
+        this.logger.warn(`Không tạo được tài khoản: ${(e as Error).message}`);
+      }
+      account = await find();
+      if (!account)
+        throw new AppError(
+          'NOT_FOUND',
+          'Không tạo được tài khoản Aquora cho email Moodle của bạn. Thử lại sau.',
+        );
+    }
+    if (!launch.isInstructor)
+      await this.joinOrg(account.id, email, launch.name, created);
+    return { accountId: account.id, email };
+  }
+
+  /**
+   * Người học tạo từ Moodle là tài khoản Cá nhân, không mở được trang Người học (kể cả bài giao bằng link). Có LTI_ORG_ID
+   * thì thêm vào tổ chức đó với vai trò Người học, trạng thái JOINED, và chọn làm tổ chức đang dùng. Chỉ cho tài khoản do
+   * bản thử tạo (user_metadata.created_via = lti-moodle): tài khoản có sẵn trên staging giữ nguyên tổ chức, vai trò.
+   * Giảng viên không được tự nâng quyền: phải có sẵn vai trò Giảng viên và là người giao bài.
+   */
+  private async joinOrg(
+    accountId: string,
+    email: string,
+    name: string | null,
+    created: boolean,
+  ) {
+    const orgId = this.cfg.orgId;
+    if (!orgId || !this.supabase.isConfigured) return;
+    const member = await this.prisma.db.orgMember.findUnique({
+      where: { orgId_email: { orgId, email } },
+      select: { id: true },
+    });
+    if (member) return;
+    if (
+      !created &&
+      (await this.supabase.createdVia(accountId)) !== LTI_CREATED_VIA
+    )
+      return;
+    const now = this.clock.now();
+    await this.prisma.db.orgMember.upsert({
+      where: { orgId_email: { orgId, email } },
+      update: {},
+      create: {
+        orgId,
+        email,
+        name: name?.trim() || email.split('@')[0],
+        role: 'LEARNER',
+        status: 'JOINED',
+        accountId,
+        invitedAt: now,
+        expiresAt: now,
+        respondedAt: now,
+      },
+    });
+    await this.prisma.db.account.updateMany({
+      where: { id: accountId, activeOrgId: null },
+      data: { activeOrgId: orgId },
+    });
+    this.logger.log(`Thêm ${accountId} vào tổ chức ${orgId} (Người học)`);
   }
 
   /**
@@ -467,7 +694,7 @@ export class LtiService {
   private startDeepLink(
     launch: LtiLaunch,
     settings: LtiDeepLinkSettings,
-    accountId: string,
+    account: { accountId: string; email: string },
   ): string {
     if (!launch.isInstructor)
       throw new AppError(
@@ -478,7 +705,8 @@ export class LtiService {
     const id = randomUUID();
     this.deepLinks.set(id, {
       ...settings,
-      accountId,
+      platform: launch.platform,
+      accountId: account.accountId,
       contextTitle: launch.contextTitle,
       exp: this.clock.now().getTime() + DEEP_LINK_TTL_MS,
     });
@@ -486,13 +714,13 @@ export class LtiService {
       `Deep Linking: giảng viên sub=${launch.sub} chọn bài cho khoá ${launch.contextTitle ?? launch.contextId ?? '?'}`,
     );
     return this.issueTicket({
-      accountId,
+      ...account,
       path: `/lti/deep-link?c=${id}`,
       mode: 'teacher',
     });
   }
 
-  private issueTicket(result: LtiTicketResult): string {
+  private issueTicket(result: TicketEntry): string {
     const ticket = randomBytes(32).toString('base64url');
     this.tickets.set(sha256(ticket), {
       ...result,
@@ -556,7 +784,7 @@ export class LtiService {
     const now = Math.floor(this.clock.now().getTime() / 1000);
     const jwt = await new SignJWT({
       nonce: randomBytes(16).toString('base64url'),
-      [`${LTI_CLAIM}deployment_id`]: cfg.deploymentId,
+      [`${LTI_CLAIM}deployment_id`]: ctx.platform.deploymentId,
       [`${LTI_CLAIM}message_type`]: 'LtiDeepLinkingResponse',
       [`${LTI_CLAIM}version`]: '1.3.0',
       [`${LTI_DL_CLAIM}content_items`]: [
@@ -564,7 +792,7 @@ export class LtiService {
           type: 'ltiResourceLink',
           title: assignment.title,
           url: cfg.toolUrl,
-          custom: { assignment_id: assignmentId },
+          custom: { aquora_assignment: assignmentId },
           // Moodle lấy scoreMaximum làm điểm tối đa của cột (content_item_to_form); gửi grade10 nên đặt 10.
           lineItem: {
             scoreMaximum: 10,
@@ -577,8 +805,8 @@ export class LtiService {
       ...(ctx.data ? { [`${LTI_DL_CLAIM}data`]: ctx.data } : {}),
     })
       .setProtectedHeader({ alg: 'RS256', kid: cfg.keyId, typ: 'JWT' })
-      .setIssuer(cfg.clientId)
-      .setAudience(cfg.issuer)
+      .setIssuer(ctx.platform.clientId)
+      .setAudience(ctx.platform.issuer)
       .setIssuedAt(now)
       .setExpirationTime(now + DEEP_LINK_RESPONSE_TTL_S)
       .setJti(randomUUID())
@@ -590,10 +818,12 @@ export class LtiService {
   }
 
   /**
-   * POST /lti/tickets/redeem — chỉ bản thử: đổi vé một lần lấy id tài khoản cho chế độ AUTH_DEV_BYPASS của web.
-   * Bản thật trả phiên Supabase (generateLink + verifyOtp, báo cáo mục 4.4).
+   * POST /lti/tickets/redeem — đổi vé một lần (60 giây). Có Supabase: gọi `generateLink` magiclink lúc đổi vé (không
+   * gọi lúc launch: hai launch gần nhau làm link trước mất hiệu lực, mục 10.2), chỉ cho tài khoản đã ghép nên không tạo
+   * người dùng lạ; trả `token_hash` để web `verifyOtp`. Không gửi email. Không có Supabase mà bật AUTH_DEV_BYPASS (máy
+   * dev): trả id tài khoản cho header X-Dev-Account-Id.
    */
-  redeem(ticket: string): LtiTicketResult {
+  async redeem(ticket: string): Promise<LtiTicketResult> {
     const key = sha256(ticket ?? '');
     const entry = this.tickets.get(key);
     this.tickets.delete(key);
@@ -602,7 +832,18 @@ export class LtiService {
         'UNAUTHENTICATED',
         'Vé mở bài từ Moodle đã hết hạn hoặc đã dùng. Quay lại Moodle và mở lại hoạt động.',
       );
-    return { accountId: entry.accountId, path: entry.path, mode: entry.mode };
+    const result = { path: entry.path, mode: entry.mode };
+    if (this.supabase.isConfigured)
+      return {
+        ...result,
+        tokenHash: await this.supabase.magicLinkTokenHash(entry.email),
+      };
+    if (this.config.get('AUTH_DEV_BYPASS', { infer: true }) === 'true')
+      return { ...result, accountId: entry.accountId };
+    throw new AppError(
+      'AUTH_NOT_CONFIGURED',
+      'API chưa cấu hình Supabase (SUPABASE_URL, SUPABASE_SECRET_KEY) để chuyển phiên từ Moodle.',
+    );
   }
 
   /**
@@ -621,10 +862,23 @@ export class LtiService {
   }
 
   async pushScores(assignmentId: string): Promise<ScorePushResult[]> {
-    // Đọc cấu hình trước: lần đầu đọc cũng nạp liên kết cột điểm từ LTI_STATE_FILE.
-    if (!this.cachedConfigOrNull()) return [];
+    const cfg = this.cachedConfigOrNull();
+    if (!cfg) return [];
+    await this.loadLineItems();
     const link = this.lineItems.get(assignmentId);
     if (!link) return [];
+    const platform =
+      cfg.platforms.find(
+        (p) =>
+          p.issuer === link.issuer &&
+          (!link.clientId || p.clientId === link.clientId),
+      ) ?? (link.issuer ? undefined : cfg.platforms[0]);
+    if (!platform) {
+      this.logger.warn(
+        `Bài ${assignmentId} gắn với Moodle ${link.issuer} không còn trong cấu hình LTI.`,
+      );
+      return [];
+    }
     const assignment = await this.prisma.db.assignment.findUnique({
       where: { id: assignmentId },
       select: {
@@ -641,7 +895,7 @@ export class LtiService {
     if (!assignment) return [];
     const questions = assignment.questions as unknown as AnyQuestionSnapshot[];
     const graded = questions.filter((q) => isGradedType(questionTypeOf(q)));
-    const token = await this.getAgsToken();
+    const token = await this.getAgsToken(platform);
     const results: ScorePushResult[] = [];
     for (const attempt of assignment.attempts) {
       const answers = new Map(
@@ -706,22 +960,23 @@ export class LtiService {
   }
 
   /** Access token AGS theo client credentials + client_assertion ký bằng khoá của Aquora (Security Framework 4.1). */
-  private async getAgsToken(): Promise<string> {
+  private async getAgsToken(platform: LtiPlatform): Promise<string> {
     const cfg = this.cfg;
+    const cacheKey = `${platform.issuer} ${platform.clientId}`;
     const nowMs = this.clock.now().getTime();
-    if (this.agsToken && this.agsToken.exp > nowMs + 30_000)
-      return this.agsToken.value;
+    const cached = this.agsTokens.get(cacheKey);
+    if (cached && cached.exp > nowMs + 30_000) return cached.value;
     const now = Math.floor(nowMs / 1000);
     const assertion = await new SignJWT({})
       .setProtectedHeader({ alg: 'RS256', kid: cfg.keyId, typ: 'JWT' })
-      .setIssuer(cfg.clientId)
-      .setSubject(cfg.clientId)
-      .setAudience(cfg.tokenUrl)
+      .setIssuer(platform.clientId)
+      .setSubject(platform.clientId)
+      .setAudience(platform.tokenUrl)
       .setIssuedAt(now)
       .setExpirationTime(now + 300)
       .setJti(randomUUID())
       .sign(cfg.privateKey);
-    const res = await this.fetchFn(cfg.tokenUrl, {
+    const res = await this.fetchFn(platform.tokenUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
       body: new URLSearchParams({
@@ -743,10 +998,10 @@ export class LtiService {
     };
     if (!json.access_token)
       throw new Error('Phản hồi token của Moodle không có access_token.');
-    this.agsToken = {
+    this.agsTokens.set(cacheKey, {
       value: json.access_token,
       exp: nowMs + (json.expires_in ?? 3600) * 1000,
-    };
+    });
     return json.access_token;
   }
 
@@ -766,29 +1021,59 @@ export class LtiService {
       if (v.exp < now) this.deepLinks.delete(k);
   }
 
-  private loadLineItems(file?: string) {
-    if (!file || !existsSync(file)) return;
-    try {
-      const data = JSON.parse(readFileSync(file, 'utf8')) as Record<
-        string,
-        LineItemLink
-      >;
-      for (const [k, v] of Object.entries(data)) this.lineItems.set(k, v);
-    } catch (e) {
-      this.logger.warn(`Không đọc được ${file}: ${(e as Error).message}`);
-    }
+  /**
+   * Nạp liên kết cột điểm một lần: từ bucket LTI_STATE_BUCKET của Supabase Storage (Render: đĩa mất khi ngủ hay deploy
+   * lại) hoặc từ tệp LTI_STATE_FILE (máy dev). Lỗi chỉ ghi log: thiếu liên kết thì đóng bài không gửi điểm.
+   */
+  private loadLineItems(): Promise<void> {
+    this.lineItemsLoaded ??= this.readLineItems().then(
+      (data) => {
+        for (const [k, v] of Object.entries(data ?? {}))
+          if (!this.lineItems.has(k)) this.lineItems.set(k, v);
+      },
+      (e: Error) =>
+        this.logger.warn(`Không đọc được liên kết cột điểm: ${e.message}`),
+    );
+    return this.lineItemsLoaded;
   }
 
-  private saveLineItems() {
-    const file = this.cachedConfig?.stateFile;
-    if (!file) return;
+  private async readLineItems(): Promise<Record<string, LineItemLink> | null> {
+    const { stateBucket, stateFile } = this.cfg;
+    if (stateBucket) {
+      const { data, error } = await this.supabase
+        .bucket(stateBucket)
+        .download(STATE_OBJECT);
+      if (error) {
+        // Lần đầu chưa có tệp.
+        this.logger.log(
+          `Chưa có ${stateBucket}/${STATE_OBJECT}: ${error.message}`,
+        );
+        return null;
+      }
+      return data ? (JSON.parse(await data.text()) as never) : null;
+    }
+    if (stateFile && existsSync(stateFile))
+      return JSON.parse(readFileSync(stateFile, 'utf8')) as never;
+    return null;
+  }
+
+  private async saveLineItems() {
+    const { stateBucket, stateFile } = this.cfg;
+    const json = JSON.stringify(Object.fromEntries(this.lineItems), null, 2);
     try {
-      writeFileSync(
-        file,
-        JSON.stringify(Object.fromEntries(this.lineItems), null, 2),
-      );
+      if (stateBucket) {
+        const { error } = await this.supabase
+          .bucket(stateBucket)
+          .upload(STATE_OBJECT, Buffer.from(json), {
+            contentType: 'application/json',
+            upsert: true,
+          });
+        if (error) throw new Error(error.message);
+      } else if (stateFile) writeFileSync(stateFile, json);
     } catch (e) {
-      this.logger.warn(`Không ghi được ${file}: ${(e as Error).message}`);
+      this.logger.warn(
+        `Không ghi được liên kết cột điểm: ${(e as Error).message}`,
+      );
     }
   }
 }

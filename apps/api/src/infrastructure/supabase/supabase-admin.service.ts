@@ -11,6 +11,8 @@ export interface CreateAuthUserInput {
   password?: string;
   /** true: coi như đã xác minh email (người được mời, dữ liệu mẫu). */
   emailConfirmed: boolean;
+  /** Thêm vào user_metadata, ví dụ đánh dấu tài khoản tạo từ Moodle (bản thử LTI, SCRUM-349). */
+  metadata?: Record<string, string>;
 }
 
 type StorageError = { message: string } | null;
@@ -110,11 +112,29 @@ export class SupabaseAdminService {
       email: input.email,
       password: input.password,
       email_confirm: input.emailConfirmed,
-      user_metadata: { name: input.name },
+      user_metadata: { ...input.metadata, name: input.name },
     });
     if (error || !data.user)
       throw new Error(`Supabase createUser: ${error?.message}`);
     return data.user.id;
+  }
+
+  /**
+   * Bản thử LTI (SCRUM-349): sinh link đăng nhập một lần cho người dùng đã có (không gửi email), trả `hashed_token` để
+   * web gọi `verifyOtp({ token_hash, type: 'email' })`. Chỉ gọi cho email đã có tài khoản: với email lạ Supabase tự tạo
+   * người dùng (docs/research/lti-moodle.md mục 10.2).
+   */
+  async magicLinkTokenHash(email: string): Promise<string> {
+    const { data, error } = await this.admin.generateLink({
+      type: 'magiclink',
+      email,
+    });
+    const hash = data?.properties?.hashed_token;
+    if (error || !hash)
+      throw new Error(
+        `Supabase generateLink: ${error?.message ?? 'không có hashed_token'}`,
+      );
+    return hash;
   }
 
   /**
@@ -179,6 +199,15 @@ export class SupabaseAdminService {
     if (error) throw new Error(`Supabase getUserById: ${error.message}`);
     const at = data.user?.last_sign_in_at;
     return at ? new Date(at) : null;
+  }
+
+  /** Bản thử LTI (SCRUM-349): user_metadata.created_via, để biết tài khoản do Moodle tạo. */
+  async createdVia(userId: string): Promise<string | null> {
+    const { data, error } = await this.admin.getUserById(userId);
+    if (error) throw new Error(`Supabase getUserById: ${error.message}`);
+    const via = (data.user?.user_metadata as { created_via?: unknown })
+      ?.created_via;
+    return typeof via === 'string' ? via : null;
   }
 
   async isEmailConfirmed(userId: string): Promise<boolean> {

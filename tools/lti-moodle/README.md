@@ -6,34 +6,40 @@ Luồng chạy được:
 
 1. Sinh viên đăng nhập Moodle, bấm hoạt động **Aquora · Bài kiểm tra CSC10004**.
 2. Moodle gửi OIDC login tới API, API chuyển sang `auth.php` của Moodle, Moodle POST `id_token` về `/api/v1/lti/launch`.
-3. API kiểm `id_token` (`jose`, bảng kiểm mục 2.4), ghép tài khoản theo email, tạo vé 60 giây, chuyển sang web `/lti/launch#t=<vé>`.
-4. Web đổi vé lấy tài khoản (chế độ `AUTH_DEV_BYPASS`), mở trang làm bài; giảng viên mở màn theo dõi bài.
+3. API kiểm `id_token` (`jose`, bảng kiểm mục 2.4), ghép tài khoản theo email (chưa có thì tạo, khi API có Supabase), tạo vé 60 giây, chuyển sang web `/lti/launch#t=<vé>`.
+4. Web đổi vé: API có Supabase thì nhận `token_hash` của `generateLink` và gọi `verifyOtp` để có phiên Supabase thật; máy dev không Supabase thì nhận id tài khoản cho chế độ `AUTH_DEV_BYPASS`. Mở trang làm bài; giảng viên mở màn theo dõi bài.
 5. Giảng viên đóng bài trên Aquora: API xin token AGS bằng `client_assertion`, gửi Score `grade10` (thang 10) về cột điểm Moodle.
 
-Deep Linking (thêm hoạt động không cần gõ `assignment_id`):
+Deep Linking (thêm hoạt động không cần gõ mã bài):
 
 1. Giảng viên thêm External tool "Aquora" vào khoá học, bấm **Select content**.
 2. Moodle mở hộp thoại (iframe), gửi `LtiDeepLinkingRequest` qua cùng luồng login, launch; API lưu phiên chọn bài 30 phút, chuyển sang web `/lti/deep-link?c=<id>` bằng vé như trên.
 3. Web liệt kê bài đang mở của giảng viên (`GET /assignments?status=OPEN`). Giảng viên chọn một bài, bấm **Thêm vào Moodle**.
-4. API ký `LtiDeepLinkingResponse` (một `ltiResourceLink`, custom `assignment_id`, `lineItem.scoreMaximum` 10); web tự POST trường `JWT` về `deep_link_return_url`.
+4. API ký `LtiDeepLinkingResponse` (một `ltiResourceLink`, custom `aquora_assignment`, `lineItem.scoreMaximum` 10); web tự POST trường `JWT` về `deep_link_return_url`.
 5. Moodle kiểm chữ ký bằng JWKS của Aquora, đóng hộp thoại, điền sẵn tên hoạt động, Custom parameters và điểm tối đa 10. Giảng viên bấm Lưu.
 
 Mọi thứ chạy trên máy: Moodle Docker, Postgres Docker của Aquora. **Không ghi gì vào Supabase dev dùng chung.**
 
+Demo trên Moodle của khoa: API riêng trên Render và preview Vercel của nhánh này, dùng chung Supabase `aquora-staging`, không đụng staging đang chạy. Việc của chủ dự án: [staging-song-song.md](staging-song-song.md); hướng dẫn thầy điền form trên Moodle: [huong-dan-moodle-khoa.md](huong-dan-moodle-khoa.md); xoá tài khoản tạo từ Moodle sau demo: [cleanup-lti-accounts.sql](cleanup-lti-accounts.sql).
+
 ## Tệp
 
-| Tệp                                                | Việc                                                                                                                                                                    |
-| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `apps/api/src/modules/lti/lti.service.ts`          | Login OIDC, kiểm `id_token`, vé một lần, JWKS, token AGS, gửi Score khi `assignment.closed`, Deep Linking                                                               |
-| `apps/api/src/modules/lti/lti.controller.ts`       | `GET /lti/jwks`, `GET/POST /lti/login`, `POST /lti/launch`, `POST /lti/tickets/redeem`; cần đăng nhập: `GET /lti/deep-links/{id}`, `POST /lti/deep-links/{id}/response` |
-| `apps/api/src/modules/lti/lti.service.spec.ts`     | 55 unit test, gồm từng trường hợp `id_token` sai và Deep Linking                                                                                                        |
-| `apps/api/src/config/env.validation.ts`            | Biến `LTI_*` (tuỳ chọn; thiếu thì `/lti/*` trả 503)                                                                                                                     |
-| `apps/web/src/app/(public)/lti/launch/page.tsx`    | Đổi vé, đặt tài khoản dev, chọn giao diện Giảng viên hay Người học, mở bài                                                                                              |
-| `apps/web/src/app/(public)/lti/deep-link/page.tsx` | Màn chọn bài trong hộp thoại Moodle, gửi `JWT` về Moodle                                                                                                                |
-| `tools/lti-moodle/setup-moodle.php`                | Dựng Moodle bằng CLI: người dùng, khoá học, ghi danh, đăng ký tool, hoạt động; in biến `LTI_*`                                                                          |
-| `tools/lti-moodle/probes/ags-probe.mjs`            | Gọi AGS trực tiếp: thử quy đổi thang điểm và luật `timestamp` của Moodle                                                                                                |
-| `tools/lti-moodle/probes/generatelink-probe.mjs`   | Thử `createUser`, `generateLink`, `verifyOtp` trên GoTrue chạy riêng (phương án A, báo cáo 4.4)                                                                         |
-| `tools/lti-moodle/demo/*.jpg`                      | Ảnh các bước demo                                                                                                                                                       |
+| Tệp                                                              | Việc                                                                                                                                                                       |
+| ---------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/src/modules/lti/lti.service.ts`                        | Login OIDC, kiểm `id_token`, nhiều Moodle (`LTI_PLATFORMS`), tạo tài khoản theo email, vé một lần, JWKS, token AGS, gửi Score khi `assignment.closed`, Deep Linking        |
+| `apps/api/src/modules/lti/lti.controller.ts`                     | `GET /lti/jwks`, `GET/POST /lti/login`, `POST /lti/launch`, `POST /lti/tickets/redeem`; cần đăng nhập: `GET /lti/deep-links/{id}`, `POST /lti/deep-links/{id}/response`    |
+| `apps/api/src/modules/lti/lti.service.spec.ts`                   | 77 unit test, gồm từng trường hợp `id_token` sai, Deep Linking, chuyển phiên Supabase, tên miền email, nhiều Moodle                                                        |
+| `apps/api/src/infrastructure/supabase/supabase-admin.service.ts` | Thêm `magicLinkTokenHash` (`generateLink`), `createdVia`, `metadata` khi tạo người dùng                                                                                    |
+| `apps/api/src/config/env.validation.ts`                          | Biến `LTI_*` (tuỳ chọn; thiếu thì `/lti/*` trả 503)                                                                                                                        |
+| `apps/web/src/app/(public)/lti/launch/page.tsx`                  | Đổi vé, `verifyOtp` lấy phiên Supabase (hoặc tài khoản dev trên máy), chọn giao diện Giảng viên hay Người học, mở bài                                                      |
+| `apps/web/src/app/(public)/lti/deep-link/page.tsx`               | Màn chọn bài trong hộp thoại Moodle, gửi `JWT` về Moodle                                                                                                                   |
+| `tools/lti-moodle/setup-moodle.php`                              | Dựng Moodle bằng CLI: người dùng (cả `lan.pham@fit.hcmus.edu.vn`), khoá học, ghi danh, đăng ký tool (`--tool-name`), hoạt động; in biến `LTI_*` và phần tử `LTI_PLATFORMS` |
+| `tools/lti-moodle/staging-song-song.md`                          | Danh sách việc của chủ dự án: Render, Vercel, Supabase staging, đường hầm cho Moodle Docker, dọn sau demo                                                                  |
+| `tools/lti-moodle/huong-dan-moodle-khoa.md`                      | Hướng dẫn thầy thêm Aquora vào khoá học trên Moodle của khoa                                                                                                               |
+| `tools/lti-moodle/cleanup-lti-accounts.sql`                      | Xoá tài khoản do Moodle tạo trên `aquora-staging` (chủ dự án chạy)                                                                                                         |
+| `tools/lti-moodle/probes/ags-probe.mjs`                          | Gọi AGS trực tiếp: thử quy đổi thang điểm và luật `timestamp` của Moodle                                                                                                   |
+| `tools/lti-moodle/probes/generatelink-probe.mjs`                 | Thử `createUser`, `generateLink`, `verifyOtp` trên GoTrue chạy riêng (phương án A, báo cáo 4.4)                                                                            |
+| `tools/lti-moodle/demo/*.jpg`                                    | Ảnh các bước demo                                                                                                                                                          |
 
 ## 1. Dựng Moodle 5.3 trong Docker
 
@@ -141,15 +147,15 @@ bin/moodle-docker-compose exec webserver php aquora-setup-moodle.php --password=
 
 Script làm:
 
-| Việc                    | Giá trị                                                                                                                                                            |
-| ----------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| HTTP security           | Bỏ trống "cURL blocked hosts list" và "cURL allowed ports" (chỉ máy dev) để Moodle gọi được `host.docker.internal:3333`                                            |
-| Người dùng              | `ha.nt` (Giảng viên), `minh.tran` (ID number 23127001), `trang.lt` (23127002); email `@hcmus.edu.vn` trùng tài khoản mẫu của `db-seed`; cùng mật khẩu thử          |
-| Khoá học                | `CSC10004` · Cấu trúc dữ liệu và giải thuật; ghi danh thủ công                                                                                                     |
-| External tool (LTI 1.3) | Tool URL và Redirection URI `http://localhost:3333/api/v1/lti/launch`; Initiate login `…/lti/login`; Keyset URL `http://host.docker.internal:3333/api/v1/lti/jwks` |
-| Dịch vụ, quyền riêng tư | AGS "grade sync only"; chia sẻ tên, email: Always; nhận điểm: Always; launch container: New window                                                                 |
-| Deep Linking            | "Supports Deep Linking (Content-Item Message)" bật; Content Selection URL `http://localhost:3333/api/v1/lti/launch`                                                |
-| Hoạt động               | Chỉ khi có `--assignment`: "Aquora · Bài kiểm tra CSC10004", điểm tối đa 10, Custom parameters `assignment_id=<id>`. Không có thì thêm bằng Deep Linking (mục 4)   |
+| Việc                    | Giá trị                                                                                                                                                                                            |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| HTTP security           | Bỏ trống "cURL blocked hosts list" và "cURL allowed ports" (chỉ máy dev) để Moodle gọi được `host.docker.internal:3333`                                                                            |
+| Người dùng              | `ha.nt` (Giảng viên), `minh.tran` (ID number 23127001), `trang.lt` (23127002); email `@hcmus.edu.vn` trùng tài khoản mẫu của `db-seed`; cùng mật khẩu thử                                          |
+| Khoá học                | `CSC10004` · Cấu trúc dữ liệu và giải thuật; ghi danh thủ công                                                                                                                                     |
+| External tool (LTI 1.3) | Tool URL và Redirection URI `http://localhost:3333/api/v1/lti/launch`; Initiate login `…/lti/login`; Keyset URL `http://host.docker.internal:3333/api/v1/lti/jwks`                                 |
+| Dịch vụ, quyền riêng tư | AGS "grade sync only"; chia sẻ tên, email: Always; nhận điểm: Always; launch container: New window                                                                                                 |
+| Deep Linking            | "Supports Deep Linking (Content-Item Message)" bật; Content Selection URL `http://localhost:3333/api/v1/lti/launch`                                                                                |
+| Hoạt động               | Chỉ khi có `--assignment`: "Aquora · Bài kiểm tra CSC10004", điểm tối đa 10, Custom parameters `aquora_assignment=<id>` (vẫn nhận `assignment_id` cũ). Không có thì thêm bằng Deep Linking (mục 4) |
 
 Cuối cùng script in các biến `LTI_*` để chép vào `apps/api/.env`. Moodle dùng id của loại tool làm Deployment ID. Sửa `.env` xong thì khởi động lại API.
 
@@ -170,11 +176,11 @@ Dùng hai cửa sổ trình duyệt (hoặc một cửa sổ thường, một c�
 
 Phần Deep Linking (thêm sau bước 6, khoảng 1 phút), trước đó giao thêm một bài còn mở (bước 2.6):
 
-| Bước | Màn hình                                                             | Thao tác và lời nói                                                                                                      | Ảnh                                    |
-| ---- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
-| 7    | Moodle `ha.nt`: _Add an activity > Aquora_, bấm **Select content**   | "Giảng viên không cần biết mã bài: chọn bài Aquora ngay trong Moodle." Hộp thoại hiện bài đang mở của giảng viên.        | `demo/06-giang-vien-chon-bai.jpg`      |
-| 8    | Chọn bài, bấm **Thêm vào Moodle**                                    | Hộp thoại đóng, Moodle điền sẵn tên hoạt động, tham số `assignment_id`, điểm tối đa 10. Bấm _Save and return to course_. | `demo/07-moodle-dien-san.jpg`          |
-| 9    | (Tuỳ thời gian) sinh viên mở hoạt động mới, nộp; giảng viên đóng bài | Điểm về cột mới như bước 6.                                                                                              | `demo/08-diem-hoat-dong-deep-link.jpg` |
+| Bước | Màn hình                                                             | Thao tác và lời nói                                                                                                          | Ảnh                                    |
+| ---- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------- |
+| 7    | Moodle `ha.nt`: _Add an activity > Aquora_, bấm **Select content**   | "Giảng viên không cần biết mã bài: chọn bài Aquora ngay trong Moodle." Hộp thoại hiện bài đang mở của giảng viên.            | `demo/06-giang-vien-chon-bai.jpg`      |
+| 8    | Chọn bài, bấm **Thêm vào Moodle**                                    | Hộp thoại đóng, Moodle điền sẵn tên hoạt động, tham số `aquora_assignment`, điểm tối đa 10. Bấm _Save and return to course_. | `demo/07-moodle-dien-san.jpg`          |
+| 9    | (Tuỳ thời gian) sinh viên mở hoạt động mới, nộp; giảng viên đóng bài | Điểm về cột mới như bước 6.                                                                                                  | `demo/08-diem-hoat-dong-deep-link.jpg` |
 
 Trước khi quay: giao bài mới (bước 2.6) và chạy lại `setup-moodle.php --assignment=<id mới>` để hoạt động trỏ vào bài còn mở; xoá `aquora-lti-state.json` cũ nếu muốn sạch. Log của API in từng bước (`Launch LTI: sinh viên sub=…`, `Đã gửi 1 điểm về Moodle …: 7.5/10 → 200`), có thể chiếu cạnh màn hình.
 

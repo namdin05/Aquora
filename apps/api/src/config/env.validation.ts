@@ -196,6 +196,30 @@ export class Env {
   @IsOptional()
   @IsString()
   LTI_STATE_FILE?: string;
+
+  /**
+   * Nhiều Moodle cùng lúc (bản song song trên Render): mảng JSON, mỗi phần tử
+   * `{ issuer, clientId, deploymentId, authUrl, tokenUrl, jwksUrl }`. Đặt thì bỏ qua các biến LTI_PLATFORM_*,
+   * LTI_CLIENT_ID, LTI_DEPLOYMENT_ID.
+   */
+  @IsOptional()
+  @IsString()
+  LTI_PLATFORMS?: string;
+
+  /** Tên miền email được ghép hoặc tạo tài khoản từ Moodle, cách nhau bằng dấu phẩy, gồm cả tên miền con. Mặc định hcmus.edu.vn. */
+  @IsOptional()
+  @IsString()
+  LTI_EMAIL_DOMAINS?: string;
+
+  /** Bucket riêng tư của Supabase Storage giữ liên kết cột điểm (Render không giữ đĩa). Đặt thì bỏ qua LTI_STATE_FILE. */
+  @IsOptional()
+  @IsString()
+  LTI_STATE_BUCKET?: string;
+
+  /** Tổ chức nhận người học do bản thử tạo từ Moodle (vai trò Người học); bỏ trống thì không thêm, họ không mở được trang Người học. */
+  @IsOptional()
+  @IsString()
+  LTI_ORG_ID?: string;
 }
 
 /**
