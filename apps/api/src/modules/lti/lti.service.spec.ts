@@ -3,6 +3,7 @@ import {
   createLocalJWKSet,
   exportJWK,
   generateKeyPair,
+  type JWK,
   SignJWT,
   type CryptoKey,
   type JWTVerifyGetKey,
@@ -12,7 +13,13 @@ import type { Env } from '../../config/env.validation';
 import { AppError } from '../../common/errors/app-error';
 import type { ClockService } from '../../infrastructure/clock/clock.service';
 import type { PrismaService } from '../../infrastructure/prisma/prisma.service';
-import { LTI_AGS_CLAIM, LTI_CLAIM, LtiService } from './lti.service';
+import type { AuthUser } from '../../common/auth/auth-user';
+import {
+  LTI_AGS_CLAIM,
+  LTI_CLAIM,
+  LTI_DL_CLAIM,
+  LtiService,
+} from './lti.service';
 
 // Bản thử LTI (SCRUM-349): kiểm id_token theo bảng kiểm mục 2.4 của docs/research/lti-moodle.md, mỗi điều kiện sai
 // một test. Token giả ký bằng cặp khoá sinh trong test; Moodle giả là JWKS cục bộ.
@@ -25,6 +32,10 @@ const NOW = new Date('2026-12-15T02:00:00.000Z');
 const NOW_S = Math.floor(NOW.getTime() / 1000);
 const MINH = '0b000000-0000-4000-8000-000000000003';
 const ASSIGNMENT = '0d000000-0000-4000-8000-0000000000aa';
+const HA = '0b000000-0000-4000-8000-000000000001';
+const RETURN_URL = `${ISSUER}/mod/lti/contentitem_return.php?course=2&id=1&sesskey=abc`;
+const ROLE_INSTRUCTOR =
+  'http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor';
 
 const toolKey = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const toolPem = toolKey.privateKey
@@ -444,22 +455,6 @@ describe('LtiService.verifyLaunch (bảng kiểm id_token, mục 2.4)', () => {
       service.verifyLaunch(await sign(claims(nonce, override)), state),
     );
   });
-
-  it('Deep Linking chưa hỗ trợ: báo lỗi rõ ràng', async () => {
-    const { service } = makeService();
-    const { state, nonce } = login(service);
-    await expectRejected(
-      service.verifyLaunch(
-        await sign(
-          claims(nonce, {
-            [`${LTI_CLAIM}message_type`]: 'LtiDeepLinkingRequest',
-          }),
-        ),
-        state,
-      ),
-      'VALIDATION_FAILED',
-    );
-  });
 });
 
 describe('LtiService.handleLaunch và redeem (chuyển phiên sang web)', () => {
@@ -616,5 +611,244 @@ describe('LtiService.pushScores (AGS)', () => {
       use: 'sig',
     });
     expect(keys[0]).not.toHaveProperty('d');
+  });
+});
+
+describe('LtiService Deep Linking (giảng viên chọn bài trong Moodle)', () => {
+  /** id_token LtiDeepLinkingRequest như Moodle 5.3 gửi khi bấm "Chọn nội dung". */
+  function dlClaims(nonce: string, overrides: Claims = {}): Claims {
+    return claims(nonce, {
+      sub: '3',
+      email: 'ha.nt@hcmus.edu.vn',
+      name: 'Nguyễn Thu Hà',
+      [`${LTI_CLAIM}message_type`]: 'LtiDeepLinkingRequest',
+      [`${LTI_CLAIM}resource_link`]: undefined,
+      [`${LTI_CLAIM}custom`]: undefined,
+      [LTI_AGS_CLAIM]: undefined,
+      [`${LTI_CLAIM}roles`]: [ROLE_INSTRUCTOR],
+      [`${LTI_DL_CLAIM}deep_linking_settings`]: {
+        deep_link_return_url: RETURN_URL,
+        accept_types: ['ltiResourceLink'],
+        accept_presentation_document_targets: ['frame', 'iframe', 'window'],
+        accept_multiple: false,
+      },
+      ...overrides,
+    });
+  }
+
+  const ha = { id: HA } as AuthUser;
+  const openAssignment = {
+    ownerId: HA,
+    title: 'Kiểm tra giữa kỳ CSC10004',
+    status: 'OPEN',
+  };
+
+  /** Chạy login → launch Deep Linking → đổi vé; trả id phiên chọn bài. */
+  async function startDeepLink(
+    service: LtiService,
+    overrides: Claims = {},
+  ): Promise<string> {
+    const { state, nonce } = login(service);
+    const to = await service.handleLaunch(
+      await sign(dlClaims(nonce, overrides)),
+      state,
+    );
+    const ticket = new URLSearchParams(new URL(to).hash.slice(1)).get('t')!;
+    const r = service.redeem(ticket);
+    expect(r.mode).toBe('teacher');
+    expect(r.accountId).toBe(HA);
+    const m = /^\/lti\/deep-link\?c=([0-9a-f-]{36})$/.exec(r.path);
+    expect(m).not.toBeNull();
+    return m![1];
+  }
+
+  it('verifyLaunch nhận LtiDeepLinkingRequest không có resource_link', async () => {
+    const { service } = makeService();
+    const { state, nonce } = login(service);
+    const launch = await service.verifyLaunch(
+      await sign(dlClaims(nonce)),
+      state,
+    );
+    expect(launch).toMatchObject({
+      messageType: 'LtiDeepLinkingRequest',
+      resourceLinkId: null,
+      isInstructor: true,
+      deepLinking: { returnUrl: RETURN_URL, data: null },
+    });
+  });
+
+  it.each<[string, Claims]>([
+    [
+      'thiếu deep_linking_settings',
+      { [`${LTI_DL_CLAIM}deep_linking_settings`]: undefined },
+    ],
+    [
+      'thiếu deep_link_return_url',
+      {
+        [`${LTI_DL_CLAIM}deep_linking_settings`]: {
+          accept_types: ['ltiResourceLink'],
+        },
+      },
+    ],
+    [
+      'deep_link_return_url không phải http(s)',
+      {
+        [`${LTI_DL_CLAIM}deep_linking_settings`]: {
+          deep_link_return_url: 'javascript:alert(1)',
+          accept_types: ['ltiResourceLink'],
+        },
+      },
+    ],
+    [
+      'Moodle không nhận ltiResourceLink',
+      {
+        [`${LTI_DL_CLAIM}deep_linking_settings`]: {
+          deep_link_return_url: RETURN_URL,
+          accept_types: ['file'],
+        },
+      },
+    ],
+  ])('%s bị từ chối', async (_, override) => {
+    const { service } = makeService();
+    const { state, nonce } = login(service);
+    await expectRejected(
+      service.verifyLaunch(await sign(dlClaims(nonce, override)), state),
+    );
+  });
+
+  it('sinh viên gửi LtiDeepLinkingRequest thì bị từ chối', async () => {
+    const { service } = makeService({ account: { id: MINH, deletedAt: null } });
+    const { state, nonce } = login(service);
+    await expectRejected(
+      service.handleLaunch(
+        await sign(
+          dlClaims(nonce, {
+            [`${LTI_CLAIM}roles`]: [
+              'http://purl.imsglobal.org/vocab/lis/v2/membership#Learner',
+            ],
+          }),
+        ),
+        state,
+      ),
+      'ORG_ROLE_REQUIRED',
+    );
+  });
+
+  it('chọn bài: ký LtiDeepLinkingResponse mà Moodle kiểm được bằng JWKS của Aquora', async () => {
+    const { service } = makeService({
+      account: { id: HA, deletedAt: null },
+      assignment: openAssignment,
+    });
+    const id = await startDeepLink(service, {
+      [`${LTI_DL_CLAIM}deep_linking_settings`]: {
+        deep_link_return_url: RETURN_URL,
+        accept_types: ['ltiResourceLink'],
+        data: 'moodle-opaque',
+      },
+    });
+    expect(service.getDeepLink(id, ha)).toEqual({
+      contextTitle: 'Cấu trúc dữ liệu và giải thuật',
+    });
+
+    const { returnUrl, jwt } = await service.respondDeepLink(
+      id,
+      ha,
+      ASSIGNMENT,
+    );
+    expect(returnUrl).toBe(RETURN_URL);
+    const { jwtVerify } = await import('jose');
+    const { payload, protectedHeader } = await jwtVerify(
+      jwt,
+      createLocalJWKSet(service.jwks() as { keys: JWK[] }),
+      { issuer: CLIENT_ID, audience: ISSUER, currentDate: NOW },
+    );
+    expect(protectedHeader).toMatchObject({
+      alg: 'RS256',
+      kid: 'aquora-test-1',
+    });
+    expect(payload.exp! - payload.iat!).toBe(300);
+    expect(typeof payload['nonce']).toBe('string');
+    expect(payload).toMatchObject({
+      [`${LTI_CLAIM}message_type`]: 'LtiDeepLinkingResponse',
+      [`${LTI_CLAIM}version`]: '1.3.0',
+      [`${LTI_CLAIM}deployment_id`]: DEPLOYMENT_ID,
+      [`${LTI_DL_CLAIM}data`]: 'moodle-opaque',
+      [`${LTI_DL_CLAIM}content_items`]: [
+        {
+          type: 'ltiResourceLink',
+          title: 'Kiểm tra giữa kỳ CSC10004',
+          url: TOOL_URL,
+          custom: { assignment_id: ASSIGNMENT },
+          lineItem: { scoreMaximum: 10, resourceId: ASSIGNMENT },
+        },
+      ],
+    });
+  });
+
+  it('phiên chọn bài dùng một lần', async () => {
+    const { service } = makeService({
+      account: { id: HA, deletedAt: null },
+      assignment: openAssignment,
+    });
+    const id = await startDeepLink(service);
+    await service.respondDeepLink(id, ha, ASSIGNMENT);
+    await expectRejected(service.respondDeepLink(id, ha, ASSIGNMENT));
+  });
+
+  it('phiên chọn bài quá 30 phút bị từ chối', async () => {
+    const { service, setNow } = makeService({
+      account: { id: HA, deletedAt: null },
+      assignment: openAssignment,
+    });
+    const id = await startDeepLink(service);
+    setNow(new Date(NOW.getTime() + 30 * 60_000 + 1));
+    expect(() => service.getDeepLink(id, ha)).toThrow(AppError);
+    await expectRejected(service.respondDeepLink(id, ha, ASSIGNMENT));
+  });
+
+  it('tài khoản khác không dùng được phiên chọn bài của giảng viên', async () => {
+    const { service } = makeService({
+      account: { id: HA, deletedAt: null },
+      assignment: openAssignment,
+    });
+    const id = await startDeepLink(service);
+    const other = { id: MINH } as AuthUser;
+    expect(() => service.getDeepLink(id, other)).toThrow(AppError);
+    await expectRejected(service.respondDeepLink(id, other, ASSIGNMENT));
+    // Phiên vẫn còn cho đúng giảng viên.
+    await expect(
+      service.respondDeepLink(id, ha, ASSIGNMENT),
+    ).resolves.toHaveProperty('jwt');
+  });
+
+  it.each<[string, unknown, string, string]>([
+    [
+      'assignmentId không phải UUID',
+      openAssignment,
+      'abc',
+      'VALIDATION_FAILED',
+    ],
+    ['bài không tồn tại', null, ASSIGNMENT, 'ASSIGNMENT_NOT_FOUND'],
+    [
+      'bài của giảng viên khác',
+      { ...openAssignment, ownerId: MINH },
+      ASSIGNMENT,
+      'NOT_OWNER',
+    ],
+    [
+      'bài đã đóng',
+      { ...openAssignment, status: 'CLOSED' },
+      ASSIGNMENT,
+      'ASSIGNMENT_CLOSED',
+    ],
+  ])('%s thì %s', async (_, assignment, assignmentId, code) => {
+    const { service } = makeService({
+      account: { id: HA, deletedAt: null },
+      assignment,
+    });
+    const id = await startDeepLink(service);
+    await expectRejected(service.respondDeepLink(id, ha, assignmentId), code);
+    // Lỗi chọn bài không đốt phiên: chọn lại bài khác vẫn được.
+    expect(service.getDeepLink(id, ha)).toHaveProperty('contextTitle');
   });
 });

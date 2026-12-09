@@ -99,7 +99,9 @@ $config = (object) [
     'lti_sendname' => LTI_SETTING_ALWAYS,
     'lti_sendemailaddr' => LTI_SETTING_ALWAYS,
     'lti_acceptgrades' => LTI_SETTING_ALWAYS,
-    'lti_contentitem' => 0,
+    // Deep Linking: giảng viên bấm "Chọn nội dung" khi thêm hoạt động để chọn bài Aquora (không cần gõ assignment_id).
+    'lti_contentitem' => 1,
+    'lti_toolurl_ContentItemSelectionRequest' => "{$api}/api/v1/lti/launch",
     'lti_forcessl' => 0,
     'ltiservice_gradesynchronization' => 1,
     'ltiservice_memberships' => 0,

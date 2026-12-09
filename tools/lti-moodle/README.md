@@ -10,21 +10,30 @@ Luồng chạy được:
 4. Web đổi vé lấy tài khoản (chế độ `AUTH_DEV_BYPASS`), mở trang làm bài; giảng viên mở màn theo dõi bài.
 5. Giảng viên đóng bài trên Aquora: API xin token AGS bằng `client_assertion`, gửi Score `grade10` (thang 10) về cột điểm Moodle.
 
+Deep Linking (thêm hoạt động không cần gõ `assignment_id`):
+
+1. Giảng viên thêm External tool "Aquora" vào khoá học, bấm **Select content**.
+2. Moodle mở hộp thoại (iframe), gửi `LtiDeepLinkingRequest` qua cùng luồng login, launch; API lưu phiên chọn bài 30 phút, chuyển sang web `/lti/deep-link?c=<id>` bằng vé như trên.
+3. Web liệt kê bài đang mở của giảng viên (`GET /assignments?status=OPEN`). Giảng viên chọn một bài, bấm **Thêm vào Moodle**.
+4. API ký `LtiDeepLinkingResponse` (một `ltiResourceLink`, custom `assignment_id`, `lineItem.scoreMaximum` 10); web tự POST trường `JWT` về `deep_link_return_url`.
+5. Moodle kiểm chữ ký bằng JWKS của Aquora, đóng hộp thoại, điền sẵn tên hoạt động, Custom parameters và điểm tối đa 10. Giảng viên bấm Lưu.
+
 Mọi thứ chạy trên máy: Moodle Docker, Postgres Docker của Aquora. **Không ghi gì vào Supabase dev dùng chung.**
 
 ## Tệp
 
-| Tệp                                              | Việc                                                                                            |
-| ------------------------------------------------ | ----------------------------------------------------------------------------------------------- |
-| `apps/api/src/modules/lti/lti.service.ts`        | Login OIDC, kiểm `id_token`, vé một lần, JWKS, token AGS, gửi Score khi `assignment.closed`     |
-| `apps/api/src/modules/lti/lti.controller.ts`     | `GET /lti/jwks`, `GET/POST /lti/login`, `POST /lti/launch`, `POST /lti/tickets/redeem`          |
-| `apps/api/src/modules/lti/lti.service.spec.ts`   | 42 unit test, gồm từng trường hợp `id_token` sai                                                |
-| `apps/api/src/config/env.validation.ts`          | Biến `LTI_*` (tuỳ chọn; thiếu thì `/lti/*` trả 503)                                             |
-| `apps/web/src/app/(public)/lti/launch/page.tsx`  | Đổi vé, đặt tài khoản dev, chọn giao diện Giảng viên hay Người học, mở bài                      |
-| `tools/lti-moodle/setup-moodle.php`              | Dựng Moodle bằng CLI: người dùng, khoá học, ghi danh, đăng ký tool, hoạt động; in biến `LTI_*`  |
-| `tools/lti-moodle/probes/ags-probe.mjs`          | Gọi AGS trực tiếp: thử quy đổi thang điểm và luật `timestamp` của Moodle                        |
-| `tools/lti-moodle/probes/generatelink-probe.mjs` | Thử `createUser`, `generateLink`, `verifyOtp` trên GoTrue chạy riêng (phương án A, báo cáo 4.4) |
-| `tools/lti-moodle/demo/*.jpg`                    | Ảnh các bước demo                                                                               |
+| Tệp                                                | Việc                                                                                                                                                                    |
+| -------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `apps/api/src/modules/lti/lti.service.ts`          | Login OIDC, kiểm `id_token`, vé một lần, JWKS, token AGS, gửi Score khi `assignment.closed`, Deep Linking                                                               |
+| `apps/api/src/modules/lti/lti.controller.ts`       | `GET /lti/jwks`, `GET/POST /lti/login`, `POST /lti/launch`, `POST /lti/tickets/redeem`; cần đăng nhập: `GET /lti/deep-links/{id}`, `POST /lti/deep-links/{id}/response` |
+| `apps/api/src/modules/lti/lti.service.spec.ts`     | 55 unit test, gồm từng trường hợp `id_token` sai và Deep Linking                                                                                                        |
+| `apps/api/src/config/env.validation.ts`            | Biến `LTI_*` (tuỳ chọn; thiếu thì `/lti/*` trả 503)                                                                                                                     |
+| `apps/web/src/app/(public)/lti/launch/page.tsx`    | Đổi vé, đặt tài khoản dev, chọn giao diện Giảng viên hay Người học, mở bài                                                                                              |
+| `apps/web/src/app/(public)/lti/deep-link/page.tsx` | Màn chọn bài trong hộp thoại Moodle, gửi `JWT` về Moodle                                                                                                                |
+| `tools/lti-moodle/setup-moodle.php`                | Dựng Moodle bằng CLI: người dùng, khoá học, ghi danh, đăng ký tool, hoạt động; in biến `LTI_*`                                                                          |
+| `tools/lti-moodle/probes/ags-probe.mjs`            | Gọi AGS trực tiếp: thử quy đổi thang điểm và luật `timestamp` của Moodle                                                                                                |
+| `tools/lti-moodle/probes/generatelink-probe.mjs`   | Thử `createUser`, `generateLink`, `verifyOtp` trên GoTrue chạy riêng (phương án A, báo cáo 4.4)                                                                         |
+| `tools/lti-moodle/demo/*.jpg`                      | Ảnh các bước demo                                                                                                                                                       |
 
 ## 1. Dựng Moodle 5.3 trong Docker
 
@@ -139,7 +148,8 @@ Script làm:
 | Khoá học                | `CSC10004` · Cấu trúc dữ liệu và giải thuật; ghi danh thủ công                                                                                                     |
 | External tool (LTI 1.3) | Tool URL và Redirection URI `http://localhost:3333/api/v1/lti/launch`; Initiate login `…/lti/login`; Keyset URL `http://host.docker.internal:3333/api/v1/lti/jwks` |
 | Dịch vụ, quyền riêng tư | AGS "grade sync only"; chia sẻ tên, email: Always; nhận điểm: Always; launch container: New window                                                                 |
-| Hoạt động               | "Aquora · Bài kiểm tra CSC10004", điểm tối đa 10, Custom parameters `assignment_id=<id>`                                                                           |
+| Deep Linking            | "Supports Deep Linking (Content-Item Message)" bật; Content Selection URL `http://localhost:3333/api/v1/lti/launch`                                                |
+| Hoạt động               | Chỉ khi có `--assignment`: "Aquora · Bài kiểm tra CSC10004", điểm tối đa 10, Custom parameters `assignment_id=<id>`. Không có thì thêm bằng Deep Linking (mục 4)   |
 
 Cuối cùng script in các biến `LTI_*` để chép vào `apps/api/.env`. Moodle dùng id của loại tool làm Deployment ID. Sửa `.env` xong thì khởi động lại API.
 
@@ -158,6 +168,14 @@ Dùng hai cửa sổ trình duyệt (hoặc một cửa sổ thường, một c�
 | 5    | Aquora, bấm "Đóng bài"                             | "Đóng bài thì Aquora công bố kết quả và đẩy điểm thang 10 về Moodle qua AGS."                                                           |                                   |
 | 6    | Moodle: _Grades > Grader report_ của khoá học      | Cột "Aquora · Bài kiểm tra CSC10004": Minh Trần 7.50 (3/4 câu đúng); Thu Trang Lê để trống vì không làm (RB-60: ô trống, không phải 0). | `demo/05-so-diem-moodle.jpg`      |
 
+Phần Deep Linking (thêm sau bước 6, khoảng 1 phút), trước đó giao thêm một bài còn mở (bước 2.6):
+
+| Bước | Màn hình                                                             | Thao tác và lời nói                                                                                                      | Ảnh                                    |
+| ---- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ | -------------------------------------- |
+| 7    | Moodle `ha.nt`: _Add an activity > Aquora_, bấm **Select content**   | "Giảng viên không cần biết mã bài: chọn bài Aquora ngay trong Moodle." Hộp thoại hiện bài đang mở của giảng viên.        | `demo/06-giang-vien-chon-bai.jpg`      |
+| 8    | Chọn bài, bấm **Thêm vào Moodle**                                    | Hộp thoại đóng, Moodle điền sẵn tên hoạt động, tham số `assignment_id`, điểm tối đa 10. Bấm _Save and return to course_. | `demo/07-moodle-dien-san.jpg`          |
+| 9    | (Tuỳ thời gian) sinh viên mở hoạt động mới, nộp; giảng viên đóng bài | Điểm về cột mới như bước 6.                                                                                              | `demo/08-diem-hoat-dong-deep-link.jpg` |
+
 Trước khi quay: giao bài mới (bước 2.6) và chạy lại `setup-moodle.php --assignment=<id mới>` để hoạt động trỏ vào bài còn mở; xoá `aquora-lti-state.json` cũ nếu muốn sạch. Log của API in từng bước (`Launch LTI: sinh viên sub=…`, `Đã gửi 1 điểm về Moodle …: 7.5/10 → 200`), có thể chiếu cạnh màn hình.
 
 ## 5. Gỡ lỗi
@@ -170,6 +188,9 @@ Trước khi quay: giao bài mới (bước 2.6) và chạy lại `setup-moodle.
 | Đóng bài mà sổ điểm trống, log `Moodle từ chối cấp token AGS` | Moodle không tải được JWKS của Aquora: kiểm `bin/moodle-docker-compose exec webserver curl http://host.docker.internal:3333/api/v1/lti/jwks`, bước HTTP security |
 | Đóng bài mà không có dòng `Đã gửi … điểm`                     | Sinh viên chưa mở hoạt động từ Moodle (chưa có `sub`), hoặc API khởi động lại khi không đặt `LTI_STATE_FILE`                                                     |
 | Moodle trả 409 khi gửi điểm                                   | Bản Score có `timestamp` không mới hơn bản đã ghi, tính theo **giây** (mục 10 của báo cáo)                                                                       |
+| Bấm "Select content" mà không có gì                           | Tool chưa bật Deep Linking: chạy lại `setup-moodle.php`. Hộp thoại hiện trang lỗi Aquora "Chỉ giảng viên…" khi người bấm không có vai trò Instructor             |
+| Hộp chọn bài báo "Phiên chọn bài từ Moodle đã hết hạn…"       | Quá 30 phút, API khởi động lại, hoặc đã gửi một lần: đóng hộp, bấm "Select content" lại                                                                          |
+| Moodle báo lỗi sau "Thêm vào Moodle"                          | Moodle không tải được JWKS của Aquora (như dòng AGS ở trên) hoặc Client ID trong `.env` khác tool                                                                |
 | Trình duyệt chặn cửa sổ mới                                   | Cho phép popup với `localhost:8000`, hoặc mở thẳng `http://localhost:8000/mod/lti/view.php?id=<cmid>`                                                            |
 
 ## 6. Kịch bản thử (probes)

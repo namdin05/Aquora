@@ -24,6 +24,7 @@ import {
   type AnyQuestionSnapshot,
 } from '@aquora/contracts';
 import type { Env } from '../../config/env.validation';
+import type { AuthUser } from '../../common/auth/auth-user';
 import { AppError } from '../../common/errors/app-error';
 import { EVENTS, type AssignmentClosedEvent } from '../../common/events';
 import { ClockService } from '../../infrastructure/clock/clock.service';
@@ -38,6 +39,7 @@ export const LTI_AGS_CLAIM =
   'https://purl.imsglobal.org/spec/lti-ags/claim/endpoint';
 export const LTI_AGS_SCOPE_SCORE =
   'https://purl.imsglobal.org/spec/lti-ags/scope/score';
+export const LTI_DL_CLAIM = 'https://purl.imsglobal.org/spec/lti-dl/claim/';
 const ROLE_INSTRUCTOR =
   'http://purl.imsglobal.org/vocab/lis/v2/membership#Instructor';
 
@@ -53,6 +55,12 @@ const TICKET_TTL_MS = 60_000;
 /** id_token của Moodle sống 60 giây (exp = iat + 60); cho lệch đồng hồ 60 giây. */
 const CLOCK_TOLERANCE_S = 60;
 const MAX_TOKEN_AGE_S = 120;
+/** Hạn để giảng viên chọn bài trong hộp Deep Linking của Moodle. */
+const DEEP_LINK_TTL_MS = 30 * 60_000;
+/** Hạn của JWT LtiDeepLinkingResponse gửi về Moodle. */
+const DEEP_LINK_RESPONSE_TTL_S = 300;
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export interface LtiConfig {
   issuer: string;
@@ -74,13 +82,42 @@ export interface LtiLaunch {
   name: string | null;
   roles: string[];
   isInstructor: boolean;
-  resourceLinkId: string;
+  messageType: 'LtiResourceLinkRequest' | 'LtiDeepLinkingRequest';
+  /** null khi là yêu cầu Deep Linking (chưa có hoạt động). */
+  resourceLinkId: string | null;
+  /** Chỉ có khi giảng viên bấm "Chọn nội dung" lúc thêm hoạt động trên Moodle. */
+  deepLinking: LtiDeepLinkSettings | null;
   contextId: string | null;
   contextTitle: string | null;
   custom: Record<string, string>;
   /** Có khi Moodle bật dịch vụ AGS cho tool và hoạt động có cột điểm. */
   lineitem: string | null;
   agsScopes: string[];
+}
+
+/** deep_linking_settings của Moodle (LTI Deep Linking 2.0 mục 4.4.1), chỉ giữ phần bản thử dùng. */
+export interface LtiDeepLinkSettings {
+  returnUrl: string;
+  /** Moodle gửi gì ở `data` thì trả nguyên lại (thường không gửi). */
+  data: string | null;
+}
+
+/** Phiên chọn bài của giảng viên, giữ ở máy chủ tới khi gửi kết quả về Moodle. */
+interface DeepLinkContext extends LtiDeepLinkSettings {
+  accountId: string;
+  contextTitle: string | null;
+  exp: number;
+}
+
+export interface DeepLinkInfo {
+  /** Tên khoá học Moodle đang thêm hoạt động. */
+  contextTitle: string | null;
+}
+
+/** Trang chọn bài tự gửi form POST `JWT` tới `returnUrl` (Moodle đọc trường tên JWT). */
+export interface DeepLinkResponse {
+  returnUrl: string;
+  jwt: string;
 }
 
 export interface LtiTicketResult {
@@ -121,6 +158,7 @@ export class LtiService {
     LtiTicketResult & { exp: number }
   >();
   private readonly lineItems = new Map<string, LineItemLink>();
+  private readonly deepLinks = new Map<string, DeepLinkContext>();
   private cachedConfig: LtiConfig | null | undefined;
   private agsToken: { value: string; exp: number } | null = null;
 
@@ -300,20 +338,43 @@ export class LtiService {
     if (claim<string>('version') !== '1.3.0')
       throw reject('version khác 1.3.0');
     const messageType = claim<string>('message_type');
-    if (messageType === 'LtiDeepLinkingRequest')
-      throw new AppError(
-        'VALIDATION_FAILED',
-        'Bản thử chưa hỗ trợ chọn quiz trong Moodle (Deep Linking). Thêm tham số assignment_id cho hoạt động.',
-      );
-    if (messageType !== 'LtiResourceLinkRequest')
+    if (
+      messageType !== 'LtiResourceLinkRequest' &&
+      messageType !== 'LtiDeepLinkingRequest'
+    )
       throw reject(`message_type ${String(messageType)}`);
     const target = claim<string>('target_link_uri');
     if (typeof target !== 'string' || !sameUrl(target, cfg.toolUrl))
       throw reject('target_link_uri không phải của Aquora');
     const roles = claim<unknown>('roles');
     if (!Array.isArray(roles)) throw reject('thiếu roles');
-    const link = claim<{ id?: string } | undefined>('resource_link');
-    if (!link?.id) throw reject('thiếu resource_link.id');
+    // Mở hoạt động: bắt buộc resource_link.id (LTI Core 5.3.5). Deep Linking: bắt buộc deep_linking_settings với
+    // deep_link_return_url và nhận loại ltiResourceLink (Deep Linking 2.0 mục 4.4.1); không có resource_link.
+    let resourceLinkId: string | null = null;
+    let deepLinking: LtiDeepLinkSettings | null = null;
+    if (messageType === 'LtiResourceLinkRequest') {
+      const link = claim<{ id?: string } | undefined>('resource_link');
+      if (!link?.id) throw reject('thiếu resource_link.id');
+      resourceLinkId = link.id;
+    } else {
+      const settings = t[`${LTI_DL_CLAIM}deep_linking_settings`] as
+        | {
+            deep_link_return_url?: unknown;
+            accept_types?: unknown;
+            data?: unknown;
+          }
+        | undefined;
+      const returnUrl = settings?.deep_link_return_url;
+      if (typeof returnUrl !== 'string' || !/^https?:\/\//.test(returnUrl))
+        throw reject('thiếu deep_link_return_url');
+      const accept = settings?.accept_types;
+      if (Array.isArray(accept) && !accept.includes('ltiResourceLink'))
+        throw reject('Moodle không nhận ltiResourceLink');
+      deepLinking = {
+        returnUrl,
+        data: typeof settings?.data === 'string' ? settings.data : null,
+      };
+    }
     if (typeof t.sub !== 'string' || !t.sub)
       throw new AppError(
         'UNAUTHENTICATED',
@@ -332,7 +393,9 @@ export class LtiService {
       name: typeof t['name'] === 'string' ? t['name'] : null,
       roles: roles as string[],
       isInstructor: (roles as string[]).includes(ROLE_INSTRUCTOR),
-      resourceLinkId: link.id,
+      messageType,
+      resourceLinkId,
+      deepLinking,
       contextId: context?.id ?? null,
       contextTitle: context?.title ?? null,
       custom: Object.fromEntries(
@@ -363,6 +426,8 @@ export class LtiService {
         'NOT_FOUND',
         'Chưa có tài khoản Aquora trùng email Moodle của bạn. Bản thử chỉ ghép với tài khoản mẫu HCMUS.',
       );
+    if (launch.deepLinking)
+      return this.startDeepLink(launch, launch.deepLinking, account.id);
     const assignmentId = launch.custom['assignment_id'];
     if (!assignmentId)
       throw new AppError(
@@ -386,16 +451,142 @@ export class LtiService {
         (launch.lineitem ? ' (có cột điểm AGS)' : ''),
     );
 
-    const ticket = randomBytes(32).toString('base64url');
-    this.tickets.set(sha256(ticket), {
+    return this.issueTicket({
       accountId: account.id,
       path: launch.isInstructor
         ? `/teacher/assignments/${assignmentId}`
         : `/learn/assignments/${assignmentId}`,
       mode: launch.isInstructor ? 'teacher' : 'learner',
+    });
+  }
+
+  /**
+   * Deep Linking (LTI Deep Linking 2.0): giảng viên bấm "Chọn nội dung" khi thêm hoạt động trên Moodle. Lưu phiên
+   * chọn bài 30 phút ở máy chủ rồi mở trang /lti/deep-link của web bằng vé như launch thường. Chỉ vai trò Instructor.
+   */
+  private startDeepLink(
+    launch: LtiLaunch,
+    settings: LtiDeepLinkSettings,
+    accountId: string,
+  ): string {
+    if (!launch.isInstructor)
+      throw new AppError(
+        'ORG_ROLE_REQUIRED',
+        'Chỉ giảng viên của khoá học mới chọn được bài Aquora cho hoạt động.',
+      );
+    this.sweep();
+    const id = randomUUID();
+    this.deepLinks.set(id, {
+      ...settings,
+      accountId,
+      contextTitle: launch.contextTitle,
+      exp: this.clock.now().getTime() + DEEP_LINK_TTL_MS,
+    });
+    this.logger.log(
+      `Deep Linking: giảng viên sub=${launch.sub} chọn bài cho khoá ${launch.contextTitle ?? launch.contextId ?? '?'}`,
+    );
+    return this.issueTicket({
+      accountId,
+      path: `/lti/deep-link?c=${id}`,
+      mode: 'teacher',
+    });
+  }
+
+  private issueTicket(result: LtiTicketResult): string {
+    const ticket = randomBytes(32).toString('base64url');
+    this.tickets.set(sha256(ticket), {
+      ...result,
       exp: this.clock.now().getTime() + TICKET_TTL_MS,
     });
     return `${this.cfg.webUrl}/lti/launch#t=${ticket}`;
+  }
+
+  private deepLinkFor(id: string, user: AuthUser): DeepLinkContext {
+    const ctx = this.deepLinks.get(id);
+    if (
+      !ctx ||
+      ctx.exp < this.clock.now().getTime() ||
+      ctx.accountId !== user.id
+    )
+      throw new AppError(
+        'UNAUTHENTICATED',
+        'Phiên chọn bài từ Moodle đã hết hạn hoặc đã dùng. Đóng hộp này rồi bấm "Chọn nội dung" lần nữa.',
+      );
+    return ctx;
+  }
+
+  /** GET /lti/deep-links/{id} — trang chọn bài hỏi tên khoá học Moodle; chỉ đúng giảng viên đã mở. */
+  getDeepLink(id: string, user: AuthUser): DeepLinkInfo {
+    return { contextTitle: this.deepLinkFor(id, user).contextTitle };
+  }
+
+  /**
+   * POST /lti/deep-links/{id}/response — giảng viên chọn một bài giao đang mở của mình. Ký LtiDeepLinkingResponse
+   * (Deep Linking 2.0 mục 4.5) bằng khoá của Aquora: một ltiResourceLink có custom `assignment_id` và cột điểm thang 10.
+   * Moodle kiểm chữ ký qua JWKS của Aquora, điền sẵn tên, tham số và điểm tối đa vào form thêm hoạt động. Phiên chọn
+   * bài dùng một lần.
+   */
+  async respondDeepLink(
+    id: string,
+    user: AuthUser,
+    assignmentId: string,
+  ): Promise<DeepLinkResponse> {
+    const cfg = this.cfg;
+    const ctx = this.deepLinkFor(id, user);
+    if (typeof assignmentId !== 'string' || !UUID_RE.test(assignmentId))
+      throw new AppError('VALIDATION_FAILED', 'Chọn một bài giao.');
+    const assignment = await this.prisma.db.assignment.findUnique({
+      where: { id: assignmentId },
+      select: { ownerId: true, title: true, status: true },
+    });
+    if (!assignment)
+      throw new AppError('ASSIGNMENT_NOT_FOUND', 'Không tìm thấy bài giao.');
+    if (assignment.ownerId !== user.id)
+      throw new AppError(
+        'NOT_OWNER',
+        'Chỉ chọn được bài do chính bạn giao trên Aquora.',
+      );
+    if (assignment.status !== 'OPEN')
+      throw new AppError(
+        'ASSIGNMENT_CLOSED',
+        'Bài đã đóng. Mở lại bài trên Aquora hoặc chọn bài khác.',
+      );
+    this.deepLinks.delete(id);
+
+    const now = Math.floor(this.clock.now().getTime() / 1000);
+    const jwt = await new SignJWT({
+      nonce: randomBytes(16).toString('base64url'),
+      [`${LTI_CLAIM}deployment_id`]: cfg.deploymentId,
+      [`${LTI_CLAIM}message_type`]: 'LtiDeepLinkingResponse',
+      [`${LTI_CLAIM}version`]: '1.3.0',
+      [`${LTI_DL_CLAIM}content_items`]: [
+        {
+          type: 'ltiResourceLink',
+          title: assignment.title,
+          url: cfg.toolUrl,
+          custom: { assignment_id: assignmentId },
+          // Moodle lấy scoreMaximum làm điểm tối đa của cột (content_item_to_form); gửi grade10 nên đặt 10.
+          lineItem: {
+            scoreMaximum: 10,
+            label: assignment.title,
+            resourceId: assignmentId,
+          },
+        },
+      ],
+      [`${LTI_DL_CLAIM}msg`]: `Đã chọn bài Aquora "${assignment.title}".`,
+      ...(ctx.data ? { [`${LTI_DL_CLAIM}data`]: ctx.data } : {}),
+    })
+      .setProtectedHeader({ alg: 'RS256', kid: cfg.keyId, typ: 'JWT' })
+      .setIssuer(cfg.clientId)
+      .setAudience(cfg.issuer)
+      .setIssuedAt(now)
+      .setExpirationTime(now + DEEP_LINK_RESPONSE_TTL_S)
+      .setJti(randomUUID())
+      .sign(cfg.privateKey);
+    this.logger.log(
+      `Deep Linking: gửi bài ${assignmentId} về Moodle (${ctx.contextTitle ?? '?'})`,
+    );
+    return { returnUrl: ctx.returnUrl, jwt };
   }
 
   /**
@@ -571,6 +762,8 @@ export class LtiService {
     const now = this.clock.now().getTime();
     for (const [k, v] of this.pending) if (v.exp < now) this.pending.delete(k);
     for (const [k, v] of this.tickets) if (v.exp < now) this.tickets.delete(k);
+    for (const [k, v] of this.deepLinks)
+      if (v.exp < now) this.deepLinks.delete(k);
   }
 
   private loadLineItems(file?: string) {
