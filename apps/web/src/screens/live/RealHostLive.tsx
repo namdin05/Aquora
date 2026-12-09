@@ -28,6 +28,9 @@ import { HostChoice } from '@aquora/ui';
 import styles from './live.module.css';
 import { common, tr, useT } from '@aquora/web-core/i18n';
 import { bLiveHost } from '@/lib/i18n/messages/b-live-host';
+import { useSoundPlayer } from '@/lib/sound/useSound';
+import { HOST_SOUNDS, useHostLiveSounds } from './liveSounds';
+import { SoundControl } from './SoundControl';
 
 export default function RealHostLive() {
   const { sid = '' } = useParams();
@@ -262,6 +265,20 @@ export default function RealHostLive() {
     };
   }, [sid, session?.status, boardAttempt]);
 
+  // Âm thanh màn chiếu (SCRUM-344): nhạc và tiếng báo theo trạng thái phiên; nút bật tắt ở đầu trang.
+  const sound = useSoundPlayer('host', HOST_SOUNDS);
+  useHostLiveSounds(sound.player, {
+    status: session?.status,
+    advanceMode: session?.advanceMode,
+    currentIndex: session?.currentIndex,
+    questionEndsAt: session?.questionEndsAt,
+    clockOffset,
+    peopleCount: people.length,
+    resultsIndex:
+      results && results.index === session?.currentIndex ? results.index : null,
+    boardShown: session?.status === 'ENDED' && !boardHidden && !!board,
+  });
+
   if (accessError)
     return (
       <HostShell title={t('title')}>
@@ -343,6 +360,7 @@ export default function RealHostLive() {
         />
       }
       right={t('peopleCount', { count: people.length })}
+      tools={<SoundControl player={sound.player} state={sound.state} volume />}
       footer={
         <div
           ref={controlsRef}
