@@ -27,7 +27,7 @@ AND NOT EXISTS (
 
 UPDATE "class_members" AS class_member
 SET "removed_at" = CURRENT_TIMESTAMP
-FROM "classrooms" AS classroom
+FROM "classes" AS classroom
 WHERE classroom."id" = class_member."class_id"
   AND class_member."removed_at" IS NULL
   AND NOT EXISTS (
