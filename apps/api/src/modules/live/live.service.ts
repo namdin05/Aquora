@@ -1252,6 +1252,8 @@ export class LiveService {
    * - Chế độ tự động bù tiến độ theo giờ máy chủ; refresh không đặt lại timer (RB-26, RB-38).
    * - question từ strategy.currentQuestion, không có correctIndex (RB-16); questionEndsAt theo mốc máy chủ.
    * - myChoice: lựa chọn đã gửi cho câu hiện tại, không kèm đúng sai. serverTime = clock.now() (NFR-09).
+   * - lastResult (ngoại lệ RB-16, AC-58): chỉ khi advanceMode TEACHER, có câu hiện tại và now >= endsAt của câu đó
+   *   (câu đã khoá, RB-26); chế độ tự động luôn null (RB-39). Không kèm điểm, hạng hay giải thích (RB-28, RB-103).
    * - Dựng bằng toParticipantState.
    */
   async getMyState(
@@ -1278,6 +1280,7 @@ export class LiveService {
       },
       current,
       now,
+      session.advanceMode === 'TEACHER' && !!current && now >= current.endsAt,
     );
   }
 
