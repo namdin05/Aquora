@@ -2,7 +2,7 @@
 
 Trạng thái: **v3.0 "Biển", đã chốt** ngày 30/11/2026, chủ sản phẩm Đinh Hoàng Nam duyệt (SCRUM-228). Hướng hình ảnh: **Biển** cho khu làm việc (nền cát trắng, chữ mực biển, nhiều tầng xanh, nút nổi cho hành động chính; theme "Sóng biển & cát trắng" chốt 01/12/2026, §2b) và **Sân khấu biển đêm** cho màn chiếu và lúc chơi live. Không gradient. Lịch sử: v0.1 kiểu shadcn/ui trung tính; v1.0 Chibi / Playful 3D-Tactile chốt 10/11/2026; v2.0 Đất sét + Sân khấu chốt 17/11/2026; v3.0 thay v2.0 ngày 30/11/2026 vì tên Aquora gắn với biển (aqua, biển kiến thức) và chủ dự án muốn màu chính là xanh dương (quyết định ở §11).
 
-Nguồn thiết kế là canvas Claude Design "Aquora Design" (https://claude.ai/artifact/4K2dvcH2knZaUCUCm4wo1J, bản 77): 275 artboard ở 8 page (Chung, Giáo viên, Phòng Live, Người học, Quản trị tổ chức, Quản trị nền tảng, Dạng câu hỏi, Thương hiệu), đã vẽ khớp code ngày 30/11/2026. Page Thương hiệu có logo, bảng màu, mẫu nút (`Buttons-0912`, chốt 09/12/2026; `Buttons` 30/11 giữ làm lịch sử) và bộ vẽ tay. Đây là nguồn sự thật dùng chung cho canvas, code và mọi agent AI sinh UI trong repo. Mọi thay đổi design đi theo thứ tự: sửa trên canvas → cập nhật file này → sửa code. CON-04 (BRD Q10): không sao chép tài sản nhận diện của sản phẩm khác, nhân vật và hình vẽ tự vẽ được phép.
+Nguồn thiết kế là canvas Claude Design "Aquora Design" (https://claude.ai/artifact/4K2dvcH2knZaUCUCm4wo1J, bản 77): 275 artboard ở 8 page (Chung, Giáo viên, Phòng Live, Người học, Quản trị tổ chức, Quản trị nền tảng, Dạng câu hỏi, Thương hiệu), đã vẽ khớp code ngày 30/11/2026. Page Thương hiệu (dọn ngày 09/12/2026, canvas bản 132) chỉ còn các bản chốt 09/12/2026: chữ, nền, logo thuyền gấp phẳng, dải sóng hình học, thuyền trong hình vẽ tay (`Doodle-Boat-0912`) và mẫu nút (`Buttons-0912`). Các bảng cũ `Brand`, `Buttons` và sáu bảng vẽ tay `Doodle-*` đã gỡ, còn trong lịch sử phiên bản canvas (bản 130, 131). Đây là nguồn sự thật dùng chung cho canvas, code và mọi agent AI sinh UI trong repo. Mọi thay đổi design đi theo thứ tự: sửa trên canvas → cập nhật file này → sửa code. CON-04 (BRD Q10): không sao chép tài sản nhận diện của sản phẩm khác, nhân vật và hình vẽ tự vẽ được phép.
 
 ## 1. Sản phẩm và không khí
 
@@ -179,7 +179,7 @@ Nhân vật là SVG tự vẽ, hệ toạ độ 200 × 200, viền 4px màu `#2B
 - **Bộ vẽ tay** (`ui/Illustrations.tsx`, 31 component `Ill*`): đồ vật lớp học Việt Nam và vài hình biển làm từ đồ dùng lớp học (thuyền gấp từ trang vở, sóng phấn). Nét mực đầu tròn theo `ink`, giấy theo `surface`, khối màu đặc đặt lệch xuống dưới phải là màu vật liệu (`--ill-y`, `--ill-c`, `--ill-g`, `--ill-p`, bảng xanh `--ill-board`, phấn `--ill-chalk`), nét sóng `--ill-wave`. Tự đổi theo Sáng, Tối, Sân khấu; đặt trên khối `sea-deep` thì thêm class `ill-on-deep`.
 - Ba cỡ: nhỏ 48–88px (cạnh tiêu đề, góc khối), vừa 104–150px (live, công cụ lớp, trạng thái rỗng trong một vùng), lớn 160–200px (trạng thái rỗng và lỗi cả trang). Tấm lớp học ở trang đăng nhập 460px.
 - Hình trang trí để `aria-hidden` (mặc định); hình mang nghĩa riêng thì truyền `label`. **Không đặt hình ở màn đang trả lời câu hỏi.**
-- Đường nét trong `Illustrations.tsx` chuyển nguyên từ các bảng vẽ tay trên canvas: sửa hình trên canvas trước rồi chép lại vào code.
+- Đường nét trong `Illustrations.tsx` chuyển nguyên từ các bảng vẽ tay trên canvas. Sáu bảng vẽ tay cũ (`Doodle-*`) đã gỡ khỏi page Thương hiệu ngày 09/12/2026 (canvas bản 132); bản cũ còn trong lịch sử phiên bản canvas, bản 131. Thuyền gấp phẳng trong `IllPaperBoat`, `IllMailBoat`, `IllBoatAshore` ở artboard `Doodle-Boat-0912`. Hình mới hay hình sửa: vẽ trên canvas trước rồi chép vào code.
 
 | Chỗ dùng                                     | Component                                                          |
 | -------------------------------------------- | ------------------------------------------------------------------ |
@@ -283,7 +283,7 @@ Khi sinh UI cho Aquora (màn hình mới, sửa màn hình có sẵn):
 Chủ sản phẩm xác nhận ngày 30/11/2026 khi chốt v3.0:
 
 - **Màu chính xanh dương, chủ đề biển:** tên Aquora (aqua) gợi đại dương và biển kiến thức. Bảng màu theo bảng tham khảo của chủ dự án: xám `#797C82`, kem `#F6F0E7`, xanh thép `#85B7D6`, xanh biển `#0B5471` và các dải của chúng.
-- **Giữ kiểu nút nổi** (viền mực, bóng đặc, bấm lún) của các bản trước nhưng dùng nhiều tầng xanh: năm nút Sóng, Bọt, Trời, Khơi, San hô (artboard `Buttons`, page Thương hiệu). Thay ngày 09/12/2026: chỉ nút chính là nút nổi, Bọt và Trời thành nút phẳng (xem dưới, artboard `Buttons-0912`).
+- **Giữ kiểu nút nổi** (viền mực, bóng đặc, bấm lún) của các bản trước nhưng dùng nhiều tầng xanh: năm nút Sóng, Bọt, Trời, Khơi, San hô (artboard `Buttons` 30/11, đã gỡ khỏi canvas ngày 09/12/2026). Thay ngày 09/12/2026: chỉ nút chính là nút nổi, Bọt và Trời thành nút phẳng (xem dưới, artboard `Buttons-0912`).
 - **Thanh bên có lằn ranh** phân biệt với vùng nội dung (chủ dự án thấy thanh bên cùng nền, không lằn ranh thì khó quan sát). Từ 01/12/2026 thanh bên nền cát `#F7EFDF` trơn trên nền trang cát trắng (§2b); bản thử có hạt chấm cát bị bỏ.
 - **Vai trò không còn màu riêng:** cả web dùng một bảng xanh; nhãn vai trò bằng chữ và icon. (Thay ngày 01/12/2026: vai trò bằng màu + biểu tượng ở ảnh đại diện và ô tròn, xem §2.)
 - **Phòng Live dùng Sân khấu biển đêm** cho cả màn host lẫn màn khách và người học khi chơi live.
