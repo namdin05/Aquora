@@ -140,6 +140,62 @@ export class Env {
   @IsOptional()
   @IsNumber()
   ESSAY_AI_BUDGET_MONTH_USD?: number;
+
+  // Bản thử LTI 1.3 với Moodle (SCRUM-349, nhánh spike): một Moodle cấu hình bằng biến môi trường, không có bảng.
+  // Hướng dẫn: tools/lti-moodle/README.md. Bỏ trống thì /lti/* trả 503.
+
+  /** Platform ID của Moodle (`$CFG->wwwroot`), ví dụ http://localhost:8000. */
+  @IsOptional()
+  @IsString()
+  LTI_PLATFORM_ISSUER?: string;
+
+  /** Client ID Moodle sinh khi đăng ký tool. */
+  @IsOptional()
+  @IsString()
+  LTI_CLIENT_ID?: string;
+
+  /** Deployment ID (Moodle dùng id của loại tool). */
+  @IsOptional()
+  @IsString()
+  LTI_DEPLOYMENT_ID?: string;
+
+  /** Authentication request URL, Access token URL, Public keyset URL của Moodle (View configuration details). */
+  @IsOptional()
+  @IsString()
+  LTI_PLATFORM_AUTH_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  LTI_PLATFORM_TOKEN_URL?: string;
+
+  @IsOptional()
+  @IsString()
+  LTI_PLATFORM_JWKS_URL?: string;
+
+  /** Redirection URI đã đăng ký trên Moodle, cũng là địa chỉ nhận launch. */
+  @IsOptional()
+  @IsString()
+  LTI_TOOL_URL?: string;
+
+  /** Khoá riêng RSA của Aquora (PEM PKCS#8, xuống dòng viết \n). Chỉ ở máy chủ, không commit. */
+  @IsOptional()
+  @IsString()
+  LTI_PRIVATE_KEY?: string;
+
+  /** kid của khoá trong JWKS của Aquora. */
+  @IsOptional()
+  @IsString()
+  LTI_KEY_ID?: string;
+
+  /** Trang web nhận vé sau launch; mặc định origin đầu tiên của WEB_ORIGIN. */
+  @IsOptional()
+  @IsString()
+  LTI_WEB_URL?: string;
+
+  /** Tệp JSON giữ liên kết cột điểm Moodle qua các lần khởi động lại API (bản thử thay cho bảng); bỏ trống thì chỉ giữ trong bộ nhớ. */
+  @IsOptional()
+  @IsString()
+  LTI_STATE_FILE?: string;
 }
 
 /**

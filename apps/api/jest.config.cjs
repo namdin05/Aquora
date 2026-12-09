@@ -17,6 +17,8 @@ module.exports = {
   },
   moduleFileExtensions: ['ts', 'js', 'html'],
   // Import kèm đuôi .js (Prisma Client) trỏ tới tệp .ts.
+  // jose 6 chỉ có ESM: cho SWC biên dịch gói này (bản thử LTI SCRUM-349 dùng jose trong unit test).
+  transformIgnorePatterns: ['/node_modules/(?!\\.pnpm/jose@|jose/)'],
   moduleNameMapper: { '^(\\.{1,2}/.*)\\.js$': '$1' },
   coverageDirectory: 'test-output/jest/coverage',
 };

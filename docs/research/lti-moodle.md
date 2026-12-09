@@ -5,6 +5,7 @@
 - Trạng thái: **báo cáo nghiên cứu, chưa phải quyết định.** Muốn làm thật phải có ADR mới (dự kiến ADR-0011), chủ dự án duyệt thêm mô-đun và đổi schema. Bản thử nằm trên nhánh riêng, không merge `main` khi chưa có ADR.
 - Căn cứ trong repo: ADR-0001, ADR-0002, ADR-0003, ADR-0008; `apps/api/prisma/schema.prisma`; `docs/backend/rest-api.md` (xác thực, Classes, Assignments, Gradebook); BRD v1.0 mục 5.2 (LMS/SIS nằm ngoài v1.0), RB-16, RB-22, RB-23, RB-57, RB-62 đến RB-64.
 - Nguồn bên ngoài: danh sách ở mục 9. Thông tin về Moodle và thư viện được kiểm tra ngày 05/12/2026.
+- Bản thử (SCRUM-349, 09/12/2026): chạy được đủ luồng trên Moodle 5.3 thật. Điều đã xác nhận, bác bỏ và việc cho v1.1 ở **mục 10**; hướng dẫn chạy lại ở `tools/lti-moodle/README.md` trên nhánh `spike/SCRUM-279-lti-prototype`.
 
 ## 1. Mục tiêu và kết luận
 
@@ -680,3 +681,80 @@ Thư viện và dịch vụ:
 - jose: https://www.npmjs.com/package/jose
 - Supabase Admin `generateLink`, `createUser`: https://supabase.com/docs/reference/javascript/auth-admin-generatelink, https://supabase.com/docs/reference/javascript/auth-admin-createuser
 - Chrome và cookie bên thứ ba: https://privacysandbox.google.com/blog/update-on-plans-for-privacy-sandbox-technologies
+
+## 10. Kết quả bản thử (SCRUM-349, 09/12/2026)
+
+Code trên nhánh `spike/SCRUM-279-lti-prototype`, không merge `main`. Hướng dẫn chạy lại, kịch bản quay video và ảnh: `tools/lti-moodle/README.md`, `tools/lti-moodle/demo/`.
+
+### 10.1 Môi trường và kết quả
+
+- Moodle 5.3 (`MOODLE_503_STABLE`, PHP 8.4, Postgres) chạy bằng `moodlehq/moodle-docker` ở `localhost:8000`. Khoá học `CSC10004`, giảng viên `ha.nt`, sinh viên `minh.tran`, `trang.lt` (email trùng tài khoản mẫu). Toàn bộ dựng bằng `tools/lti-moodle/setup-moodle.php` thay cho bấm tay, kể cả đăng ký tool và thêm hoạt động.
+- Aquora: API và web chạy trên máy, database `aquora_lti` trong Postgres Docker (`aquora-e2e-pg`), đăng nhập web bằng `AUTH_DEV_BYPASS`. Không ghi gì vào Supabase dev.
+- Luồng đã chạy trên Moodle thật, theo đúng thứ tự "Xong khi" của task:
+
+| Bước                                                      | Kết quả                                                                                                                    |
+| --------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| Sinh viên `minh.tran` bấm hoạt động Aquora trong CSC10004 | Aquora mở trang bài "Cây AVL và cây đỏ-đen" đúng tài khoản Trần Minh, không hỏi đăng nhập Aquora                           |
+| Làm 4 câu (3 đúng), nộp                                   | Lượt `SUBMITTED`; Moodle chưa có điểm                                                                                      |
+| Giảng viên `ha.nt` bấm cùng hoạt động                     | Aquora mở màn theo dõi bài của Nguyễn Thu Hà (vai trò Instructor); phiên dev của sinh viên trên cùng trình duyệt được thay |
+| Giảng viên đóng bài trên Aquora                           | API xin token AGS, gửi Score; Moodle trả 200                                                                               |
+| Sổ điểm Moodle (_Grader report_)                          | Minh Trần **7.50**; Thu Trang Lê để trống (không làm bài, đúng RB-60)                                                      |
+
+- 42 unit test cho `lti.service.ts`: mỗi điều kiện ở bảng 2.4 có ít nhất một test sai (chữ ký khoá khác, `kid` lạ, sai `iss`, sai `aud`, nhiều `aud` thiếu `azp`, `azp` sai, hết hạn quá 60 giây, `iat` ở tương lai, nonce sai hoặc thiếu, state lạ, phát lại, state quá 10 phút, sai hoặc thiếu `deployment_id`, sai `version`, `message_type` lạ, `target_link_uri` ngoài Aquora, thiếu `roles`, `resource_link`, `sub`), cộng vé một lần, client assertion và Score.
+
+### 10.2 Điều đã xác nhận
+
+| Điểm trong báo cáo                                         | Kết quả bản thử                                                                                                                                                                                                |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Tự viết bằng `jose` là đủ (5.9)                            | Đúng. Phần tool khoảng 700 dòng TypeScript (service, controller, module), chưa kể test. `jose` 6 chỉ có ESM: unit test cần `transformIgnorePatterns` trong `apps/api/jest.config.cjs` để SWC biên dịch gói này |
+| `exp = iat + 60` (2.4)                                     | Đúng (`lti_sign_jwt`, `mod/lti/locallib.php`). Launch trên máy xử lý ngay nên không vướng                                                                                                                      |
+| Moodle không gửi `lti_storage_target` (5.3)                | Đúng, không có trong mã 5.3. Bản thử giữ state ở máy chủ, không dùng cookie                                                                                                                                    |
+| `sub`, `login_hint` là id người dùng Moodle (2.3, 3.1)     | Đúng: `sub=4` (minh.tran), `sub=3` (ha.nt)                                                                                                                                                                     |
+| Tên, email đi kèm khi bật Privacy "Always" (3.1)           | Đúng; ghép theo email với tài khoản mẫu chạy được                                                                                                                                                              |
+| Custom parameter thay Deep Linking (7)                     | Được: `assignment_id` nằm trong claim `custom`                                                                                                                                                                 |
+| Vai trò (3.4)                                              | Giảng viên ghi danh `editingteacher` nhận `…membership#Instructor`; sinh viên nhận `…membership#Learner`                                                                                                       |
+| Claim AGS có `lineitem` khi hoạt động có điểm (2.7)        | Đúng, với "grade sync only"; cả launch của giảng viên cũng có. URL dạng `/mod/lti/services.php/<course>/lineitems/<item>/lineitem?type_id=<tool>`; Score gửi tới `…/lineitem/scores?type_id=<tool>`            |
+| Moodle cần JWKS của tool cả khi chỉ gửi điểm (7.4)         | Đúng: token.php kiểm client assertion bằng Keyset URL đã đăng ký. Token trả `expires_in: 3600`                                                                                                                 |
+| Moodle trong container gọi JWKS qua `host.docker.internal` | Được, sau khi bỏ chặn cURL ở _HTTP security_ (bước 4 mục 7.1). Chưa thử với cấu hình mặc định                                                                                                                  |
+| Launch container "New window"                              | Moodle mở cửa sổ mới bằng JavaScript; trình duyệt chặn popup thì mở thẳng `mod/lti/view.php?id=<cmid>` vẫn chạy cùng luồng                                                                                     |
+
+**Điểm chưa rõ 1: Moodle quy đổi `scoreGiven` và `scoreMaximum` thế nào.** Đã rõ, bằng mã (`gradebookservices::save_grade_item`) và thử thật (`tools/lti-moodle/probes/ags-probe.mjs`):
+
+- `scoreMaximum` khác điểm tối đa của cột thì Moodle quy đổi: điểm ghi = `scoreGiven × grademax / scoreMaximum`. Thử: cột thang 100, gửi 7,5/10 → Moodle ghi **75**; cột thang 10 → **7.5**. Vậy gửi `grade10` với `scoreMaximum: 10` dùng được cho cột thang nào cũng được, như báo cáo đề xuất (2.7).
+- `gradingProgress` khác `FullyGraded` thì Moodle bỏ `scoreGiven` (đặt null), tức là xoá điểm đang có. Cách "Pending, không gửi điểm trước công bố" (RB-16) an toàn; "mở lại bài thì gửi Pending để xoá điểm" (4.5) cũng đúng hướng (đọc mã, chưa thử thật).
+- `userId` phải là người có điểm trong khoá học (đã ghi danh, có quyền nhận điểm), không thì 400 (đọc mã).
+
+**Điểm chưa rõ 2: `generateLink` của Supabase khi bàn giao phiên (phương án A, 4.4).** Thử trên GoTrue v2.177.0 (máy chủ Auth mã nguồn mở của Supabase) chạy riêng trong Docker, database tạm, **không phải Supabase đã host** (`tools/lti-moodle/probes/generatelink-probe.mjs`):
+
+| Thử                                                        | Kết quả                                                                                                                    |
+| ---------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------- |
+| `admin.createUser({ email, email_confirm: true })`         | Tạo người dùng đã xác nhận email                                                                                           |
+| `admin.generateLink({ type: 'magiclink', email })`         | Trả `hashed_token`, `email_otp`, `action_link`; **không gửi email** (SMTP trỏ vào cổng không có máy chủ mà vẫn thành công) |
+| `auth.verifyOtp({ token_hash, type: 'email' })` ở phía web | Có phiên Supabase bình thường, `aud = authenticated`, `sub` đúng id người dùng; `type: 'magiclink'` cũng được              |
+| Dùng lại cùng `token_hash`                                 | Bị từ chối: dùng một lần                                                                                                   |
+| Sinh link mới rồi dùng link cũ chưa dùng                   | Link cũ bị từ chối: mỗi người chỉ có một link còn hiệu lực                                                                 |
+| `generateLink` magiclink với email **chưa có** người dùng  | **Tự tạo người dùng mới**, kể cả khi tắt đăng ký (`DISABLE_SIGNUP=true`)                                                   |
+
+Kết luận: phương án A khả thi, và không cần `AUTH_DEV_BYPASS`. Hai điều phải làm đúng ở v1.1: (1) tra tài khoản trước, chỉ gọi `generateLink` cho người đã ghép, nếu không mỗi email lạ từ Moodle tạo một người dùng Supabase (và một dòng `accounts` qua trigger); (2) gọi `generateLink` lúc web đổi vé, không gọi lúc launch, vì hai launch gần nhau của cùng người (hai tab) làm link trước mất hiệu lực. Còn phải thử trên Supabase đã host: giới hạn tần suất của Admin API, hạn token (`Email OTP Expiration` của dự án) và trigger `on_auth_user_created`.
+
+### 10.3 Điều cần sửa trong báo cáo
+
+| Báo cáo nói                                                | Thực tế                                                                                                                                                                                                                                                                                                               |
+| ---------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 2.7: "không gửi hai bản cùng `timestamp`"                  | Chặt hơn: Moodle so `timestamp` theo **giây** và từ chối (409) bản có `timestamp` không mới hơn bản đã ghi (`>=`). Thử: lặp cùng `timestamp` → 409; cùng giây, lệch 500 ms → 409. Outbox v1.1 phải bảo đảm mỗi bản sau cách bản trước ít nhất 1 giây theo từng người, từng cột (ví dụ chấm lại ngay sau khi đóng bài) |
+| 7.1 bước 4, 5, 10 đến 12 cần bấm tay trên giao diện Moodle | Làm được hết bằng CLI (`lti_add_type`, `create_module`, `\core\user::create_user`); `setup-moodle.php` chạy lại được, dùng cho cả môi trường thử v1.1                                                                                                                                                                 |
+| 7.3: tham số `Deployment ID`                               | Moodle dùng id của loại tool (`lti_types.id`), ở máy mới là `1`                                                                                                                                                                                                                                                       |
+
+### 10.4 Chưa làm, chưa thử
+
+- Deep Linking (giảng viên chọn quiz trong Moodle): chưa làm; launch Deep Linking trả lỗi tiếng Việt rõ ràng.
+- Cookie bên thứ ba, Safari, iframe: chưa thử. Moodle và Aquora cùng site `localhost` nên không lộ lỗi (5.3); cần staging với tên miền khác.
+- `state` chưa gắn với trình duyệt (cookie Partitioned): bản thử chỉ dựa vào state một lần lưu ở máy chủ và nonce.
+- Gửi `Submitted` lúc sinh viên nộp, gửi lại khi chấm lại (`activity.regraded`), outbox và gửi lại khi lỗi: chưa làm.
+- Chưa giới hạn tần suất các route `/lti/*`; chưa có hợp đồng trong `@aquora/contracts`, chưa có `apps/api/http/lti.http`.
+- State, nonce, vé nằm trong bộ nhớ một instance; liên kết cột điểm ghi ra tệp JSON (`LTI_STATE_FILE`) thay cho bảng `lti_resource_links`, `lti_user_links`.
+- `api:check-structure` đỏ vì thêm `apps/api/src/modules/lti/*`, đúng như dự kiến; đó là lý do nhánh không mở PR.
+
+### 10.5 Ảnh hưởng tới v1.1
+
+Không có phát hiện nào làm đổi kết luận "khả thi cho bài tự làm" hay ước lượng 30 đến 36 người-ngày (6.2). Thêm vào phạm vi v1.1: luật `timestamp` theo giây trong outbox AGS; tra tài khoản trước `generateLink` và gọi lúc đổi vé; dùng lại `setup-moodle.php` làm môi trường thử; một test tích hợp chạy Moodle Docker trong CI nếu thời gian CI cho phép (dựng Moodle mất vài phút).
