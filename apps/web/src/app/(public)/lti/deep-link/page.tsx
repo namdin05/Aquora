@@ -17,15 +17,15 @@ const TEXT = {
   course: 'Khoá học:', // i18n-ignore
   loading: 'Đang tải bài đang mở…', // i18n-ignore
   missing:
-    'Thiếu mã phiên chọn bài. Đóng hộp này rồi bấm "Chọn nội dung" lần nữa.', // i18n-ignore
+    'Thiếu mã phiên chọn bài. Đóng hộp này rồi bấm "Select content" (Chọn nội dung) lần nữa.', // i18n-ignore
   empty:
-    'Bạn chưa có bài nào đang mở. Giao bài trên Aquora trước, rồi bấm "Chọn nội dung" lần nữa.', // i18n-ignore
+    'Bạn chưa có bài nào đang mở. Giao bài trên Aquora trước, rồi bấm "Select content" (Chọn nội dung) lần nữa.', // i18n-ignore
   openAquora: 'Mở Aquora để giao bài', // i18n-ignore
   noClass: 'Giao bằng link', // i18n-ignore
   submitted: 'đã nộp', // i18n-ignore
   pick: 'Thêm vào Moodle', // i18n-ignore
   sending: 'Đang gửi về Moodle…', // i18n-ignore
-  hint: 'Moodle sẽ điền sẵn tên hoạt động, tham số assignment_id và cột điểm thang 10. Bấm Lưu trên Moodle để hoàn tất.', // i18n-ignore
+  hint: 'Moodle sẽ điền sẵn tên hoạt động và cột điểm thang 10. Bấm lưu hoạt động trên Moodle để hoàn tất.', // i18n-ignore
 };
 
 /** Gửi JWT về Moodle bằng form POST trong cùng khung (Deep Linking 2.0 mục 4.5: trường tên `JWT`). */

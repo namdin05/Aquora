@@ -791,6 +791,8 @@ export class LtiService {
         {
           type: 'ltiResourceLink',
           title: assignment.title,
+          // Moodle chép vào mô tả hoạt động (content_item_to_form).
+          text: 'Làm bài trên Aquora. Điểm thang 10 tự về sổ điểm khi giảng viên đóng bài.',
           url: cfg.toolUrl,
           custom: { aquora_assignment: assignmentId },
           // Moodle lấy scoreMaximum làm điểm tối đa của cột (content_item_to_form); gửi grade10 nên đặt 10.

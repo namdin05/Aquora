@@ -4,7 +4,8 @@
 // - tạo khoá học CSC10004, giảng viên ha.nt, sinh viên minh.tran, trang.lt (email trùng tài khoản mẫu của db-seed) và
 //   lan.pham (email @fit.hcmus.edu.vn, chưa có tài khoản Aquora: thử luồng tạo tài khoản từ Moodle);
 // - đăng ký Aquora là External tool LTI 1.3 (bảng ở docs/research/lti-moodle.md mục 2.2), bật Deep Linking;
-// - có --assignment: thêm (hoặc sửa) hoạt động trong khoá học, custom parameter aquora_assignment, điểm tối đa 10.
+// - có --assignment: thêm (hoặc sửa) hoạt động trong khoá học, custom parameter aquora_assignment, điểm tối đa 10;
+// - có --reset (clip demo): xoá mọi hoạt động External tool trong khoá học và điểm của chúng, tắt user tour.
 // In ra các biến LTI_* cần chép vào apps/api/.env. Chạy lại được nhiều lần (sửa thay vì tạo trùng).
 //
 // Chạy trong container webserver của moodle-docker (hướng dẫn: tools/lti-moodle/README.md):
@@ -24,19 +25,23 @@ require_once($CFG->dirroot . '/mod/lti/locallib.php');
     'assignment' => '',
     'api' => 'http://localhost:3333',
     'api-internal' => 'http://host.docker.internal:3333',
+    'web' => 'http://localhost:3000',
     'tool-name' => 'Aquora',
+    'reset' => false,
     'help' => false,
 ], ['h' => 'help']);
 
 if ($options['help'] || $options['password'] === '') {
     cli_writeln('php aquora-setup-moodle.php --password=<mật khẩu người dùng> [--assignment=<uuid>] ' .
-        '[--api=http://localhost:3333] [--api-internal=http://host.docker.internal:3333] [--tool-name=Aquora]');
+        '[--api=http://localhost:3333] [--api-internal=http://host.docker.internal:3333] [--web=http://localhost:3000] ' .
+        '[--tool-name=Aquora] [--reset]');
     exit($options['help'] ? 0 : 1);
 }
 
 \core\session\manager::set_user(get_admin());
 $api = rtrim($options['api'], '/');
 $apiinternal = rtrim($options['api-internal'], '/');
+$web = rtrim($options['web'], '/');
 $toolname = $options['tool-name'];
 
 // 1. Chỉ máy dev: Moodle mặc định chặn dải IP riêng và cổng khác 80, 443; host.docker.internal:3333 nằm trong đó.
@@ -82,6 +87,15 @@ if (!$course) {
     ]);
 }
 
+// Tên khoá học và chương cho clip (khoá học tạo từ bản cũ vẫn được sửa theo).
+$DB->set_field('course', 'fullname', 'Cấu trúc dữ liệu và giải thuật', ['id' => $course->id]);
+foreach ([1 => 'Chương 3 · Ngăn xếp và hàng đợi', 2 => 'Chương 4 · Cây nhị phân tìm kiếm'] as $num => $name) {
+    $section = $DB->get_record('course_sections', ['course' => $course->id, 'section' => $num]);
+    if ($section && $section->name !== $name) {
+        course_update_section($course, $section, ['name' => $name]);
+    }
+}
+
 // 4. Ghi danh thủ công: ha.nt là giảng viên (Instructor trong launch), hai sinh viên (Learner).
 $manual = enrol_get_plugin('manual');
 $instance = $DB->get_record('enrol', ['courseid' => $course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
@@ -93,9 +107,11 @@ foreach ($people as [$username, , , , , $role]) {
 // 5. Đăng ký Aquora: External tool LTI 1.3, keyset URL, AGS "grade sync only", chia sẻ tên và email, nhận điểm.
 $config = (object) [
     'lti_typename' => $toolname,
-    'lti_description' => 'Quiz Aquora (bản thử LTI 1.3, SCRUM-349)',
+    'lti_description' => 'Bài kiểm tra và quiz trên Aquora; điểm thang 10 tự về sổ điểm khi giảng viên đóng bài.',
     'lti_toolurl' => "{$api}/api/v1/lti/launch",
     'lti_ltiversion' => LTI_VERSION_1P3,
+    // Biểu tượng ở hộp chọn hoạt động và trang khoá học; Moodle tự xếp https vào secureicon.
+    ($web !== '' && str_starts_with($web, 'https://') ? 'lti_secureicon' : 'lti_icon') => "{$web}/brand/logo-boat-round.svg",
     'lti_keytype' => LTI_JWK_KEYSET,
     // Moodle trong container gọi JWKS qua host.docker.internal; trình duyệt dùng localhost.
     'lti_publickeyset' => "{$apiinternal}/api/v1/lti/jwks",
@@ -123,6 +139,23 @@ if ($type) {
     $typeid = lti_add_type((object) ['state' => LTI_TOOL_STATE_CONFIGURED], $config);
 }
 $type = $DB->get_record('lti_types', ['id' => $typeid], '*', MUST_EXIST);
+
+// Clip demo: khoá học không còn hoạt động Aquora nào để quay cảnh thêm bằng Deep Linking; xoá cả cột điểm của chúng.
+// User tour (hộp "Welcome" ở lần vào đầu) che màn hình khi quay nên tắt hết.
+if ($options['reset']) {
+    $ltimodule = $DB->get_field('modules', 'id', ['name' => 'lti'], MUST_EXIST);
+    foreach ($DB->get_records('course_modules', ['course' => $course->id, 'module' => $ltimodule]) as $cm) {
+        course_delete_module($cm->id);
+    }
+    rebuild_course_cache($course->id, true);
+    $DB->set_field('tool_usertours_tours', 'enabled', 0);
+    \tool_usertours\cache::notify_tour_change();
+    // Chấm đỏ ở chuông thông báo của người dùng thử (thông báo hệ thống lúc tạo tài khoản, ghi danh).
+    [$insql, $params] = $DB->get_in_or_equal(array_values($userids));
+    $DB->execute("UPDATE {notifications} SET timeread = ? WHERE timeread IS NULL AND useridto $insql",
+        array_merge([time()], $params));
+    cli_writeln('Đã xoá hoạt động External tool trong khoá học, tắt user tour, đánh dấu đã đọc thông báo.');
+}
 
 // 6. Hoạt động Aquora trong khoá học, chọn bài bằng custom parameter (thay Deep Linking).
 if ($options['assignment'] !== '') {

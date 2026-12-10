@@ -46,8 +46,7 @@ export const cAttempt = defineMessages(
       review: 'Xem lại',
       empties: 'Còn {count} câu chưa trả lời: câu {list}. ',
       complete: 'Bạn đã trả lời đủ {total} câu. ',
-      final:
-        'Sau khi nộp không sửa được. Nộp lại sau đó chỉ trả về cùng trạng thái đã nộp.',
+      final: 'Sau khi nộp không sửa được câu trả lời.',
     },
     submitError: {
       title: 'Chưa nộp được bài',
@@ -151,8 +150,7 @@ export const cAttempt = defineMessages(
       empties: 'Unanswered questions ({count}): {list}. ',
       complete:
         "You've answered {total, plural, one {the only question} other {all # questions}}. ",
-      final:
-        "You can't make changes after submitting. Submitting again only returns the same submitted state.",
+      final: "You can't change your answers after submitting.",
     },
     submitError: {
       title: "Couldn't submit",

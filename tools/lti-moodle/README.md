@@ -20,7 +20,15 @@ Deep Linking (thêm hoạt động không cần gõ mã bài):
 
 Mọi thứ chạy trên máy: Moodle Docker, Postgres Docker của Aquora. **Không ghi gì vào Supabase dev dùng chung.**
 
-Demo trên Moodle của khoa: API riêng trên Render và preview Vercel của nhánh này, dùng chung Supabase `aquora-staging`, không đụng staging đang chạy. Việc của chủ dự án: [staging-song-song.md](staging-song-song.md); hướng dẫn thầy điền form trên Moodle: [huong-dan-moodle-khoa.md](huong-dan-moodle-khoa.md); xoá tài khoản tạo từ Moodle sau demo: [cleanup-lti-accounts.sql](cleanup-lti-accounts.sql).
+**Quay clip demo (Moodle Docker): dựng lại sạch bằng một lệnh** từ gốc repo, rồi quay theo [demo/kich-ban-clip.md](demo/kich-ban-clip.md):
+
+```bash
+tools/lti-moodle/demo/demo.sh up
+```
+
+Lệnh làm hết mục 1 đến 3 dưới đây: tải Moodle nếu chưa có, tạo mật khẩu thử và khoá RSA, database `aquora_lti` mới với seed HCMUS và quiz clip "Ngăn xếp và hàng đợi", Moodle có khoá học CSC10004 và tool Aquora (chưa có hoạt động), API và web bản production. Chạy lại trước mỗi lần quay để về trạng thái sạch. `demo.sh status`, `demo.sh stop` (dừng API, web), `demo.sh down` (xoá container, volume Moodle và database `aquora_lti`). Lệnh không sửa `apps/api/.env`, `apps/web/.env.local` và đặt rỗng mọi biến Supabase cho API, seed, web.
+
+Demo trên Moodle của khoa (dời sang cuối Sprint 3): API riêng trên Render và preview Vercel của nhánh này, dùng chung Supabase `aquora-staging`, không đụng staging đang chạy. Việc của chủ dự án: [staging-song-song.md](staging-song-song.md); hướng dẫn thầy điền form trên Moodle: [huong-dan-moodle-khoa.md](huong-dan-moodle-khoa.md); xoá tài khoản tạo từ Moodle sau demo: [cleanup-lti-accounts.sql](cleanup-lti-accounts.sql).
 
 ## Tệp
 
@@ -40,6 +48,9 @@ Demo trên Moodle của khoa: API riêng trên Render và preview Vercel của n
 | `tools/lti-moodle/probes/ags-probe.mjs`                          | Gọi AGS trực tiếp: thử quy đổi thang điểm và luật `timestamp` của Moodle                                                                                                   |
 | `tools/lti-moodle/probes/generatelink-probe.mjs`                 | Thử `createUser`, `generateLink`, `verifyOtp` trên GoTrue chạy riêng (phương án A, báo cáo 4.4)                                                                            |
 | `tools/lti-moodle/demo/*.jpg`                                    | Ảnh các bước demo                                                                                                                                                          |
+| `tools/lti-moodle/demo/demo.sh`                                  | Dựng lại sạch bằng một lệnh cho clip demo: Postgres, seed, quiz clip, Moodle, API, web (`up`, `status`, `stop`, `down`)                                                    |
+| `tools/lti-moodle/demo/seed-demo.mjs`                            | Quiz "Ngăn xếp và hàng đợi" 6 câu, 5 dạng, giao cho CSC10004 · Nhóm 2 (gọi API ở chế độ dev)                                                                               |
+| `tools/lti-moodle/demo/kich-ban-clip.md`                         | Kịch bản quay clip dưới 3 phút, đáp án, danh sách kiểm trước khi quay                                                                                                      |
 
 ## 1. Dựng Moodle 5.3 trong Docker
 
@@ -161,7 +172,9 @@ Cuối cùng script in các biến `LTI_*` để chép vào `apps/api/.env`. Moo
 
 Muốn bấm tay thay script: _Site administration > Plugins > Activity modules > External tool > Manage tools > configure a tool manually_, điền như bảng trên, rồi "View configuration details" để lấy Client ID, Deployment ID.
 
-## 4. Kịch bản demo (quay video khoảng 3 phút)
+## 4. Kịch bản demo (bản đầu, 09/12)
+
+Kịch bản quay clip cho buổi demo 19/12 (Deep Linking trước, quiz nhiều dạng câu): [demo/kich-ban-clip.md](demo/kich-ban-clip.md). Bảng dưới là bản đầu, dùng hoạt động tạo sẵn bằng `--assignment`.
 
 Dùng hai cửa sổ trình duyệt (hoặc một cửa sổ thường, một cửa sổ ẩn danh) để không phải đăng xuất Moodle giữa chừng.
 
