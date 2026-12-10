@@ -7,7 +7,7 @@
  *   chỉ tiếng ngắn). Bật tắt và âm lượng lưu trong localStorage của từng máy, không lưu lên API.
  * - Chỉ phát khi AudioContext đang chạy. Trình duyệt chặn tự phát (chưa có thao tác nào) thì `blocked` bật lên để màn
  *   hình hiện nút "Bật âm thanh"; thao tác đầu tiên trên trang (bấm, gõ phím) tự mở khoá. Không báo lỗi.
- * - Tab bị ẩn thì tạm dừng hẳn (kể cả nhạc lặp) và bỏ qua mọi tiếng; hiện lại thì nhạc lặp chạy tiếp.
+ * - Tab bị ẩn thì tạm dừng hẳn (dừng cả nhạc lặp) và bỏ qua mọi tiếng; hiện lại thì nhạc lặp phát lại từ đầu.
  * - Tải lười: chỉ tải tệp khi màn live gọi `preload` và âm thanh đang bật. Tệp tĩnh ở `/sounds/` (CDN của Vercel),
  *   `.ogg` (Opus) nếu trình duyệt đọc được, không thì `.mp3`.
  * - `playCoalesced` gộp tiếng lặp lại dồn dập (nhiều người vào phòng liền): phát ngay lần đầu, các lần sau trong cửa sổ
@@ -91,6 +91,8 @@ export interface GainNodeLike {
 export interface BufferSourceLike {
   buffer: unknown;
   loop: boolean;
+  /** Gọi khi phát xong (nút thật có; bản giả trong test không cần). */
+  onended?: (() => void) | null;
   connect(target: unknown): unknown;
   start(when?: number): void;
   stop(when?: number): void;
@@ -491,6 +493,11 @@ export class SoundPlayer {
         gain.gain.value = LEVEL[name];
         source.connect(gain);
         gain.connect(this.master);
+        // Phát xong thì tháo khỏi đồ thị âm thanh để không giữ nút tới khi dọn rác.
+        source.onended = () => {
+          source.disconnect();
+          gain.disconnect();
+        };
         source.start(this.ctx.currentTime + (options.delay ?? 0));
       } catch {
         // Thiết bị âm thanh mất giữa chừng: bỏ qua tiếng này.

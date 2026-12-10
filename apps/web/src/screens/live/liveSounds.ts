@@ -73,27 +73,37 @@ export function useHostLiveSounds(
   const [questionOpen, setQuestionOpen] = useState(false);
   /** Câu vừa hết giờ khi màn đang mở: chỉ câu này mới có tiếng công bố đáp án. */
   const timedOutIndex = useRef<number | null>(null);
+  // Độ lệch đồng hồ và chỉ số câu đổi ở mỗi lần đọc lại phiên; bộ đếm đọc qua ref để không phải khởi động lại
+  // (khởi động lại ngay sau hạn sẽ không thấy lúc chuyển sang 0, mất tiếng hết giờ và tiếng công bố đáp án).
+  const clockOffsetRef = useRef(clockOffset);
+  clockOffsetRef.current = clockOffset;
+  const indexRef = useRef<number | null>(currentIndex ?? null);
+  indexRef.current = currentIndex ?? null;
+  /** Số giây đọc được lần trước, giữ theo hạn câu để effect chạy lại (StrictMode, đổi bộ phát) không mất lúc chuyển. */
+  const lastSeconds = useRef<{ endsAt: string; seconds: number } | null>(null);
   useEffect(() => {
     if (!teacherPaced || !questionEndsAt) {
       setQuestionOpen(false);
       return;
     }
-    let last = secondsUntil(questionEndsAt, clockOffset);
-    setQuestionOpen(last > 0);
-    const index = currentIndex ?? null;
+    const read = () => secondsUntil(questionEndsAt, clockOffsetRef.current);
+    if (lastSeconds.current?.endsAt !== questionEndsAt)
+      lastSeconds.current = { endsAt: questionEndsAt, seconds: read() };
+    setQuestionOpen(lastSeconds.current.seconds > 0);
     const clock = setInterval(() => {
-      const seconds = secondsUntil(questionEndsAt, clockOffset);
+      const last = lastSeconds.current?.seconds ?? 0;
+      const seconds = read();
       if (seconds === last) return;
       if (seconds > 0 && seconds <= TICK_SECONDS) player.play('tick');
       if (seconds === 0 && last > 0) {
-        timedOutIndex.current = index;
+        timedOutIndex.current = indexRef.current;
         setQuestionOpen(false);
         player.play('time-up');
       }
-      last = seconds;
+      lastSeconds.current = { endsAt: questionEndsAt, seconds };
     }, 200);
     return () => clearInterval(clock);
-  }, [teacherPaced, questionEndsAt, clockOffset, currentIndex, player]);
+  }, [teacherPaced, questionEndsAt, player]);
 
   // Nhạc lặp theo trạng thái.
   const loop =

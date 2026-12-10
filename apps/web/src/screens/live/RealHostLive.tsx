@@ -29,7 +29,7 @@ import styles from './live.module.css';
 import { common, tr, useT } from '@aquora/web-core/i18n';
 import { bLiveHost } from '@/lib/i18n/messages/b-live-host';
 import { useSoundPlayer } from '@/lib/sound/useSound';
-import { HOST_SOUNDS, useHostLiveSounds } from './liveSounds';
+import { HOST_SOUNDS, secondsUntil, useHostLiveSounds } from './liveSounds';
 import { SoundControl } from './SoundControl';
 
 export default function RealHostLive() {
@@ -387,7 +387,7 @@ export default function RealHostLive() {
                 onClick={() => {
                   const index = session.currentIndex;
                   if (index === null) return;
-                  if (secondsLeft(session.questionEndsAt, clockOffset) > 0)
+                  if (secondsUntil(session.questionEndsAt, clockOffset) > 0)
                     setConfirmation({ kind: 'next', fromIndex: index });
                   else void act(() => liveApi.next(sid, index));
                 }}
@@ -983,15 +983,6 @@ function HostLeaderboard({ board }: { board: LeaderboardView }) {
   );
 }
 
-/** Số giây còn lại tới `endsAt` theo giờ máy chủ (đã trừ độ lệch đồng hồ); 0 khi không có hạn hoặc đã hết. */
-function secondsLeft(endsAt: string | null, clockOffset: number): number {
-  if (!endsAt) return 0;
-  return Math.max(
-    0,
-    Math.ceil((Date.parse(endsAt) - performance.now() - clockOffset) / 1000),
-  );
-}
-
 /**
  * Đồng hồ đếm ngược của câu đang mở. Tự đếm mỗi 250 ms trong component riêng để chỉ dòng chữ này vẽ lại, không
  * kéo cả màn chủ phiên và danh sách người tham gia vẽ lại 4 lần mỗi giây (SCRUM-289).
@@ -1005,10 +996,10 @@ function SecondsLeft({
 }) {
   const t = useT(bLiveHost);
   const [seconds, setSeconds] = useState(() =>
-    typeof performance === 'undefined' ? 0 : secondsLeft(endsAt, clockOffset),
+    typeof performance === 'undefined' ? 0 : secondsUntil(endsAt, clockOffset),
   );
   useEffect(() => {
-    const tick = () => setSeconds(secondsLeft(endsAt, clockOffset));
+    const tick = () => setSeconds(secondsUntil(endsAt, clockOffset));
     tick();
     const clock = setInterval(tick, 250);
     return () => clearInterval(clock);
