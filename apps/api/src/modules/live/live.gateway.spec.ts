@@ -139,6 +139,7 @@ describe('SupabaseJwtGuard: chặn API khi chưa đồng ý điều khoản (RB-
 });
 
 const HA: AuthUser = {
+  kind: 'REGULAR',
   id: '11111111-1111-4111-8111-111111111111',
   email: 'ha.nt@hcmus.edu.vn',
   name: 'Nguyễn Thu Hà',
@@ -147,6 +148,7 @@ const HA: AuthUser = {
 };
 const OTHER: AuthUser = {
   ...HA,
+  kind: 'REGULAR',
   id: '22222222-2222-4222-8222-222222222222',
   email: 'minh.lq@hcmus.edu.vn',
   name: 'Lê Quang Minh',
