@@ -136,7 +136,7 @@ Mã BR chỉ yêu cầu nghiệp vụ; RB chỉ quy tắc; DR chỉ dữ liệu;
 | Mã mới (bổ sung 05/12) | BR-28 đến BR-32, RB-107 đến RB-114, DR-31, DR-32, AC-47 đến AC-51, RISK-15, RISK-16, Q16. Sửa nội dung: mục 5.1, 5.2, 5.4, 7.5, RB-08, RB-12, RB-15, RB-17, RB-27, RB-28, RB-30, RB-69, CON-02, Q06, Q12. |
 | Quản trị hệ thống (bổ sung 07/12, chủ dự án chốt) | Thêm vào v1.0 app quản trị hệ thống cho đội vận hành (mục 7.8): tổng quan, quản lý tổ chức (tạm khoá), gói dịch vụ và hạn mức (danh mục gói quản lý trong app, ghi tay thanh toán, hết hạn có 7 ngày ân hạn rồi chỉ đọc), quản lý tài khoản (khoá), chi phí AI, thông báo hệ thống. Mã mới: BR-33 đến BR-38, RB-115 đến RB-121, DR-33 đến DR-35, AC-52 đến AC-57. Sửa nội dung RB-98. |
 | Ngôn ngữ (bổ sung 08/12, chủ dự án chốt) | Ngôn ngữ mặc định theo trình duyệt (tiếng Việt hoặc tiếng Anh; ngôn ngữ khác hiện tiếng Anh), giao diện mặc định Theo máy như cũ. Bỏ nút đổi ngôn ngữ, giao diện ở đầu trang và chân trang công khai, trang đăng nhập quản trị; người đã đăng nhập đổi trong Cài đặt. Tự đăng ký thì tài khoản nhận ngôn ngữ đang hiển thị. RB-96, BR-20 sửa nội dung. |
-| Không gian cá nhân (bổ sung 08/12, chủ dự án chốt) | Thêm vào v1.1 không gian cá nhân cho giảng viên độc lập và nhóm học (mục 7.9): tài khoản thường tạo lớp không cần tổ chức, gói Cá nhân miễn phí và Cá nhân Pro, kiểu hiển thị Nhóm học. Mã mới: BR-39 đến BR-41, RB-122 đến RB-127, DR-36, AC-58 đến AC-61, RISK-17. Sửa nội dung: mục 5.4, 7.6, RB-46, RB-117. Phạm vi v1.0 không đổi. |
+| Không gian cá nhân (bổ sung 08/12, chủ dự án chốt) | Thêm vào v1.1 không gian cá nhân cho giảng viên độc lập và nhóm học (mục 7.9): tài khoản thường tạo lớp không cần tổ chức, gói Cá nhân miễn phí và Cá nhân Pro, kiểu hiển thị Nhóm học. Mã mới: BR-39 đến BR-41, RB-122 đến RB-127, DR-36, AC-59 đến AC-62, RISK-17. Sửa nội dung: mục 5.4, 7.6, RB-46, RB-117. Phạm vi v1.0 không đổi. |
 
 ## **2.5 Thay đổi ở phiên bản 0.9 (so với 0.8)**
 
@@ -566,10 +566,10 @@ v1.0 chỉ cho tạo lớp trong tổ chức (RB-46). Hai nhóm người dùng c
 
 | Mã | Tiêu chí | Quy tắc |
 | :---: | :---- | :---- |
-| **AC-58** | Tài khoản thường `gv.doclap@hcmus.edu.vn` chưa thuộc tổ chức nào bấm "Tạo lớp": hệ thống tạo không gian cá nhân và lớp CSC10001; tạo lớp thứ hai thì dùng lại không gian đó, không tạo không gian mới; tài khoản không thấy cổng quản trị tổ chức. | RB-122, RB-123 |
-| **AC-59** | Sinh viên vào lớp CSC10001 của không gian cá nhân bằng mã, làm bài được giao và thấy điểm; chủ không gian xem bảng điểm và xuất file như lớp trong tổ chức. | RB-123, RB-124 |
-| **AC-60** | Không gian dùng gói Cá nhân miễn phí đã có 3 lớp: tạo lớp thứ 4 bị chặn với thông báo nêu hạn mức 3 lớp. Đội vận hành gán Cá nhân Pro: tạo được lớp thứ 4. Pro hết hạn quá 7 ngày: tạo lớp thứ 5 bị chặn, 4 lớp cũ vẫn giao bài và xem bảng điểm. | RB-125, RB-126 |
-| **AC-61** | Chủ không gian tạo lớp kiểu Nhóm học: chủ và người học thấy chữ "Nhóm học" ở danh sách và trang chi tiết; giao bài, live lớp, bảng điểm chạy như lớp học. | RB-127 |
+| **AC-59** | Tài khoản thường `gv.doclap@hcmus.edu.vn` chưa thuộc tổ chức nào bấm "Tạo lớp": hệ thống tạo không gian cá nhân và lớp CSC10001; tạo lớp thứ hai thì dùng lại không gian đó, không tạo không gian mới; tài khoản không thấy cổng quản trị tổ chức. | RB-122, RB-123 |
+| **AC-60** | Sinh viên vào lớp CSC10001 của không gian cá nhân bằng mã, làm bài được giao và thấy điểm; chủ không gian xem bảng điểm và xuất file như lớp trong tổ chức. | RB-123, RB-124 |
+| **AC-61** | Không gian dùng gói Cá nhân miễn phí đã có 3 lớp: tạo lớp thứ 4 bị chặn với thông báo nêu hạn mức 3 lớp. Đội vận hành gán Cá nhân Pro: tạo được lớp thứ 4. Pro hết hạn quá 7 ngày: tạo lớp thứ 5 bị chặn, 4 lớp cũ vẫn giao bài và xem bảng điểm. | RB-125, RB-126 |
+| **AC-62** | Chủ không gian tạo lớp kiểu Nhóm học: chủ và người học thấy chữ "Nhóm học" ở danh sách và trang chi tiết; giao bài, live lớp, bảng điểm chạy như lớp học. | RB-127 |
 
 Ngoài phạm vi v1.1: nhóm học ngang hàng (mọi thành viên cùng soạn quiz và giao bài cho nhau), mời thêm giảng viên vào không gian cá nhân, chuyển không gian cá nhân thành tổ chức Enterprise, thanh toán trực tuyến (mục 5.4).
 
