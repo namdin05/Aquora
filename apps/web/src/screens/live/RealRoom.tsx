@@ -48,6 +48,9 @@ import {
 import { common, tr, useT } from '@aquora/web-core/i18n';
 import { bLivePlayer } from '@/lib/i18n/messages/b-live-player';
 import { correctAnswerText, nextRetryDelay } from './outcome';
+import { useSoundPlayer } from '@/lib/sound/useSound';
+import { PLAYER_SOUNDS } from './liveSounds';
+import { SoundControl } from './SoundControl';
 
 export default function RealRoom() {
   const { sid = '' } = useParams();
@@ -68,6 +71,8 @@ export default function RealRoom() {
   const [ready, setReady] = useState(false);
   const [board, setBoard] = useState<LeaderboardView | null>(null);
   const [boardError, setBoardError] = useState('');
+  // Máy người học chỉ có tiếng ngắn, mặc định tắt để lớp không ồn (SCRUM-344).
+  const sound = useSoundPlayer('player', PLAYER_SOUNDS);
   const busyRef = useRef(false);
   const mutationVersion = useRef(0);
   const latestServerTime = useRef(0);
@@ -232,6 +237,26 @@ export default function RealRoom() {
     if (ended && !board) void loadBoard();
   }, [ended, board, loadBoard]);
 
+  // Đúng sai chỉ công bố khi phiên kết thúc (RB-16): phát một tiếng theo kết quả của mình, đúng từ một nửa số câu
+  // chấm điểm trở lên là tiếng "đúng". Chỉ khi phiên kết thúc lúc màn đang mở, tải lại trang không phát lại.
+  const lastStatus = useRef(state?.status);
+  const endedHere = useRef(false);
+  useEffect(() => {
+    const previous = lastStatus.current;
+    lastStatus.current = state?.status;
+    if (state?.status === 'ENDED' && previous && previous !== 'ENDED')
+      endedHere.current = true;
+  }, [state?.status]);
+  const resultPlayed = useRef(false);
+  useEffect(() => {
+    const me = board?.me;
+    if (!me || !endedHere.current || resultPlayed.current) return;
+    const graded = board.gradedQuestionCount ?? state?.questionCount ?? 0;
+    if (graded <= 0) return;
+    resultPlayed.current = true;
+    sound.player.play(me.correctCount * 2 >= graded ? 'correct' : 'wrong');
+  }, [board, state?.questionCount, sound.player]);
+
   const saveAvatar = async () => {
     if (
       !token ||
@@ -300,6 +325,7 @@ export default function RealRoom() {
     )
       return;
     const index = state.question.index;
+    sound.player.play('tap');
     busyRef.current = true;
     mutationVersion.current++;
     setBusy(true);
@@ -422,15 +448,18 @@ export default function RealRoom() {
     <GuestShell
       title={room?.title ?? t('room.title')}
       right={
-        <StatusBadge
-          kind={
-            state.status === 'WAITING'
-              ? 'live-waiting'
-              : state.status === 'RUNNING'
-                ? 'live-running'
-                : 'live-ended'
-          }
-        />
+        <>
+          <StatusBadge
+            kind={
+              state.status === 'WAITING'
+                ? 'live-waiting'
+                : state.status === 'RUNNING'
+                  ? 'live-running'
+                  : 'live-ended'
+            }
+          />
+          <SoundControl player={sound.player} state={sound.state} compact />
+        </>
       }
       footer={
         state.status === 'WAITING' && !state.kicked ? (
