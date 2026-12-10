@@ -83,7 +83,7 @@ Thứ tự quan trọng vì mỗi bước cần địa chỉ của bước trư�
 
 ### 1.1b Cloudflare R2: ảnh bìa quiz
 
-Làm như [production.md mục 1.1b](production.md) với bucket `aquora-staging` và một khoá API riêng chỉ cho bucket này. Ảnh bìa đã lưu trong bucket `quiz-covers` của Supabase staging không tự chuyển sang: chép bằng `rclone copy` (khoá đích `quiz-covers/<đường dẫn cũ>`) hoặc tải lại ảnh bìa (dữ liệu thử).
+Làm như [production.md mục 1.1b](production.md) ([ADR-0012](adr/0012-luu-tru-tep-r2-va-supabase.md)) với bucket `aquora-staging` và một khoá API riêng chỉ cho bucket này. Ảnh bìa đã lưu trong bucket `quiz-covers` của Supabase staging không tự chuyển sang; chuyển kho **theo đúng thứ tự**: (1) `rclone copy` toàn bộ bucket `quiz-covers` của Supabase sang R2 (khoá đích `quiz-covers/<đường dẫn cũ>`), (2) chỉ khi chép xong mới đặt bốn biến `R2_*` trên Render và khởi động lại API, (3) kiểm tra ảnh hiện đúng rồi mới xoá bucket `quiz-covers` trên Supabase. API chỉ thay và xoá ảnh ở kho đang chọn, nên tệp còn ở Supabase sau khi đã đổi sang R2 là tệp mồ côi, không ai xoá. Staging chỉ có dữ liệu thử nên cũng có thể bỏ qua bước chép và tải lại ảnh bìa.
 
 ### 1.2 Image đầu tiên
 

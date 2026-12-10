@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { Injectable, Logger } from '@nestjs/common';
 import sharp from 'sharp';
 import { AppError } from '../../common/errors/app-error';
+import { ClockService } from '../../infrastructure/clock/clock.service';
 import { R2StorageService } from '../../infrastructure/r2/r2-storage.service';
 import {
   SupabaseAdminService,
@@ -64,6 +65,7 @@ export class BucketQuizCoverImageStore implements QuizCoverImageStore {
   constructor(
     private readonly supabase: SupabaseAdminService,
     private readonly r2: R2StorageService,
+    private readonly clock: ClockService,
   ) {}
 
   /** Đổi biến R2 cần khởi động lại API; ảnh đã lưu ở kho cũ không tự chuyển sang (docs/production.md). */
@@ -143,7 +145,9 @@ export class BucketQuizCoverImageStore implements QuizCoverImageStore {
 
   // Giờ hết hạn chỉ để web biết khi nào cần tải lại; hạn thật của chữ ký do kho tệp tính và không sớm hơn mốc này.
   private expiresAt(): Date {
-    return new Date(Date.now() + QUIZ_COVER_URL_TTL_SECONDS * 1000);
+    return new Date(
+      this.clock.now().getTime() + QUIZ_COVER_URL_TTL_SECONDS * 1000,
+    );
   }
 
   private unavailable(action: string, detail: string): AppError {

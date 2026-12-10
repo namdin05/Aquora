@@ -7,6 +7,7 @@ import {
   IsOptional,
   IsString,
   IsUrl,
+  Matches,
   Max,
   Min,
   validateSync,
@@ -106,6 +107,10 @@ export class Env {
    */
   @IsOptional()
   @IsString()
+  @Matches(/^[0-9a-f]{32}$/, {
+    message:
+      'mã tài khoản Cloudflare gồm 32 ký tự hex thường (trang tổng quan R2 → Account ID)',
+  })
   R2_ACCOUNT_ID?: string;
 
   @IsOptional()

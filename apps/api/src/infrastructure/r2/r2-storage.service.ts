@@ -6,29 +6,39 @@ import {
   S3Client,
 } from '@aws-sdk/client-s3';
 import { getSignedUrl } from '@aws-sdk/s3-request-presigner';
-import { Injectable } from '@nestjs/common';
+import { Injectable, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppError } from '../../common/errors/app-error';
 import type { Env } from '../../config/env.validation';
+import { ClockService } from '../clock/clock.service';
 import type {
   StorageBucket,
   StorageError,
 } from '../supabase/supabase-admin.service';
 
 /**
- * Cloudflare R2 qua API tương thích S3, chỉ dùng ở máy chủ bằng khoá API của R2 (F88, SCRUM-343).
+ * Cloudflare R2 qua API tương thích S3, chỉ dùng ở máy chủ bằng khoá API của R2 (F88, SCRUM-343, ADR-0012).
  *
- * Aquora dùng song song hai kho tệp: R2 cho tệp được tải nhiều lần (ảnh bìa quiz), vì R2 không tính phí băng thông
- * tải xuống; Supabase Storage cho tệp nhỏ, ít khi tải. Mỗi môi trường một bucket R2 riêng tư (`R2_BUCKET`); mỗi loại
- * tệp nằm dưới một tiền tố trùng tên bucket Supabase cũ (`quiz-covers/...`), nên database giữ nguyên đường dẫn.
+ * Aquora dùng song song hai kho tệp (docs/adr/0012-luu-tru-tep-r2-va-supabase.md): R2 cho tệp được tải nhiều lần
+ * (ảnh bìa quiz), vì R2 không tính phí băng thông tải xuống; Supabase Storage cho tệp nhỏ, ít khi tải. Mỗi môi trường
+ * một bucket R2 riêng tư (`R2_BUCKET`); mỗi loại tệp nằm dưới một tiền tố trùng tên bucket Supabase cũ
+ * (`quiz-covers/...`), nên database giữ nguyên đường dẫn. Tệp ở R2 không nằm trong bản sao lưu của Supabase.
  *
  * Trả về cùng kiểu StorageBucket với SupabaseAdminService.bucket để kho ảnh đổi nơi lưu mà không đổi logic.
  */
 @Injectable()
-export class R2StorageService {
+export class R2StorageService implements OnModuleDestroy {
   private client: S3Client | null = null;
 
-  constructor(private readonly config: ConfigService<Env, true>) {}
+  constructor(
+    private readonly config: ConfigService<Env, true>,
+    private readonly clock: ClockService,
+  ) {}
+
+  /** Đóng các kết nối HTTP còn giữ để tiến trình dừng gọn khi API tắt (như RedisService). */
+  onModuleDestroy(): void {
+    this.client?.destroy();
+  }
 
   /** Đủ bốn biến R2 (env.validation chặn trường hợp đặt thiếu). Không đủ thì kho ảnh dùng Supabase Storage. */
   get isConfigured(): boolean {
@@ -42,7 +52,7 @@ export class R2StorageService {
 
   /** Một "bucket" logic: các khoá `<prefix>/<path>` trong bucket R2 của môi trường. */
   bucket(prefix: string): StorageBucket {
-    return new R2PrefixBucket(this.s3, this.bucketName, prefix);
+    return new R2PrefixBucket(this.s3, this.bucketName, prefix, this.clock);
   }
 
   private get bucketName(): string {
@@ -70,6 +80,8 @@ export class R2StorageService {
         // Chỉ gửi checksum khi thao tác bắt buộc: tránh các thuật toán checksum mới của SDK mà R2 có thể chưa nhận.
         requestChecksumCalculation: 'WHEN_REQUIRED',
         responseChecksumValidation: 'WHEN_REQUIRED',
+        // Không treo request của người dùng khi R2 không phản hồi: nối tối đa 5 giây, cả lượt tối đa 15 giây.
+        requestHandler: { connectionTimeout: 5_000, requestTimeout: 15_000 },
       });
     }
     return this.client;
@@ -97,7 +109,7 @@ function encodeKey(key: string): string {
   return key.split('/').map(encodeURIComponent).join('/');
 }
 
-function toError(err: unknown): StorageError {
+function toError(err: unknown): NonNullable<StorageError> {
   return { message: err instanceof Error ? err.message : String(err) };
 }
 
@@ -106,6 +118,7 @@ class R2PrefixBucket implements StorageBucket {
     private readonly s3: S3Client,
     private readonly bucket: string,
     private readonly prefix: string,
+    private readonly clock: ClockService,
   ) {}
 
   private key(path: string): string {
@@ -170,7 +183,7 @@ class R2PrefixBucket implements StorageBucket {
             error: null,
           };
         } catch (err) {
-          return { path, signedUrl: '', error: toError(err)?.message ?? 'lỗi' };
+          return { path, signedUrl: '', error: toError(err).message };
         }
       }),
     );
@@ -210,7 +223,7 @@ class R2PrefixBucket implements StorageBucket {
     if (failed.length === 0) return { error: null };
     return {
       error: {
-        message: `${failed.length}/${paths.length} tệp: ${toError(failed[0].reason)?.message}`,
+        message: `${failed.length}/${paths.length} tệp: ${toError(failed[0].reason).message}`,
       },
     };
   }
@@ -231,7 +244,10 @@ class R2PrefixBucket implements StorageBucket {
   }
 
   private sign(path: string, windowSeconds: number): Promise<string> {
-    const { signingDate, expiresIn } = stableSigning(new Date(), windowSeconds);
+    const { signingDate, expiresIn } = stableSigning(
+      this.clock.now(),
+      windowSeconds,
+    );
     return getSignedUrl(
       this.s3,
       new GetObjectCommand({ Bucket: this.bucket, Key: this.key(path) }),

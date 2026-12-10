@@ -43,13 +43,20 @@ Làm sau khi staging đã chạy ([staging.md](staging.md) mục 1), vì product
 
 ### 1.1b Cloudflare R2: ảnh bìa quiz
 
-Aquora dùng song song hai kho tệp (F88, SCRUM-343): **R2** cho tệp được tải nhiều lần, hiện là ảnh bìa quiz (R2 không tính phí băng thông tải xuống); **Supabase Storage** cho tệp nhỏ, ít khi tải, và ảnh phiếu `paper-sheets` (có MSSV, giữ ở Supabase theo [data-policy.md](operations/data-policy.md)).
+Aquora dùng song song hai kho tệp ([ADR-0012](adr/0012-luu-tru-tep-r2-va-supabase.md), F88, SCRUM-343): **R2** cho tệp được tải nhiều lần, hiện là ảnh bìa quiz (R2 không tính phí băng thông tải xuống); **Supabase Storage** cho tệp nhỏ, ít khi tải, và ảnh phiếu `paper-sheets` (có MSSV, giữ ở Supabase theo [data-policy.md](operations/data-policy.md)).
 
 1. Cloudflare → **R2 Object Storage**: bật R2 (Cloudflare yêu cầu thêm phương thức thanh toán, gói miễn phí vẫn áp dụng). Kiểm hạn mức miễn phí trên trang giá chính thức của R2.
 2. **Create bucket** `aquora-prod`, **Location: Automatic** với gợi ý **Asia-Pacific (APAC)**. Không bật Public access, không gắn tên miền công khai: web chỉ nhận URL ký có hạn (RB-101).
 3. **Manage API tokens → Create API token**: quyền **Object Read & Write**, chỉ áp cho bucket `aquora-prod`, không đặt hạn. Chép **Access Key ID** và **Secret Access Key** (chỉ hiện một lần) vào Render (mục 1.2); **Account ID** ở trang tổng quan R2.
-4. Không cần bucket `quiz-covers` trên Supabase khi đã đặt biến R2 (bước 9 mục 1.1 bỏ qua được). Đổi qua lại giữa R2 và Supabase không chép ảnh đã lưu: ảnh ở kho cũ không hiện nữa cho tới khi chép sang (`rclone copy` từ S3 của Supabase Storage sang R2, khoá đích là `quiz-covers/<đường dẫn cũ>`).
-5. Bản sao lưu hằng ngày của Supabase chỉ chứa database, R2 cũng không tự sao lưu: ảnh bìa xoá nhầm không khôi phục được. Ghi giới hạn này trong biên bản khôi phục.
+4. Dựng mới từ đầu thì không cần bucket `quiz-covers` trên Supabase khi đã đặt biến R2 (bước 9 mục 1.1 bỏ qua được).
+5. **Đang có ảnh bìa trong bucket `quiz-covers` của Supabase thì chuyển kho đúng thứ tự sau**, vì API chỉ đọc, thay và xoá ảnh ở kho đang chọn (`R2_*` có thì R2, không thì Supabase), không tự chép giữa hai kho:
+   1. Chép toàn bộ tệp sang R2 trước: `rclone copy` từ S3 của Supabase Storage (bucket `quiz-covers`) sang bucket R2, khoá đích `quiz-covers/<đường dẫn cũ>`; chạy lại `rclone copy` lần nữa ngay trước khi đổi biến để lấy ảnh vừa tải lên trong lúc chép.
+   2. Chỉ khi đã chép xong mới đặt bốn biến `R2_*` trên Render (mục 1.2) và khởi động lại API. Từ lúc này mọi ảnh mới, thay ảnh và xoá ảnh đều ở R2.
+   3. Sau khi kiểm tra ảnh bìa hiện đúng, mới xoá bucket `quiz-covers` trên Supabase. Tệp còn lại ở Supabase sau khi đã đổi sang R2 là **tệp mồ côi**: thay ảnh hay xoá quiz chỉ xoá bản ở R2, bản ở Supabase không ai xoá và vẫn tính dung lượng.
+
+   Làm ngược thứ tự (đặt biến trước, chép sau) thì ảnh cũ không hiện cho tới khi chép xong, và ảnh bị thay hay xoá trong khoảng đó vẫn còn bản ở Supabase, thành tệp mồ côi.
+
+6. Bản sao lưu hằng ngày của Supabase chỉ chứa database, không có tệp ở R2; R2 cũng không tự sao lưu: ảnh bìa xoá nhầm không khôi phục được nếu không sao lưu riêng bucket R2 (ví dụ `rclone sync` theo lịch về nơi khác). Ghi giới hạn này và cách sao lưu R2 trong biên bản sao lưu, khôi phục ([runbook.md](operations/runbook.md) mục 6, ADR-0012).
 
 ### 1.2 Render: API
 
