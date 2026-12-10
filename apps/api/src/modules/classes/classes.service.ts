@@ -1,10 +1,5 @@
 import { randomInt } from 'node:crypto';
-import {
-  Inject,
-  Injectable,
-  NotImplementedException,
-  Optional,
-} from '@nestjs/common';
+import { Inject, Injectable, Optional } from '@nestjs/common';
 import { EventEmitter2 } from '@nestjs/event-emitter';
 import type {
   AddClassMemberResponse,
@@ -562,19 +557,19 @@ export class ClassesService {
       }
 
       // Kiểm tra đã có trong lớp chưa
-      if (existingByEmail?.accountId) {
-        if (ctx.activeMemberAccountIds.has(existingByEmail.accountId)) {
-          items.push({
-            row,
-            studentId,
-            name,
-            email,
-            outcome: 'ALREADY_IN_CLASS',
-            message: 'Sinh viên đã ở trong lớp này',
-          });
-          errorCount++;
-          continue;
-        }
+      const knownAccountId =
+        existingByEmail?.accountId ?? ctx.accountByEmail.get(email)?.id;
+      if (knownAccountId && ctx.activeMemberAccountIds.has(knownAccountId)) {
+        items.push({
+          row,
+          studentId,
+          name,
+          email,
+          outcome: 'ALREADY_IN_CLASS',
+          message: 'Sinh viên đã ở trong lớp này',
+        });
+        errorCount++;
+        continue;
       }
 
       const account = ctx.accountByEmail.get(email);
@@ -815,9 +810,133 @@ export class ClassesService {
     classId: string,
     dto: AddClassMemberDto,
   ): Promise<AddClassMemberResponse> {
-    throw new NotImplementedException(
-      `TODO(SCRUM-252): ${user.id} thêm MSSV ${dto.studentId} vào lớp ${classId}`,
-    );
+    const classroom = await this.findOwned(user, classId);
+    this.assertNotArchived(classroom.archivedAt !== null);
+    const orgId = classroom.orgId;
+
+    const row: ImportStudentRow = {
+      studentId: dto.studentId.trim(),
+      name: dto.name.trim(),
+      email: dto.email.trim().toLowerCase(),
+    };
+    const ctx = await this.loadImportContext(orgId, classId, [row]);
+    const preview = this.validateStudents([row], ctx);
+    const item = preview.items[0];
+
+    if (item.outcome === 'DUPLICATE_STUDENT_ID_DIFF_EMAIL') {
+      throw new AppError(
+        'STUDENT_ID_CONFLICT',
+        item.message ?? 'MSSV xung đột với thông tin đã có trong tổ chức.',
+      );
+    }
+    if (item.outcome === 'ALREADY_IN_CLASS') {
+      throw new AppError(
+        'CLASS_MEMBER_EXISTS',
+        'Sinh viên đã ở trong lớp này.',
+      );
+    }
+    if (item.outcome !== 'VALID' && item.outcome !== 'EXISTING_ACCOUNT') {
+      throw new AppError(
+        'VALIDATION_FAILED',
+        item.message ?? 'Thông tin sinh viên chưa hợp lệ.',
+      );
+    }
+
+    const existingOrgMember = ctx.byEmail.get(item.email.toLowerCase());
+    const newMembers =
+      !existingOrgMember || existingOrgMember.status === 'DECLINED' ? 1 : 0;
+    await this.plans.assertCanCreate(orgId, 'member', newMembers);
+
+    const account = ctx.accountByEmail.get(item.email.toLowerCase());
+    let accountId = account?.id;
+    let token: string | null = null;
+    let tokenHash: string | null = null;
+    let accountCreated = false;
+
+    if (account && !account.activated) {
+      accountId = account.id;
+      token = newToken();
+      tokenHash = hashToken(token);
+    } else if (!accountId) {
+      if (!this.supabase?.isConfigured) {
+        throw new AppError(
+          'AUTH_NOT_CONFIGURED',
+          'Chưa cấu hình hệ thống xác thực để tạo tài khoản.',
+        );
+      }
+      try {
+        accountId = await this.supabase.createUser({
+          email: item.email,
+          name: item.name,
+          emailConfirmed: false,
+        });
+      } catch {
+        throw new AppError(
+          'AUTH_NOT_CONFIGURED',
+          'Không thể tạo tài khoản kích hoạt lúc này.',
+        );
+      }
+      token = newToken();
+      tokenHash = hashToken(token);
+      accountCreated = true;
+    }
+
+    const now = this.clock.now();
+    const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS);
+    const status: 'INACTIVE' | 'JOINED' = token ? 'INACTIVE' : 'JOINED';
+
+    const [{ orgMemberId }] = await this.repo.importStudentsToClassBatch([
+      {
+        orgId,
+        classId,
+        accountId,
+        studentId: item.studentId,
+        name: item.name,
+        email: item.email,
+        status,
+        invitedById: user.id,
+        at: now,
+        expiresAt,
+        activationTokenHash: tokenHash,
+      },
+    ]);
+
+    this.audit(user.id, 'class.learner_add', classId, orgId);
+    if (token) {
+      this.audit(user.id, 'org.invite', orgMemberId, orgId);
+      if (this.events) {
+        const event: InvitationCreatedEvent = {
+          memberId: orgMemberId,
+          orgId,
+          orgName: classroom.org.name,
+          email: item.email,
+          role: 'LEARNER',
+          accountId: null,
+          invitedByName: user.name,
+          activationToken: token,
+        };
+        this.events.emit(EVENTS.invitationCreated, event);
+      }
+    } else if (this.events) {
+      const event: ClassMemberAddedEvent = {
+        recipientIds: [accountId],
+        classId,
+        className: classroom.name,
+        orgName: classroom.org.name,
+        teacherName: user.name,
+      };
+      this.events.emit(EVENTS.classMemberAdded, event);
+    }
+
+    const member: ClassMemberView = {
+      accountId,
+      name: item.name,
+      email: item.email,
+      studentId: item.studentId,
+      status,
+      joinedAt: now.toISOString(),
+    };
+    return { member, accountCreated };
   }
 
   /** Gửi lại email kích hoạt cho 1 sinh viên (SCRUM-146). */
