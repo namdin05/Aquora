@@ -1444,6 +1444,19 @@ describe('ClassesService.addMember thêm một sinh viên (RB-56, RB-106)', () =
   it('sinh viên đang trong lớp thì CLASS_MEMBER_EXISTS', async () => {
     const { service, repo } = await setup();
     repo.findById.mockResolvedValue(classroom());
+    // Người còn trong lớp luôn còn dòng org_members (listMembers lọc theo membership trong tổ chức).
+    repo.findOrgMembersByEmails.mockResolvedValue([
+      {
+        id: 'om-1',
+        orgId: HCMUS,
+        name: dto.name,
+        email: dto.email,
+        studentId: dto.studentId,
+        accountId: 'acc-1',
+        status: 'JOINED',
+        activationTokenHash: null,
+      },
+    ]);
     repo.findAccountsByEmails.mockResolvedValue([
       {
         id: 'acc-1',
