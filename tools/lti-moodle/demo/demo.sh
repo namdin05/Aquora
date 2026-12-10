@@ -102,6 +102,10 @@ prepare_home() {
     git clone --depth 1 -b MOODLE_503_STABLE https://github.com/moodle/moodle.git "$HOME_DIR/moodle"
   fi
   [[ -f $HOME_DIR/moodle/config.php ]] || cp "$HOME_DIR/moodle-docker/config.docker-template.php" "$HOME_DIR/moodle/config.php"
+  # Mẫu của moodle-docker bật hiển thị gỡ lỗi: bảng thời gian, RAM, truy vấn ở chân trang và cảnh báo PHP trên trang.
+  # Tắt hiển thị để không lọt vào clip; lỗi vẫn ghi vào log của container.
+  perl -pi -e 's/^\$CFG->debugdisplay = 1;/\$CFG->debugdisplay = 0;/; s/^\$CFG->perfdebug = 15;/\$CFG->perfdebug = 7;/; s/^\$CFG->debugpageinfo = 1;/\$CFG->debugpageinfo = 0;/' \
+    "$HOME_DIR/moodle/config.php"
   if [[ ! -f $HOME_DIR/env.sh ]]; then
     cat >"$HOME_DIR/env.sh" <<EOF
 export MOODLE_DOCKER_WWWROOT=$HOME_DIR/moodle
@@ -171,7 +175,10 @@ start_api() {
   LTI_PRIVATE_KEY=$(cat "$HOME_DIR/aquora-lti-key.pem")
   export LTI_PRIVATE_KEY
   rm -f "$LTI_STATE_FILE"
-  (cd "$REPO" && nohup pnpm nx serve api --output-style=stream >"$LOG_DIR/api.log" 2>&1 & echo $! >"$HOME_DIR/api.pid")
+  # Chỉ nohup chạy nền (không kèm cd), đóng stdin, stdout: không giữ đầu ra của script, PID đúng tiến trình pnpm.
+  (cd "$REPO" || exit 1
+    nohup pnpm nx serve api --output-style=stream </dev/null >"$LOG_DIR/api.log" 2>&1 &
+    echo $! >"$HOME_DIR/api.pid")
   wait_http "http://localhost:$API_PORT/api/v1/health" 240 "API"
   wait_http "http://localhost:$API_PORT/api/v1/lti/jwks" 10 "JWKS của API"
 }
@@ -181,7 +188,9 @@ start_web() {
   (cd "$REPO" && pnpm nx build @aquora/web --skip-nx-cache --output-style=static >"$LOG_DIR/web-build.log" 2>&1) ||
     die "build web lỗi, xem $LOG_DIR/web-build.log"
   say "Web Next.js (cổng $WEB_PORT)"
-  (cd "$REPO" && nohup pnpm nx start @aquora/web --output-style=stream >"$LOG_DIR/web.log" 2>&1 & echo $! >"$HOME_DIR/web.pid")
+  (cd "$REPO" || exit 1
+    nohup pnpm nx start @aquora/web --output-style=stream </dev/null >"$LOG_DIR/web.log" 2>&1 &
+    echo $! >"$HOME_DIR/web.pid")
   wait_http "http://localhost:$WEB_PORT/" 60 "Web"
 }
 
