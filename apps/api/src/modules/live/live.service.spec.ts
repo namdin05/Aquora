@@ -2398,6 +2398,49 @@ describe('LiveService', () => {
       });
     });
 
+    it('revealsOutcome là nguồn duy nhất của cổng câu khoá: TEACHER theo isLocked, AUTO luôn false (RB-26, RB-39)', () => {
+      const me = participantRow();
+      const open = session({
+        status: 'RUNNING',
+        currentIndex: 0,
+        questionStartedAt: NOW,
+      });
+      const locked = session({
+        status: 'RUNNING',
+        currentIndex: 0,
+        questionStartedAt: LOCKED_AT,
+      });
+      const atDeadline = new Date(LOCKED_AT.getTime() + 30000);
+      expect(teacherAdvance.revealsOutcome(open, me, NOW)).toBe(false);
+      expect(teacherAdvance.revealsOutcome(locked, me, NOW)).toBe(true);
+      // Tại đúng mốc hết giờ: isLocked đã khoá nhận đáp án thì cũng đã báo đúng sai, không có khoảng hở.
+      expect(teacherAdvance.isLocked(locked, me, 0, atDeadline)).toBe(true);
+      expect(teacherAdvance.revealsOutcome(locked, me, atDeadline)).toBe(true);
+      expect(teacherAdvance.revealsOutcome(session(), me, NOW)).toBe(false);
+      expect(
+        teacherAdvance.revealsOutcome(
+          session({ ...locked, status: 'ENDED' }),
+          me,
+          NOW,
+        ),
+      ).toBe(false);
+      expect(
+        teacherAdvance.revealsOutcome(
+          locked,
+          participantRow({ kickedAt: NOW }),
+          NOW,
+        ),
+      ).toBe(false);
+      const auto = session({
+        advanceMode: 'AUTO',
+        status: 'RUNNING',
+        questions: twoQuestions(),
+      });
+      const autoMe = participantRow({ questionStartedAt: LOCKED_AT });
+      expect(autoAdvance.isLocked(auto, autoMe, 0, NOW)).toBe(true);
+      expect(autoAdvance.revealsOutcome(auto, autoMe, NOW)).toBe(false);
+    });
+
     it('phòng chờ, phiên đã kết thúc hay người bị loại: lastResult null', async () => {
       const waiting = await stateOf(session(), participantRow());
       const ended = await stateOf(

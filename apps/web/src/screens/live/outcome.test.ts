@@ -1,5 +1,9 @@
 import type { AnyQuestionForPlayer } from '@aquora/contracts';
-import { correctAnswerText } from './outcome';
+import {
+  OUTCOME_RETRY_LIMIT,
+  correctAnswerText,
+  nextRetryDelay,
+} from './outcome';
 
 const labels = { true: 'Đúng', false: 'Sai' };
 
@@ -68,5 +72,38 @@ describe('đáp án đúng trên máy người chơi khi câu khoá (AC-58)', ()
         labels,
       ),
     ).toBe('Ngăn xếp – LIFO; Hàng đợi – FIFO');
+  });
+});
+
+describe('gọi lại trạng thái tới khi máy chủ khoá câu (RB-26, AC-58)', () => {
+  const endsAt = '2026-11-07T08:00:30.000Z';
+  const at = (iso: string) => Date.parse(iso);
+
+  it('chờ tới mốc hết giờ theo giờ máy chủ cộng 300 ms đệm', () => {
+    expect(nextRetryDelay(at('2026-11-07T08:00:29.000Z'), endsAt, 0)).toBe(
+      1300,
+    );
+    expect(nextRetryDelay(at('2026-11-07T08:00:29.900Z'), endsAt, 1)).toBe(400);
+  });
+
+  it('kẹp trong khoảng 300 ms đến 3 giây', () => {
+    expect(nextRetryDelay(at('2026-11-07T08:00:30.500Z'), endsAt, 0)).toBe(300);
+    expect(nextRetryDelay(at('2026-11-07T08:00:00.000Z'), endsAt, 0)).toBe(
+      3000,
+    );
+  });
+
+  it('thôi gọi lại sau OUTCOME_RETRY_LIMIT lần hoặc khi giờ không hợp lệ', () => {
+    expect(
+      nextRetryDelay(
+        at('2026-11-07T08:00:29.000Z'),
+        endsAt,
+        OUTCOME_RETRY_LIMIT,
+      ),
+    ).toBeNull();
+    expect(
+      nextRetryDelay(at('2026-11-07T08:00:29.000Z'), 'không phải giờ', 0),
+    ).toBeNull();
+    expect(nextRetryDelay(Number.NaN, endsAt, 0)).toBeNull();
   });
 });
