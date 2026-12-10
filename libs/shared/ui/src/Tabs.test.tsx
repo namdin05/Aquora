@@ -69,6 +69,34 @@ describe('Tabs (React Aria)', () => {
     );
   });
 
+  it('aside nằm cùng hàng với dải tab; scroll bọc dải tab trong khung cuộn ngang', () => {
+    render(
+      <Tabs<'a' | 'b'>
+        label="Báo cáo"
+        value="a"
+        onChange={() => undefined}
+        tabs={[
+          { id: 'a', label: 'Tổng quan' },
+          { id: 'b', label: 'Từng câu' },
+        ]}
+        aside={<button type="button">Tải PDF</button>}
+        scroll
+      >
+        <p>Nội dung</p>
+      </Tabs>,
+    );
+    const list = screen.getByRole('tablist', { name: 'Báo cáo' });
+    const aside = screen.getByRole('button', { name: 'Tải PDF' });
+    const scroller = list.parentElement as HTMLElement;
+    expect(scroller.style.overflowX).toBe('auto');
+    // Khung cuộn và aside là anh em trong cùng hàng, hàng nằm trong gốc Tabs.
+    const row = scroller.parentElement as HTMLElement;
+    expect(row).toContainElement(aside);
+    expect(row.style.display).toBe('flex');
+    expect(row.parentElement).toHaveClass('tabs-root');
+    expect(screen.getByRole('tabpanel')).not.toContainElement(aside);
+  });
+
   it('bấm chuột chọn tab', async () => {
     const user = userEvent.setup();
     render(<HelpTabs />);

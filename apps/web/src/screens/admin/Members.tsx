@@ -478,14 +478,8 @@ export function MembersPage({ invite = false }: { invite?: boolean }) {
                         placement="bottom end"
                         offset={4}
                         width={230}
-                        className=""
-                        style={{
-                          padding: 6,
-                          background: 'var(--surface)',
-                          borderRadius: 'var(--radius-md)',
-                          boxShadow: 'var(--shadow-sm)',
-                          textAlign: 'left',
-                        }}
+                        // Menu dòng: không phủ lớp lên trang để bấm nút "…" của dòng khác vẫn ăn, trang không khoá cuộn.
+                        isNonModal
                         footer={
                           isLastAdmin(m) && (
                             <p

@@ -137,6 +137,95 @@ describe('Menu (React Aria)', () => {
     expect(screen.queryByRole('menu')).toBeNull();
   });
 
+  it('MenuButton có variant thì mang class .btn; title là chú thích khi rê chuột', () => {
+    render(
+      <AriaProvider>
+        <Menu
+          trigger={
+            <MenuButton variant="ghost" size="sm" title="Thao tác khác">
+              Thêm
+            </MenuButton>
+          }
+        >
+          <MenuItem>Đổi vai trò</MenuItem>
+        </Menu>
+      </AriaProvider>,
+    );
+    const trigger = screen.getByRole('button', { name: 'Thêm' });
+    expect(trigger).toHaveClass('btn', 'btn-ghost');
+    expect(trigger).toHaveAttribute('title', 'Thao tác khác');
+  });
+
+  it('header, footer vẽ trong bảng nổi ngoài menu; width="trigger" rộng bằng nút mở', async () => {
+    const user = userEvent.setup();
+    render(
+      <AriaProvider>
+        <Menu
+          width="trigger"
+          header={<p>ha@hcmus.edu.vn</p>}
+          footer={<p>Quản trị cuối cùng</p>}
+          trigger={<MenuButton aria-label="Tài khoản: Hà">Hà</MenuButton>}
+        >
+          <MenuItem>Cài đặt</MenuItem>
+        </Menu>
+      </AriaProvider>,
+    );
+    await user.click(screen.getByRole('button', { name: 'Tài khoản: Hà' }));
+    const menu = screen.getByRole('menu');
+    const panel = screen.getByRole('dialog');
+    expect(panel).toHaveClass('menu-panel');
+    expect(panel.style.width).toBe('var(--trigger-width)');
+    expect(panel).toHaveTextContent('ha@hcmus.edu.vn');
+    expect(panel).toHaveTextContent('Quản trị cuối cùng');
+    // Header, footer không phải mục menu.
+    expect(menu).not.toHaveTextContent('ha@hcmus.edu.vn');
+    expect(menu).not.toHaveTextContent('Quản trị cuối cùng');
+    expect(screen.getAllByRole('menuitem')).toHaveLength(1);
+  });
+
+  it('mặc định là modal: có lớp phủ; isNonModal thì không phủ, không khoá cuộn và bấm nút khác vẫn ăn', async () => {
+    const user = userEvent.setup();
+    const onOther = jest.fn();
+    function RowMenus({ nonModal }: { nonModal?: boolean }) {
+      return (
+        <AriaProvider>
+          <Menu
+            isNonModal={nonModal}
+            trigger={<MenuButton aria-label="Thao tác khác: Hà">…</MenuButton>}
+          >
+            <MenuItem>Đổi vai trò</MenuItem>
+          </Menu>
+          <button type="button" onClick={onOther}>
+            Thao tác khác: Minh
+          </button>
+        </AriaProvider>
+      );
+    }
+
+    const modal = render(<RowMenus />);
+    await user.click(screen.getByRole('button', { name: 'Thao tác khác: Hà' }));
+    expect(screen.getByRole('menu')).toBeVisible();
+    // Bảng modal của React Aria: lớp phủ trong suốt và khoá cuộn trang.
+    expect(screen.getByTestId('underlay')).toBeInTheDocument();
+    expect(document.documentElement.style.overflow).toBe('hidden');
+    await user.keyboard('{Escape}');
+    expect(document.documentElement.style.overflow).toBe('');
+    modal.unmount();
+
+    render(<RowMenus nonModal />);
+    await user.click(screen.getByRole('button', { name: 'Thao tác khác: Hà' }));
+    expect(screen.getByRole('menu')).toBeVisible();
+    expect(screen.queryByTestId('underlay')).toBeNull();
+    expect(document.documentElement.style.overflow).toBe('');
+
+    // Bấm nút của dòng khác: menu đóng và nút đó vẫn nhận lần bấm.
+    await user.click(
+      screen.getByRole('button', { name: 'Thao tác khác: Minh' }),
+    );
+    expect(onOther).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole('menu')).toBeNull();
+  });
+
   it('chuỗi dựng sẵn của React Aria theo ngôn ngữ đang chọn, không lọt tiếng Anh khi chọn tiếng Việt', async () => {
     const user = userEvent.setup();
     render(<AccountMenu />);

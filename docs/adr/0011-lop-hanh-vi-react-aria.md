@@ -28,7 +28,7 @@ Ràng buộc:
 
 - Thêm `react-aria-components` (Adobe, Apache-2.0) vào `package.json` gốc, ghim đúng phiên bản (1.22.1). Lên phiên bản thì chạy lại `pnpm nx test ui` (test kiểm cả chuỗi dựng sẵn, mục 3).
 - Thư viện không kèm CSS. Mỗi component đặt class của Aquora (`.tabs`, `.tab`, `.tab-active`, `.navitem`, `.menu-panel`…); trạng thái lấy qua render props (`isSelected`, `isOpen`) hoặc thuộc tính `data-*` của thư viện (`data-selected`, `data-focus-visible`, `data-disabled`). Viền focus vẫn là `:focus-visible` chung của `app.css`.
-- Màn hình chỉ import từ `@aquora/ui`, không import thẳng `react-aria-components` trong `apps/`. Trong `@aquora/ui` import theo đường dẫn con (`react-aria-components/Menu`, `react-aria-components/Tabs`) để bundle chỉ kéo component dùng tới.
+- Màn hình chỉ import từ `@aquora/ui`, không import thẳng `react-aria-components` trong `apps/`: luật `@nx/enforce-module-boundaries` ở `eslint.config.mjs` gốc cấm dự án gắn thẻ `type:app` (web, trang quản trị, mobile) import `react-aria-components` và mọi đường dẫn con. Trong `@aquora/ui` import theo đường dẫn con (`react-aria-components/Menu`, `react-aria-components/Tabs`) để bundle chỉ kéo component dùng tới.
 - Thứ tự đưa vào: Menu và Tabs (SCRUM-328); sau đó Select, ComboBox, Dialog, Table; kéo thả và chọn ngày khi màn cần (sắp câu hỏi, hạn bài).
 
 ### 2. Component đã dựng (SCRUM-328)
@@ -42,7 +42,7 @@ Ràng buộc:
 
 `Tabs` bắt buộc có nội dung: React Aria luôn gắn `aria-controls` của tab đang chọn vào `tabpanel`; không có `tabpanel` thì thuộc tính trỏ vào phần tử không tồn tại (axe `aria-valid-attr-value`). Vì vậy chỗ không có nội dung riêng chuyển sang `Segmented`.
 
-Bảng nổi của menu gắn vào cuối `body` (portal), là bảng modal của React Aria (`role="dialog"` bao menu): không bị thanh bên cắt, tự lật lên khi dưới không đủ chỗ, khoá cuộn trang khi mở và ẩn phần còn lại khỏi trình đọc màn hình.
+Bảng nổi của menu gắn vào cuối `body` (portal), là bảng modal của React Aria (`role="dialog"` bao menu): không bị thanh bên cắt, tự lật lên khi dưới không đủ chỗ, khoá cuộn trang khi mở và ẩn phần còn lại khỏi trình đọc màn hình. Menu dòng trong bảng (menu "…" ở Thành viên) truyền `isNonModal`: không phủ lớp lên trang, không khoá cuộn, để bấm nút "…" của dòng khác vẫn ăn ngay; menu tài khoản giữ modal. Mọi bảng nổi dùng một hình `.menu-panel` (web, trang quản trị, menu dòng), không chỗ nào thay bằng `.card` hay style riêng.
 
 ### 3. Ngôn ngữ và chuỗi dựng sẵn
 
@@ -57,7 +57,7 @@ Bảng nổi của menu gắn vào cuối `body` (portal), là bảng modal củ
 - Bundle tăng vì thư viện (số đo trước và sau ở mô tả PR của SCRUM-328). Chỉ import component dùng tới.
 - Phụ thuộc thêm một thư viện lớn, bảng chuỗi toàn cục là API dành cho `LocalizedStringProvider` chứ không phải API thường dùng; ghim phiên bản và để test chuỗi dựng sẵn bắt thay đổi khi nâng.
 - Bảng nổi nằm ngoài khung màn hình nên không thừa hưởng biến CSS đặt trên khung: dùng menu trong màn Sân khấu (`theme-stage`) thì truyền `className` có lớp theme cho bảng nổi.
-- Hình ảnh giữ nguyên, trừ vài chỗ nhỏ: mục menu bị khoá có con trỏ `not-allowed` và không đổi nền khi rê; mục trong menu tài khoản khi thanh bên thu gọn không còn bị canh giữa (bảng nổi không còn nằm trong `.teacher-side`); menu con canh mục đầu thẳng hàng với mục đang mở; khi menu mở, React Aria phủ một lớp trong suốt nên phần ngoài menu (cả nút mở) không đổi nền khi rê.
+- Hình ảnh giữ nguyên, trừ vài chỗ nhỏ: mục menu bị khoá có con trỏ `not-allowed` và không đổi nền khi rê; mục trong menu tài khoản khi thanh bên thu gọn không còn bị canh giữa (bảng nổi không còn nằm trong `.teacher-side`); menu con canh mục đầu thẳng hàng với mục đang mở; bảng nổi của menu tài khoản web và menu dòng ở Thành viên đổi sang `.menu-panel` (nền `surface-raised`, viền `border`, bóng mềm) thay cho `.card` và style chép tay; khi menu modal mở, React Aria phủ một lớp trong suốt nên phần ngoài menu (cả nút mở) không đổi nền khi rê (menu dòng `isNonModal` thì không).
 - Việc tiếp: `Dialog` (thay bẫy focus tự viết trong `Layout.tsx`), Select, ComboBox, Table; sau đó kéo thả và chọn ngày.
 
 ## Phương án đã cân nhắc

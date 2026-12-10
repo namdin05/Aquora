@@ -67,6 +67,11 @@ export function MenuButton({
  * tự lật lên trên khi dưới không đủ chỗ. Menu (và bảng nổi `role="dialog"` bao nó) lấy tên đọc từ nút mở
  * (`aria-labelledby`), nên nút mở phải có tên rõ (chữ hay `aria-label`).
  *
+ * Mặc định bảng nổi là modal của React Aria: phủ một lớp trong suốt lên trang, khoá cuộn trang và ẩn phần còn lại khỏi
+ * trình đọc màn hình (hợp với menu tài khoản). `isNonModal` bỏ lớp phủ và khoá cuộn: dùng cho menu dòng trong bảng
+ * (menu "…" ở Thành viên) để bấm nút của dòng khác không bị lớp phủ nuốt mất lần bấm và trang không bị khoá cuộn;
+ * menu vẫn đóng khi bấm ra ngoài.
+ *
  * Hình: mặc định `.menu-panel` (bảng nổi nền `surface-raised`); `className`, `style` thay cho bảng nổi khi màn có hình
  * riêng. `width="trigger"` rộng bằng nút mở.
  */
@@ -75,6 +80,7 @@ export function Menu({
   placement = 'bottom end',
   offset = 6,
   width,
+  isNonModal,
   className = 'menu-panel',
   style,
   header,
@@ -87,6 +93,8 @@ export function Menu({
   /** Khoảng cách từ nút mở tới bảng nổi (px). */
   offset?: number;
   width?: number | 'trigger';
+  /** Không phủ lớp lên trang, không khoá cuộn (menu dòng trong bảng). */
+  isNonModal?: boolean;
   className?: string;
   style?: React.CSSProperties;
   /** Nội dung không bấm được ở đầu bảng (email tài khoản). */
@@ -102,6 +110,7 @@ export function Menu({
       <Popover
         placement={placement}
         offset={offset}
+        isNonModal={isNonModal}
         className={className}
         style={{
           ...(width === 'trigger'

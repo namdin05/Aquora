@@ -128,12 +128,9 @@ export function AccountMenu({
       </MenuItem>
     </>
   );
-  // Bảng nổi giữ hình cũ: thẻ `.card`, đệm 8.
-  const panel = { className: 'card', style: { padding: 8 } };
   if (compact || rail)
     return (
       <Menu
-        {...panel}
         placement={compact ? 'bottom end' : 'top start'}
         offset={compact ? 8 : 16}
         width={260}
@@ -169,7 +166,6 @@ export function AccountMenu({
     );
   return (
     <Menu
-      {...panel}
       placement="top start"
       offset={8}
       width="trigger"
