@@ -12,8 +12,9 @@ import type { RosterStudent } from './paper-exams.repository';
 
 const EXAM_ID = '33333333-3333-4333-8333-333333333333';
 
-// Vẽ nhiều trang phiếu mất vài giây trên máy CI chạy song song nhiều bộ test (quá 5 giây mặc định của Jest).
-const PDF_RENDER_TIMEOUT_MS = 30_000;
+// Vẽ PDF nhiều trang mất vài giây; trên runner CI test nhận dạng ảnh (paper-exams.recognizer.spec.ts) chạy song song
+// chiếm CPU nên giới hạn mặc định 5 giây của Jest làm test này đỏ ngẫu nhiên.
+jest.setTimeout(30_000);
 
 describe('DefaultPaperExamPdfRenderer', () => {
   let renderer: DefaultPaperExamPdfRenderer;
@@ -121,36 +122,28 @@ describe('DefaultPaperExamPdfRenderer', () => {
       expect(Math.round(height)).toBe(842);
     });
 
-    it(
-      'in sẵn danh sách lớp: mỗi sinh viên một trang phiếu',
-      async () => {
-        const students: RosterStudent[] = [
-          { accountId: 'sv-1', name: 'Nguyễn Văn An', studentId: '20120001' },
-          { accountId: 'sv-2', name: 'Trần Thị Bình', studentId: '20120002' },
-          { accountId: 'sv-3', name: 'Lê Hoàng Cường', studentId: '20120003' },
-        ];
+    it('in sẵn danh sách lớp: mỗi sinh viên một trang phiếu', async () => {
+      const students: RosterStudent[] = [
+        { accountId: 'sv-1', name: 'Nguyễn Văn An', studentId: '20120001' },
+        { accountId: 'sv-2', name: 'Trần Thị Bình', studentId: '20120002' },
+        { accountId: 'sv-3', name: 'Lê Hoàng Cường', studentId: '20120003' },
+      ];
 
-        const buffer = await renderer.renderSheets(sampleInput, students);
+      const buffer = await renderer.renderSheets(sampleInput, students);
+      const doc = await PDFDocument.load(buffer);
+      expect(doc.getPageCount()).toBe(3);
+    });
+
+    it('vẽ được các bố cục Q20, Q40, Q60', async () => {
+      for (const layout of ['Q20', 'Q40', 'Q60'] as const) {
+        const buffer = await renderer.renderSheets(
+          { ...sampleInput, layout },
+          null,
+        );
         const doc = await PDFDocument.load(buffer);
-        expect(doc.getPageCount()).toBe(3);
-      },
-      PDF_RENDER_TIMEOUT_MS,
-    );
-
-    it(
-      'vẽ được các bố cục Q20, Q40, Q60',
-      async () => {
-        for (const layout of ['Q20', 'Q40', 'Q60'] as const) {
-          const buffer = await renderer.renderSheets(
-            { ...sampleInput, layout },
-            null,
-          );
-          const doc = await PDFDocument.load(buffer);
-          expect(doc.getPageCount()).toBe(1);
-        }
-      },
-      PDF_RENDER_TIMEOUT_MS,
-    );
+        expect(doc.getPageCount()).toBe(1);
+      }
+    });
 
     it('mã QR tạo ra có payload hợp lệ theo chuẩn Aquora', () => {
       const payloadBlank = `aquora:paper:1:${EXAM_ID}`;
