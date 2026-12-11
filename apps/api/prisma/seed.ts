@@ -11,7 +11,9 @@ import { PrismaClient } from '../src/generated/prisma/client';
 import type { OrgRole } from '../src/generated/prisma/client';
 import { LEGAL_TERMS_VERSION } from '@aquora/contracts';
 
-const SEED_PASSWORD = 'Aquora@2026';
+// Mật khẩu mặc định công khai trong repo, chỉ dùng cho máy dev và Postgres tạm. Seed lên staging thì đặt SEED_PASSWORD
+// trong môi trường bằng mật khẩu riêng (docs/staging.md). Người dùng đã có không bị đổi mật khẩu khi seed lại.
+const SEED_PASSWORD = process.env['SEED_PASSWORD'] || 'Aquora@2026';
 const DAY = 24 * 60 * 60 * 1000;
 
 const url = process.env['DIRECT_URL'] || process.env['DATABASE_URL'];
