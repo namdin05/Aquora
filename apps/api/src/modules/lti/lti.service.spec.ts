@@ -614,6 +614,13 @@ describe('verifyLaunch (bảng kiểm id_token, mục 2.4)', () => {
     await expectCode(service.verifyLaunch(await make(nonce), state));
   });
 
+  it('thiếu state hay id_token: 401 trước khi đọc công tắc (gọi thử khi tích hợp tắt không thành 503)', async () => {
+    const { service, repo } = makeService();
+    repo.flag = null;
+    await expectCode(service.handleLaunch('', ''));
+    await expectCode(service.handleLaunch('', 'state-bat-ky'));
+  });
+
   it('state dùng một lần: phát lại bị từ chối', async () => {
     const { service } = makeService();
     const { state, nonce } = await login(service);

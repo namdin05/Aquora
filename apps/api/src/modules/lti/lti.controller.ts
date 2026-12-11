@@ -14,7 +14,12 @@ import {
   type ArgumentsHost,
   type ExceptionFilter,
 } from '@nestjs/common';
-import { ApiExcludeEndpoint, ApiOperation, ApiTags } from '@nestjs/swagger';
+import {
+  ApiConsumes,
+  ApiExcludeEndpoint,
+  ApiOperation,
+  ApiTags,
+} from '@nestjs/swagger';
 import type { Request, Response } from 'express';
 import type {
   LtiDeepLinkInfo,
@@ -99,7 +104,11 @@ export class LtiController {
 
   @Public()
   @Post('launch')
-  @ApiExcludeEndpoint()
+  @ApiConsumes('application/x-www-form-urlencoded')
+  @ApiOperation({
+    summary:
+      'LMS gửi id_token (form POST); chuyển tới web /lti/launch#t=<vé>, lỗi trả trang HTML',
+  })
   @RateLimit('ltiLaunch')
   @UseFilters(LtiHtmlErrorFilter)
   @Redirect()

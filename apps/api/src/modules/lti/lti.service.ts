@@ -151,6 +151,9 @@ export function emailInDomains(email: string, domains: string[]): boolean {
  * - Bài đóng: gửi Score `grade10` (số câu đúng / số câu chấm × 10, làm tròn 2 chữ số) cho người học đã mở hoạt động có
  *   cột điểm; chấm lại sau khi đóng thì gửi lại cho người được tăng điểm. Lỗi chỉ ghi log và lưu mã trả về.
  */
+const EXPIRED_LAUNCH =
+  'Phiên mở từ LMS đã hết hạn hoặc đã dùng. Quay lại LMS và bấm vào hoạt động lần nữa.';
+
 @Injectable()
 export class LtiService {
   private readonly logger = new Logger(LtiService.name);
@@ -297,15 +300,14 @@ export class LtiService {
    * lần: xoá trước khi kiểm chữ ký, nên gửi lại cùng form (phát lại) luôn bị từ chối.
    */
   async verifyLaunch(idToken: string, state: string): Promise<LtiLaunch> {
-    const cfg = await this.ready();
-    const session = state ? await this.repo.takeSession('STATE', state) : null;
-    if (!session || session.expiresAt.getTime() < this.nowMs())
-      throw new AppError(
-        'UNAUTHENTICATED',
-        'Phiên mở từ LMS đã hết hạn hoặc đã dùng. Quay lại LMS và bấm vào hoạt động lần nữa.',
-      );
+    // Thiếu state hay id_token thì không phải lần mở từ LMS: từ chối trước khi đọc công tắc và khoá.
+    if (!state) throw new AppError('UNAUTHENTICATED', EXPIRED_LAUNCH);
     if (!idToken)
       throw new AppError('UNAUTHENTICATED', 'LMS không gửi id_token.');
+    const cfg = await this.ready();
+    const session = await this.repo.takeSession('STATE', state);
+    if (!session || session.expiresAt.getTime() < this.nowMs())
+      throw new AppError('UNAUTHENTICATED', EXPIRED_LAUNCH);
 
     // Nền tảng của state (ghi lúc login), không lấy theo iss trong token chưa kiểm.
     const platform = await this.platformById(session.platformId);
