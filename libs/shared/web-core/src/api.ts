@@ -13,7 +13,10 @@ import { common } from './i18n/messages/common';
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? 'http://localhost:3333/api/v1';
 
-const DEV_BYPASS = process.env.NEXT_PUBLIC_AUTH_DEV_BYPASS === 'true';
+// Chỉ có hiệu lực ngoài bản build production: lỡ chép .env dev lên máy chủ thật cũng không bật được chế độ bỏ qua đăng nhập.
+const DEV_BYPASS =
+  process.env.NODE_ENV !== 'production' &&
+  process.env.NEXT_PUBLIC_AUTH_DEV_BYPASS === 'true';
 const DEV_KEY = 'aq-dev-account';
 
 export class ApiError extends Error {

@@ -8,9 +8,11 @@
 const fixedId = (i: number) =>
   `0b000000-0000-4000-8000-${String(i).padStart(12, '0')}`;
 
-/** Mật khẩu seed cho đăng nhập nhanh; rỗng thì tắt. */
+/** Mật khẩu seed cho đăng nhập nhanh; rỗng thì tắt. Bản build production luôn tắt dù biến có được đặt. */
 export const DEV_LOGIN_PASSWORD =
-  process.env.NEXT_PUBLIC_DEV_LOGIN_PASSWORD ?? '';
+  process.env.NODE_ENV !== 'production'
+    ? (process.env.NEXT_PUBLIC_DEV_LOGIN_PASSWORD ?? '')
+    : '';
 
 export const DEV_ACCOUNTS = [
   {
