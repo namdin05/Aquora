@@ -101,7 +101,7 @@ describe('common/questions', () => {
     const input: AnyQuestionInput = {
       type: 'SINGLE_CHOICE',
       text: 'Câu hỏi có giải thích',
-      options: ['A', 'B'],
+      options: ['A', 'B', 'C', 'D'],
       correctIndex: 1,
       explanation: '  Vì đáp án B đúng.  ',
     };

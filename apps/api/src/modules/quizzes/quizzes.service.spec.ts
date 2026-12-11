@@ -31,6 +31,7 @@ import { QUIZ_COVER_IMAGE_STORE } from './quiz-cover.image-store';
 // Viết test cho từng quy tắc trước khi viết thân hàm; đổi it.todo thành it khi làm xong.
 
 const HA: AuthUser = {
+  kind: 'REGULAR',
   id: '11111111-1111-4111-8111-111111111111',
   email: 'ha.nt@hcmus.edu.vn',
   name: 'Nguyễn Thu Hà',
@@ -39,6 +40,7 @@ const HA: AuthUser = {
 };
 const OTHER: AuthUser = {
   ...HA,
+  kind: 'REGULAR',
   id: '22222222-2222-4222-8222-222222222222',
 };
 const NOW = new Date('2026-11-07T08:00:00.000Z');
@@ -78,6 +80,7 @@ const question = (
 });
 const ADMIN: AuthUser = {
   ...HA,
+  kind: 'ORG_ADMIN',
   memberships: [
     { orgId: '55555555-5555-4555-8555-555555555555', role: 'ADMIN' },
   ],
@@ -349,6 +352,7 @@ describe('QuizzesService', () => {
             text: '',
             options: ['', '', '', ''],
             correctIndex: null,
+            explanation: null,
           },
         ],
         publishedAt: null,
@@ -366,6 +370,7 @@ describe('QuizzesService', () => {
       );
       const admin: AuthUser = {
         ...HA,
+        kind: 'ORG_ADMIN',
         memberships: [
           { orgId: '55555555-5555-4555-8555-555555555555', role: 'ADMIN' },
         ],
@@ -1173,6 +1178,7 @@ describe('QuizzesService', () => {
             text: 'Độ phức tạp tìm kiếm trên cây AVL?',
             options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
             correctIndex: 1,
+            explanation: null,
           },
         ],
       });
@@ -1294,6 +1300,7 @@ describe('QuizzesService', () => {
             text: 'Độ phức tạp tìm kiếm trên cây AVL?',
             options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
             correctIndex: 1,
+            explanation: null,
           },
           {
             type: 'SINGLE_CHOICE',
@@ -1301,6 +1308,7 @@ describe('QuizzesService', () => {
             text: 'Tính chất nút gốc của cây đỏ-đen?',
             options: ['Luôn đỏ', 'Tùy chiều cao', 'Không có màu', 'Luôn đen'],
             correctIndex: 3,
+            explanation: null,
           },
         ],
       });
@@ -1325,6 +1333,7 @@ describe('QuizzesService', () => {
             text: 'Độ phức tạp tìm kiếm trên cây AVL?',
             options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
             correctIndex: 1,
+            explanation: null,
           },
           {
             id: '77777777-7777-4777-8777-777777777772',
@@ -1332,6 +1341,7 @@ describe('QuizzesService', () => {
             text: 'Tính chất nút gốc của cây đỏ-đen?',
             options: ['Luôn đỏ', 'Tùy chiều cao', 'Không có màu', 'Luôn đen'],
             correctIndex: 3,
+            explanation: null,
           },
         ],
         moderation: null,
@@ -1527,6 +1537,7 @@ describe('QuizzesService', () => {
               text: 'Độ phức tạp tìm kiếm trên cây AVL?',
               options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
               correctIndex: 1,
+              explanation: null,
             },
           ],
         },
@@ -2238,6 +2249,7 @@ describe('QuizzesPrismaRepository.applyRevision', () => {
           text: 'Độ phức tạp tìm kiếm trên cây AVL?',
           options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
           correctIndex: 1,
+          explanation: null,
         },
         {
           quizId: quiz().id,
@@ -2247,6 +2259,7 @@ describe('QuizzesPrismaRepository.applyRevision', () => {
           text: 'Câu thứ hai',
           options: ['O(1)', 'O(log n)', 'O(n)', 'O(n²)'],
           correctIndex: 3,
+          explanation: null,
         },
       ],
     });

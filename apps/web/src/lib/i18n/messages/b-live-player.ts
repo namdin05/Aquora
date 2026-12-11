@@ -125,6 +125,14 @@ export const bLivePlayer = defineMessages(
       questionLine: 'Câu {n} · {text}',
       explanation: 'Giải thích: {text}',
     },
+    outcome: {
+      correct: 'Đúng',
+      wrong: 'Sai',
+      recorded: 'Đã ghi nhận câu trả lời',
+      notAnswered: 'Bạn chưa trả lời câu này.',
+      correctAnswer: 'Đáp án đúng: {answer}',
+      waitNext: 'Chờ giáo viên chuyển câu tiếp theo…',
+    },
     avatar: {
       catalogFailed: 'Không tải được danh mục nhân vật.',
       loadFailed: 'Chưa tải được danh sách nhân vật. Hãy thử lại.',
@@ -277,6 +285,14 @@ export const bLivePlayer = defineMessages(
       review: 'Review answer explanations',
       questionLine: 'Question {n} · {text}',
       explanation: 'Explanation: {text}',
+    },
+    outcome: {
+      correct: 'Correct',
+      wrong: 'Incorrect',
+      recorded: 'Answer recorded',
+      notAnswered: "You didn't answer this question.",
+      correctAnswer: 'Correct answer: {answer}',
+      waitNext: 'Waiting for your teacher to move on…',
     },
     avatar: {
       catalogFailed: "Couldn't load the character catalog.",

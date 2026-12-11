@@ -211,34 +211,24 @@ function Seating({ initial }: { initial: ExamSeatingDetail }) {
             })}
           </Notice>
         )}
-        <div
-          style={{
-            display: 'flex',
-            gap: 8,
-            flexWrap: 'wrap',
-            alignItems: 'center',
-          }}
-        >
-          <Tabs
-            label={t('seating.tabsLabel')}
-            value={tab}
-            onChange={setTab}
-            tabs={[
-              { id: 'seats', label: t('seating.tabSeats') },
-              { id: 'proctor', label: t('seating.tabProctor') },
-              { id: 'people', label: t('seating.tabPeople') },
-              ...(s.paperExamId
-                ? [
-                    {
-                      id: 'reconcile' as const,
-                      label: t('seating.tabReconcile'),
-                    },
-                  ]
-                : []),
-            ]}
-          />
-          <span style={{ flex: 1 }} />
-          {(
+        <Tabs
+          label={t('seating.tabsLabel')}
+          value={tab}
+          onChange={setTab}
+          tabs={[
+            { id: 'seats', label: t('seating.tabSeats') },
+            { id: 'proctor', label: t('seating.tabProctor') },
+            { id: 'people', label: t('seating.tabPeople') },
+            ...(s.paperExamId
+              ? [
+                  {
+                    id: 'reconcile' as const,
+                    label: t('seating.tabReconcile'),
+                  },
+                ]
+              : []),
+          ]}
+          aside={(
             [
               ['seat-list', 'seating.pdfSeatList'],
               ['sign-sheet', 'seating.pdfSignSheet'],
@@ -259,17 +249,18 @@ function Seating({ initial }: { initial: ExamSeatingDetail }) {
               {t(label)}
             </Button>
           ))}
-        </div>
-        {tab === 'seats' && (
-          <SeatsTab s={s} open={open} busy={busy} run={run} />
-        )}
-        {tab === 'proctor' && (
-          <ProctorTab s={s} open={open} busy={busy} run={run} />
-        )}
-        {tab === 'people' && (
-          <PeopleTab s={s} open={open} busy={busy} run={run} />
-        )}
-        {tab === 'reconcile' && <ReconcileTab seatingId={s.id} />}
+        >
+          {tab === 'seats' && (
+            <SeatsTab s={s} open={open} busy={busy} run={run} />
+          )}
+          {tab === 'proctor' && (
+            <ProctorTab s={s} open={open} busy={busy} run={run} />
+          )}
+          {tab === 'people' && (
+            <PeopleTab s={s} open={open} busy={busy} run={run} />
+          )}
+          {tab === 'reconcile' && <ReconcileTab seatingId={s.id} />}
+        </Tabs>
       </div>
     </TeacherShell>
   );
@@ -469,6 +460,7 @@ function SeatsTab({
           }))}
         />
         <Button
+          variant="secondary"
           icon={Shuffle}
           disabled={!open || busy}
           onClick={() =>
@@ -513,7 +505,8 @@ function SeatsTab({
               <Button
                 key={p.accountId}
                 size="sm"
-                variant={selected === p.accountId ? 'purple' : 'secondary'}
+                variant="soft"
+                aria-pressed={selected === p.accountId}
                 onClick={() =>
                   setSelected(selected === p.accountId ? null : p.accountId)
                 }
@@ -644,21 +637,24 @@ function ProctorTab({
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <Button
                       size="sm"
-                      variant="success"
+                      variant="soft"
+                      aria-pressed={person.attendance === 'PRESENT'}
                       onClick={() => mark('PRESENT')}
                     >
                       {t('attendance.PRESENT')}
                     </Button>
                     <Button
                       size="sm"
-                      variant="secondary"
+                      variant="soft"
+                      aria-pressed={person.attendance === 'LATE'}
                       onClick={() => mark('LATE')}
                     >
                       {t('attendance.LATE')}
                     </Button>
                     <Button
                       size="sm"
-                      variant="danger"
+                      variant="soft"
+                      aria-pressed={person.attendance === 'ABSENT'}
                       onClick={() => mark('ABSENT')}
                     >
                       {t('attendance.ABSENT')}
@@ -702,6 +698,7 @@ function ProctorTab({
                 }))}
               />
               <Button
+                variant="secondary"
                 disabled={busy || !behavior.trim()}
                 onClick={() => {
                   void run(
@@ -766,6 +763,7 @@ function ProctorTab({
           <div>
             <Button
               size="sm"
+              variant="secondary"
               onClick={() =>
                 void run(
                   () => updateSeating(s.id, { note }),
