@@ -1,5 +1,6 @@
 import type {
   AnswerValue,
+  AntiCheatSettings,
   AnyQuestionSnapshot,
   AttemptCloseReason,
   AttemptStatus,
@@ -91,6 +92,7 @@ export interface NewAssignment {
   questions: AnyQuestionSnapshot[];
   /** Danh sách được giao chốt lúc giao; rỗng khi giao bằng link. */
   recipients: RecipientData[];
+  antiCheat: AntiCheatSettings | null;
   openedAt: Date;
 }
 
