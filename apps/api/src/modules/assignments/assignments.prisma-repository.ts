@@ -83,6 +83,7 @@ export class AssignmentsPrismaRepository implements AssignmentsRepository {
         classId: data.classId,
         title: data.title,
         questions: data.questions as unknown as Prisma.InputJsonValue,
+        timeLimitMinutes: data.timeLimitMinutes,
         openedAt: data.openedAt,
         recipients: {
           createMany: { data: data.recipients },
@@ -268,6 +269,7 @@ export class AssignmentsPrismaRepository implements AssignmentsRepository {
             assignmentId: data.assignmentId,
             accountId: data.accountId,
             startedAt: data.startedAt,
+            deadlineAt: data.deadlineAt,
           },
           include: { answers: true },
         });
@@ -445,9 +447,50 @@ export class AssignmentsPrismaRepository implements AssignmentsRepository {
     attemptId: string,
     at: Date,
   ): Promise<AttemptWithAssignment | null> {
-    throw new NotImplementedException(
-      `TODO(SCRUM-280): attempt.updateMany lượt ${attemptId} IN_PROGRESS, deadlineAt ≤ ${at.toISOString()} → AUTO_CLOSED, TIME_UP, rồi đọc lại`,
-    );
+    return this.prisma.db.$transaction(async (tx) => {
+      // Khoá cùng dòng bài giao với save/submit/close để hết hạn không vượt qua một thao tác đồng thời.
+      if (!(await this.lockAssignmentForAttempt(tx, attemptId))) return null;
+      const attempt = await tx.attempt.findUnique({
+        where: { id: attemptId },
+        select: {
+          status: true,
+          deadlineAt: true,
+          assignment: { select: { status: true } },
+        },
+      });
+      if (
+        !attempt ||
+        attempt.status !== 'IN_PROGRESS' ||
+        attempt.assignment.status !== 'OPEN' ||
+        !attempt.deadlineAt ||
+        attempt.deadlineAt > at
+      )
+        return null;
+      const updated = await tx.attempt.updateMany({
+        where: {
+          id: attemptId,
+          status: 'IN_PROGRESS',
+          deadlineAt: { lte: at },
+          assignment: { status: 'OPEN' },
+        },
+        data: {
+          status: 'AUTO_CLOSED',
+          closeReason: 'TIME_UP',
+          closedAt: attempt.deadlineAt,
+          version: { increment: 1 },
+        },
+      });
+      if (updated.count === 0) return null;
+      return tx.attempt.findUnique({
+        where: { id: attemptId },
+        include: {
+          answers: true,
+          assignment: {
+            include: { classroom: { select: { name: true, orgId: true } } },
+          },
+        },
+      });
+    });
   }
 
   recordViolation(

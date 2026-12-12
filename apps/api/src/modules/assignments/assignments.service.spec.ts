@@ -2566,18 +2566,90 @@ describe('SCRUM-282: choice theo số lựa chọn của câu, không cố đị
 });
 
 describe('Giới hạn thời gian bài tự làm (RB-109)', () => {
-  it.todo('giao bài với timeLimitMinutes 10 thì bài lưu 10; bỏ trống thì null');
+  const DEADLINE = new Date(NOW.getTime() + 10 * 60_000);
+  const timedAssignment = {
+    id: 'assignment',
+    ownerId: HA.id,
+    quizId: 'quiz',
+    classId: null,
+    title: 'Bài có giờ',
+    questions: SNAPSHOT as unknown as Prisma.JsonValue,
+    status: 'OPEN' as const,
+    openedAt: NOW,
+    closedAt: null,
+    timeLimitMinutes: 10,
+    classroom: null,
+  };
+
+  it('giao bài với timeLimitMinutes 10 thì bài lưu 10', async () => {
+    const { service, repo } = await setup();
+    repo.findQuizForSnapshot.mockResolvedValue({
+      id: 'quiz', ownerId: HA.id, title: 'Bài có giờ', status: 'PUBLISHED', questions: [],
+    } as never);
+    repo.create.mockResolvedValue({
+      ...timedAssignment, recipients: [], attempts: [], classroom: null,
+    } as never);
+    await service.create(HA, { quizId: 'quiz', classId: null, timeLimitMinutes: 10 });
+    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ timeLimitMinutes: 10 }));
+  });
   it.todo(
     'timeLimitMinutes ngoài 1 đến 300 hay không nguyên thì VALIDATION_FAILED',
   );
-  it.todo('bắt đầu lượt của bài 10 phút thì deadlineAt = startedAt + 10 phút');
-  it.todo(
-    'bài không giới hạn thì deadlineAt null, AttemptView không có đếm ngược',
-  );
-  it.todo('AttemptView trả deadlineAt và serverTime theo giờ máy chủ');
-  it.todo(
-    'lưu đáp án sau deadlineAt thì chốt AUTO_CLOSED, closeReason TIME_UP và trả ATTEMPT_TIME_UP',
-  );
+  it('bắt đầu lượt của bài 10 phút thì deadlineAt = startedAt + 10 phút', async () => {
+    const { service, repo } = await setup();
+    repo.findById.mockResolvedValue(timedAssignment as never);
+    repo.findRecipient.mockResolvedValue({} as never);
+    repo.findAttemptOf.mockResolvedValue(null);
+    repo.startAttempt.mockResolvedValue({
+      id: 'attempt', assignmentId: 'assignment', accountId: MINH.id,
+      status: 'IN_PROGRESS', currentIndex: 0, version: 1, startedAt: NOW,
+      deadlineAt: DEADLINE, submittedAt: null, closedAt: null, closeReason: null,
+      answers: [],
+    } as never);
+    const view = await service.startAttempt(MINH, 'assignment');
+    expect(repo.startAttempt).toHaveBeenCalledWith(expect.objectContaining({
+      startedAt: NOW, deadlineAt: DEADLINE,
+    }));
+    expect(view).toMatchObject({ deadlineAt: DEADLINE.toISOString(), serverTime: NOW.toISOString() });
+  });
+
+  it('AttemptView trả deadlineAt và serverTime theo giờ máy chủ', async () => {
+    const { service, repo } = await setup();
+    repo.findAttemptById.mockResolvedValue({
+      id: 'attempt', assignmentId: 'assignment', accountId: MINH.id,
+      status: 'IN_PROGRESS', currentIndex: 0, version: 1, startedAt: NOW,
+      deadlineAt: DEADLINE, submittedAt: null, closedAt: null, closeReason: null,
+      answers: [], assignment: timedAssignment,
+    } as never);
+    await expect(service.getAttempt(MINH, 'attempt')).resolves.toMatchObject({
+      deadlineAt: DEADLINE.toISOString(), serverTime: NOW.toISOString(),
+    });
+  });
+
+  it('lưu đáp án sau deadlineAt thì chốt và trả ATTEMPT_TIME_UP', async () => {
+    const { service, repo } = await setup();
+    const expired = {
+      ...timedAssignment,
+      status: 'OPEN' as const,
+    };
+    repo.findAttemptById.mockResolvedValue({
+      id: 'attempt', assignmentId: 'assignment', accountId: MINH.id,
+      status: 'IN_PROGRESS', currentIndex: 0, version: 1, startedAt: NOW,
+      deadlineAt: new Date(NOW.getTime() - 1), submittedAt: null, closedAt: null,
+      closeReason: null, answers: [], assignment: expired,
+    } as never);
+    repo.closeAttemptIfExpired.mockResolvedValue({
+      id: 'attempt', assignmentId: 'assignment', accountId: MINH.id,
+      status: 'AUTO_CLOSED', currentIndex: 0, version: 2, startedAt: NOW,
+      deadlineAt: new Date(NOW.getTime() - 1), submittedAt: null,
+      closedAt: new Date(NOW.getTime() - 1), closeReason: 'TIME_UP', answers: [],
+      assignment: { ...expired, status: 'OPEN' },
+    } as never);
+    await expect(service.saveAnswer(MINH, 'attempt', 0, { choice: 0, version: 1 }))
+      .rejects.toMatchObject({ code: 'ATTEMPT_TIME_UP' });
+    expect(repo.closeAttemptIfExpired).toHaveBeenCalledWith('attempt', NOW);
+    expect(repo.saveAnswerIfVersion).not.toHaveBeenCalled();
+  });
   it.todo(
     'lượt hết giờ được chốt khi người học mở lại lượt, giữ các câu đã lưu',
   );
