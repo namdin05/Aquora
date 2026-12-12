@@ -434,41 +434,104 @@
   }
 }
 
-/* Trang đăng nhập, đăng ký trên desktop: tấm minh hoạ lớp học (khối xanh biển) bên trái thẻ. */
+/*
+ * Đăng nhập, đăng ký trên desktop (Frame.tsx, prop `art`; C-02, C-04 web, chốt 12/12/2026): chia đôi toàn màn, không
+ * có thanh đầu trang. Trái 50% là khối xanh biển có minh hoạ lớp học, cao bằng màn và đứng yên khi cột phải cuộn.
+ * Phải 50% là form trên nền trắng, không bọc thẻ, cột rộng tối đa 400px ở giữa; logo ở đầu form dẫn về Trang vào,
+ * liên kết điều khoản ở đáy cột. Dưới 1024px `Frame` dùng khung mobile, khối này không hiện.
+ * Tương phản trên #0B5471: trắng 8,3:1; --sea-foam 6,1:1.
+ */
 @layer components {
   .auth-split {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 440px);
-    gap: 24px;
-    align-items: start;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    min-height: 100vh;
+    min-height: 100dvh;
   }
   .auth-art {
+    position: sticky;
+    top: 0;
+    align-self: start;
+    height: 100vh;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
-    gap: 10px;
-    padding: 36px 32px 28px;
-    border-radius: var(--radius-2xl);
+    gap: 14px;
+    padding: 72px 64px 56px;
     background: var(--sea-deep);
     color: #ffffff;
     overflow: hidden;
-    position: sticky;
-    top: 88px;
-  }
-  .auth-art .ill {
-    margin-top: 20px;
-    align-self: center;
   }
   .auth-art-title {
     font-family: var(--font);
-    font-size: 30px;
-    line-height: 36px;
+    font-size: 40px;
+    line-height: 48px;
     font-weight: 700;
     letter-spacing: -0.02em;
     max-width: 22ch;
+    color: #ffffff;
   }
   .auth-art-text {
+    font-size: 17px;
+    line-height: 26px;
     color: var(--sea-foam);
-    max-width: 40ch;
+    max-width: 36ch;
+  }
+  /* Màn thấp thì hình co lại theo chiều cao còn lại thay vì bị cắt ở đáy */
+  .auth-art .ill {
+    margin-top: auto;
+    align-self: center;
+    width: 100%;
+    max-width: 560px;
+    height: auto;
+    min-height: 0;
+  }
+  .auth-pane {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    min-height: 100vh;
+    min-height: 100dvh;
+    padding: 48px 48px 20px;
+  }
+  .auth-form {
+    flex: 1 0 auto;
+    width: 100%;
+    max-width: 400px;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    gap: 16px;
+    padding: 24px 0;
+  }
+  .auth-form .auth-brand {
+    align-self: flex-start;
+    padding: 0 0 8px !important;
+  }
+  .auth-form h1 {
+    font-family: var(--font);
+    font-size: 28px;
+    line-height: 34px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+  }
+  .auth-alt {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    text-align: center;
+  }
+  .auth-foot {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px 20px;
+    padding-top: 20px;
+    font-size: 13px;
+    line-height: 18px;
+  }
+  .auth-foot a {
+    color: var(--text-muted);
   }
   @media (max-width: 1023px) {
     .auth-split {
@@ -477,6 +540,113 @@
     .auth-art {
       display: none;
     }
+  }
+}
+
+/*
+ * Nút Tiếp tục với Google, Microsoft ở đầu đăng nhập, đăng ký (AuthPages.tsx `SsoButtons`, chốt 12/12/2026, cả desktop
+ * và mobile): hai nút phẳng rộng hết cột, cao 44, chữ 14 đậm 600, icon 18 cách chữ 10; dưới là vạch "hoặc dùng email"
+ * chữ 13/19 `text-muted`, hai bên kẻ 1px màu kẻ dòng (`--muted`, #EFE8DC ở chế độ Sáng).
+ */
+@layer components {
+  .auth-sso {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .aq .auth-sso .btn {
+    height: 44px;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .auth-or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--text-muted);
+  }
+  .auth-or::before,
+  .auth-or::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--muted);
+  }
+}
+
+/*
+ * Vào trang đăng nhập, đăng ký (Frame.tsx, chốt 12/12/2026, canvas bản 161). `auth-in` chỉ có trong một giây đầu sau khi
+ * trang mở, nên re-render (lỗi, đang gửi) không chạy lại chuyển động.
+ * - Desktop: khối xanh buông xuống như rèm từ mép trên (560ms), tiêu đề, dòng phụ, hình lớp học lần lượt trượt xuống.
+ *   Mở từ liên kết đổi qua lại đăng nhập ↔ đăng ký thì khối xanh đứng yên (`auth-art-still`), chỉ cột form chạy lại.
+ * - Cột form (`auth-seq`; mobile là phần giữa đầu trang và thanh nút đáy): từng khối trượt xuống 12px và hiện dần theo
+ *   thứ tự logo, tiêu đề, cụm Google + Microsoft, vạch "hoặc dùng email", từng ô nhập, CAPTCHA, nút chính, các dòng
+ *   dưới; trễ từ 120ms, mỗi khối thêm 40ms, tối đa 440ms (khối thứ tám trở đi và các khối sau form).
+ * Chỉ đổi opacity, transform, clip-path nên ô nhập bấm được ngay cả khi chưa chạy xong. Giảm chuyển động: không chạy.
+ */
+@keyframes authCurtain {
+  from {
+    clip-path: inset(0 0 100% 0);
+  }
+  to {
+    clip-path: inset(0);
+  }
+}
+@keyframes authDrop {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .auth-in .auth-art:not(.auth-art-still) {
+    animation: authCurtain 560ms cubic-bezier(0.16, 1, 0.3, 1) both;
+  }
+  .auth-in .auth-art:not(.auth-art-still) > *,
+  .auth-in .auth-seq > :not(form),
+  .auth-in .auth-seq > form > * {
+    animation: authDrop 420ms cubic-bezier(0.16, 1, 0.3, 1) 440ms both;
+  }
+  .auth-in .auth-art > :nth-child(1) {
+    animation-delay: 200ms;
+  }
+  .auth-in .auth-art > :nth-child(2) {
+    animation-delay: 260ms;
+  }
+  .auth-in .auth-art > :nth-child(3) {
+    animation-delay: 340ms;
+  }
+  /* Logo là khối đầu của cột; các dòng trong form nối tiếp từ 160ms */
+  .auth-in .auth-seq > :first-child {
+    animation-delay: 120ms;
+  }
+  .auth-in .auth-seq > form > :nth-child(1) {
+    animation-delay: 160ms;
+  }
+  .auth-in .auth-seq > form > :nth-child(2) {
+    animation-delay: 200ms;
+  }
+  .auth-in .auth-seq > form > :nth-child(3) {
+    animation-delay: 240ms;
+  }
+  .auth-in .auth-seq > form > :nth-child(4) {
+    animation-delay: 280ms;
+  }
+  .auth-in .auth-seq > form > :nth-child(5) {
+    animation-delay: 320ms;
+  }
+  .auth-in .auth-seq > form > :nth-child(6) {
+    animation-delay: 360ms;
+  }
+  .auth-in .auth-seq > form > :nth-child(7) {
+    animation-delay: 400ms;
   }
 }
 
