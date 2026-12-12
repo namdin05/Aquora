@@ -271,7 +271,13 @@ Tám dạng câu (BRD RB-02a đến RB-02h), vẽ ở page "Dạng câu hỏi" (
 
 ## 7. Chuyển động
 
-Chỉ phản hồi hành động: hover nhấc 1px; nhấn lún 4px (100ms); chọn đáp án ở live → các ô còn lại mờ dần 160ms; chuyển câu mờ dần 200ms; 5 giây cuối timer nhịp nhẹ 1 lần/giây; màn chờ tải giọt nước rơi và sóng lan (1,6 giây). Không confetti, không hạt bay. Tôn trọng `prefers-reduced-motion`: tắt nhấc, lún, nhịp timer, giọt rơi và hoạt ảnh nhân vật; âm thanh màn chiếu cũng mặc định tắt (§3e).
+Chỉ phản hồi hành động: hover nhấc 1px; nhấn lún 4px (100ms); chọn đáp án ở live → các ô còn lại mờ dần 160ms; chuyển câu mờ dần 200ms; 5 giây cuối timer nhịp nhẹ 1 lần/giây; màn chờ tải giọt nước rơi và sóng lan (1,6 giây). Không confetti, không hạt bay. Tôn trọng `prefers-reduced-motion`: tắt nhấc, lún, nhịp timer, giọt rơi, hoạt ảnh nhân vật và chuyển động vào trang đăng nhập, đăng ký; âm thanh màn chiếu cũng mặc định tắt (§3e).
+
+Ngoại lệ duy nhất không gắn với một hành động là lúc **vào trang đăng nhập, đăng ký** (chốt 12/12/2026), easing `cubic-bezier(.16, 1, .3, 1)`:
+
+- Desktop: khối xanh buông xuống như rèm từ mép trên (`clip-path`, 560ms); tiêu đề, dòng phụ, hình lớp học trượt xuống, trễ 200, 260, 340ms.
+- Cột form (mobile: phần giữa đầu trang và thanh nút đáy): từng khối trượt xuống 12px và hiện dần 420ms theo thứ tự logo, tiêu đề, cụm Google + Microsoft, vạch "hoặc dùng email", từng ô nhập, CAPTCHA, nút chính, các dòng dưới; trễ từ 120ms, mỗi khối thêm 40ms, tối đa 440ms.
+- Đổi qua lại đăng nhập ↔ đăng ký bằng liên kết cuối form thì khối xanh đứng yên, chỉ cột form chạy lại. Chỉ chạy một lần khi vào trang (lỗi, đang gửi không chạy lại); ô nhập bấm được ngay cả khi chưa chạy xong.
 
 ## 8. Giọng văn
 

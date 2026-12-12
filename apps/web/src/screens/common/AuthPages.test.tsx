@@ -86,6 +86,7 @@ jest.mock('@aquora/ui/turnstile', () => ({
 
 // Khung trang đo màn hình và dựng bố cục (Frame.test.tsx kiểm riêng); test chỉ cần nội dung bên trong.
 jest.mock('./Frame', () => ({
+  keepAuthArt: jest.fn(),
   Frame: ({
     children,
     footer,

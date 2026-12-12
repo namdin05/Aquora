@@ -1,5 +1,6 @@
 'use client';
 
+import { useEffect, useState } from 'react';
 import { Link } from '@aquora/web-core/router';
 import { useIsMobile } from '../../lib/useIsMobile';
 import { P } from '../../routes';
@@ -10,10 +11,51 @@ import { aShell } from '@aquora/web-core/i18n/messages/a-shell';
 import { gPrivacy } from '../../lib/i18n/messages/g-privacy';
 import { gHelp } from '../../lib/i18n/messages/g-help';
 
+/** Bấm đổi qua lại đăng nhập ↔ đăng ký xong thì trang mới mở trong khoảng này giữ khối xanh đứng yên. */
+const AUTH_SWITCH_MS = 3000;
+/**
+ * Chuyển động vào trang dài nhất 860ms (trễ 440 + trượt 420; khối xanh 560). Qua mốc này bỏ class `auth-in`, để khối
+ * hiện sau (thông báo lỗi, đang gửi, CAPTCHA tải chậm) không trượt lại.
+ */
+const AUTH_ENTER_MS = 1000;
+
+/**
+ * true sau khi người dùng bấm liên kết cuối form để đổi qua lại đăng nhập ↔ đăng ký (`keepAuthArt`), trong
+ * `AUTH_SWITCH_MS`. Biến của module nên tải lại trang thì về false: khối xanh buông xuống lại.
+ */
+let keepArt = false;
+let keepArtTimer: ReturnType<typeof setTimeout> | undefined;
+
+/**
+ * Gắn vào `onClick` của liên kết đổi qua lại đăng nhập ↔ đăng ký: trang mới giữ khối xanh đứng yên, chỉ cột form chạy
+ * lại. Bấm kèm phím bổ trợ (mở tab mới) thì bỏ qua.
+ */
+export function keepAuthArt(e: React.MouseEvent) {
+  if (e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey)
+    return;
+  keepArt = true;
+  clearTimeout(keepArtTimer);
+  keepArtTimer = setTimeout(() => {
+    keepArt = false;
+  }, AUTH_SWITCH_MS);
+}
+
+/** true trong lúc chạy chuyển động vào trang; sau đó false để re-render không chạy lại chuyển động. */
+function useEntering() {
+  const [entering, setEntering] = useState(true);
+  useEffect(() => {
+    const id = setTimeout(() => setEntering(false), AUTH_ENTER_MS);
+    return () => clearTimeout(id);
+  }, []);
+  return entering;
+}
+
 /**
  * Khung cho trang chung một cột (đăng ký, đăng nhập, lỗi…): mobile theo artboard 360
  * (thanh tiêu đề 52 + nội dung + hành động đáy), desktop là thẻ ở giữa `PublicShell`.
  * Đăng nhập, đăng ký (`art`) trên desktop chia đôi toàn màn: minh hoạ trái 50%, form phải 50% (C-02, C-04 web).
+ * Vào trang đăng nhập, đăng ký thì có chuyển động trượt xuống (CSS `auth-in`, `auth-seq` trong app.css): desktop khối
+ * xanh buông xuống như rèm rồi từng dòng của form trượt xuống; mobile chỉ phần nội dung giữa đầu trang và thanh đáy.
  */
 export function Frame({
   title,
@@ -41,10 +83,11 @@ export function Frame({
   art?: boolean;
 }) {
   const mobile = useIsMobile();
+  const entering = useEntering() && !!art;
   if (mobile) {
     return (
       <div
-        className="aq m page-bg"
+        className={`aq m page-bg${entering ? ' auth-in' : ''}`}
         style={{
           minHeight: '100dvh',
           display: 'flex',
@@ -64,6 +107,7 @@ export function Frame({
           <span className="sm md">{title}</span>
         </header>
         <main
+          className={art ? 'auth-seq' : undefined}
           style={{
             flex: 1,
             padding: 16,
@@ -95,10 +139,10 @@ export function Frame({
   }
   if (art) {
     return (
-      <div className="aq page-bg auth-split">
+      <div className={`aq page-bg auth-split${entering ? ' auth-in' : ''}`}>
         <AuthArt />
         <div className="auth-pane">
-          <main className="auth-form">
+          <main className="auth-form auth-seq">
             {brand && <BrandBlock />}
             {children}
             {footer && <div className="auth-alt">{footer}</div>}
@@ -137,8 +181,16 @@ export function Frame({
  */
 function AuthArt() {
   const t = useT(aShell);
+  // Mở từ liên kết đổi qua lại đăng nhập ↔ đăng ký: khối xanh đứng yên (không buông lại).
+  const [still] = useState(() => keepArt);
+  useEffect(() => {
+    keepArt = false;
+  }, []);
   return (
-    <div className="auth-art ill-on-deep" aria-hidden="true">
+    <div
+      className={`auth-art ill-on-deep${still ? ' auth-art-still' : ''}`}
+      aria-hidden="true"
+    >
       <p className="auth-art-title">{t('authArtTitle')}</p>
       <p className="auth-art-text">{t('authArtText')}</p>
       <IllClassroom size={560} />

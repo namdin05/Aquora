@@ -32,7 +32,7 @@ import {
 } from '@aquora/web-core/dev-accounts';
 import { useMe, useSession } from '@aquora/web-core/session';
 import { P } from '../../routes';
-import { Frame } from './Frame';
+import { Frame, keepAuthArt } from './Frame';
 import { safeReturnTo } from '@aquora/web-core/return-to';
 import { ACCOUNT_LIMITS } from '@aquora/contracts';
 import { captchaPending, useCaptcha } from '@aquora/ui/turnstile';
@@ -300,7 +300,9 @@ export function LoginPage() {
       footer={
         <p className="sm" style={{ textAlign: 'center' }}>
           {t('login.noAccount')}{' '}
-          <Link to={P.register}>{t('login.signUp')}</Link>
+          <Link to={P.register} onClick={keepAuthArt}>
+            {t('login.signUp')}
+          </Link>
         </p>
       }
     >
@@ -441,7 +443,9 @@ export function RegisterPage() {
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
           <p className="sm" style={{ textAlign: 'center' }}>
             {t('register.haveAccount')}{' '}
-            <Link to={P.login()}>{t('register.signIn')}</Link>
+            <Link to={P.login()} onClick={keepAuthArt}>
+              {t('register.signIn')}
+            </Link>
           </p>
           <p className="sm muted" style={{ textAlign: 'center' }}>
             {t('register.orgBefore')}{' '}
