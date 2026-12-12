@@ -24,7 +24,7 @@ import {
   useSession,
 } from '@aquora/web-core/session';
 import { AccountMenu } from './AccountMenu';
-import { useIsMobile } from '../mock/demo';
+import { useIsMobile } from '../lib/useIsMobile';
 import { Bell_, Brand, JoinPinButton, LogoMark } from './parts';
 import { ClassNavGroup, useSideCollapsed } from './TeacherClassNav';
 import { useT } from '@aquora/web-core/i18n';
@@ -172,7 +172,6 @@ export function TeacherShell({
               style={{
                 fontSize: 34,
                 lineHeight: '40px',
-                letterSpacing: '-0.03em',
               }}
             >
               {title}
