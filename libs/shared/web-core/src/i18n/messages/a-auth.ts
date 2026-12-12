@@ -38,6 +38,12 @@ export const aAuth = defineMessages(
       loadFailed:
         'Không tải được ô kiểm tra chống máy tự động. Tải lại trang hoặc kiểm tra mạng.',
     },
+    /** Nút đăng nhập, đăng ký bằng Google, Microsoft ở đầu C-02, C-04; chưa nối Supabase OAuth. */
+    sso: {
+      google: 'Tiếp tục với Google',
+      microsoft: 'Tiếp tục với Microsoft',
+      or: 'hoặc dùng email',
+    },
     login: {
       title: 'Đăng nhập',
       noAccount: 'Chưa có tài khoản?',
@@ -164,6 +170,11 @@ export const aAuth = defineMessages(
         "Checking that you're not a bot. Wait for the check mark, then try again.",
       loadFailed:
         "Couldn't load the bot check. Reload the page or check your connection.",
+    },
+    sso: {
+      google: 'Continue with Google',
+      microsoft: 'Continue with Microsoft',
+      or: 'or use email',
     },
     login: {
       title: 'Sign in',

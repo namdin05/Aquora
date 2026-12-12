@@ -544,6 +544,40 @@
 }
 
 /*
+ * Nút Tiếp tục với Google, Microsoft ở đầu đăng nhập, đăng ký (AuthPages.tsx `SsoButtons`, chốt 12/12/2026, cả desktop
+ * và mobile): hai nút phẳng rộng hết cột, cao 44, chữ 14 đậm 600, icon 18 cách chữ 10; dưới là vạch "hoặc dùng email"
+ * chữ 13/19 `text-muted`, hai bên kẻ 1px màu kẻ dòng (`--muted`, #EFE8DC ở chế độ Sáng).
+ */
+@layer components {
+  .auth-sso {
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .aq .auth-sso .btn {
+    height: 44px;
+    gap: 10px;
+    font-size: 14px;
+    font-weight: 600;
+  }
+  .auth-or {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    font-size: 13px;
+    line-height: 19px;
+    color: var(--text-muted);
+  }
+  .auth-or::before,
+  .auth-or::after {
+    content: '';
+    flex: 1;
+    height: 1px;
+    background: var(--muted);
+  }
+}
+
+/*
  * Dải sóng (ui/WaveBand.tsx, DESIGN.md §2b): nền xanh biển cố định ở mọi theme, chữ trắng và xanh bọt. Chỉ ở T-01,
  * S-01, C-01 trên máy tính. Tương phản: trắng 8,3:1; --sea-shallow 6,9:1; --sea-foam 6,1:1 trên #0B5471.
  */
