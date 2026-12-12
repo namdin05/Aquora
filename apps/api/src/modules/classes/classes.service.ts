@@ -17,7 +17,11 @@ import type {
   Paginated,
   RotateCodeResponse,
 } from '@aquora/contracts';
-import { validateLiveForm, type LiveForm } from '@aquora/contracts';
+import {
+  RATE_LIMITS,
+  validateLiveForm,
+  type LiveForm,
+} from '@aquora/contracts';
 import type { AuthUser } from '../../common/auth/auth-user';
 import {
   hashToken,
@@ -61,6 +65,8 @@ import {
 } from './classes.repository';
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const ACTIVATION_RESEND_LIMIT = RATE_LIMITS.resendEmail.limit;
+const ACTIVATION_RESEND_WINDOW_MS = RATE_LIMITS.resendEmail.windowSeconds * 1000;
 
 /** Dữ liệu batch-load cho một lần kiểm tra danh sách sinh viên (loadImportContext). */
 type ImportContext = Awaited<ReturnType<ClassesService['loadImportContext']>>;
@@ -1055,6 +1061,13 @@ export class ClassesService {
 
     const target = members[0];
     const now = this.clock.now();
+    const sentInWindow = this.activationResendCount(target, now);
+    if (sentInWindow >= ACTIVATION_RESEND_LIMIT)
+      throw new AppError(
+        'ACTIVATION_RESEND_LIMIT',
+        'Sinh viên này đã nhận đủ 5 email kích hoạt trong một giờ.',
+      );
+
     const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS);
     const token = newToken();
     const tokenHash = hashToken(token);
@@ -1063,6 +1076,7 @@ export class ClassesService {
       target.orgMemberId,
       tokenHash,
       expiresAt,
+      { at: now, count: sentInWindow + 1 },
     );
 
     this.audit(user.id, 'org.invite_resend', target.orgMemberId, orgId);
@@ -1096,14 +1110,20 @@ export class ClassesService {
     const now = this.clock.now();
     const expiresAt = new Date(now.getTime() + INVITATION_TTL_MS);
 
+    let resentCount = 0;
     for (const m of members) {
+      const sentInWindow = this.activationResendCount(m, now);
+      if (sentInWindow >= ACTIVATION_RESEND_LIMIT) continue;
+
       const token = newToken();
       const tokenHash = hashToken(token);
       await this.repo.updateActivationToken(
         m.orgMemberId,
         tokenHash,
         expiresAt,
+        { at: now, count: sentInWindow + 1 },
       );
+      resentCount++;
 
       this.audit(user.id, 'org.invite_resend', m.orgMemberId, orgId);
       if (this.events) {
@@ -1121,7 +1141,19 @@ export class ClassesService {
       }
     }
 
-    return { resentCount: members.length };
+    return { resentCount };
+  }
+
+  /** Số lần gửi lại của một người trong cửa sổ RB-57 hiện tại. */
+  private activationResendCount(
+    member: { activationSentAt?: Date | null; activationSendCount?: number },
+    now: Date,
+  ): number {
+    if (!member.activationSentAt) return 0;
+    return now.getTime() - member.activationSentAt.getTime() <
+      ACTIVATION_RESEND_WINDOW_MS
+      ? (member.activationSendCount ?? 0)
+      : 0;
   }
 
   private requireActiveOrganization(user: AuthUser): string {

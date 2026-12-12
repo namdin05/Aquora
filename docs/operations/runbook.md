@@ -161,7 +161,7 @@ API đếm theo `RATE_LIMITS` ở `libs/shared/contracts/src/lib/operations.ts` 
 | `joinRoom`         | 20 lần / 1 phút  | IP, chỉ lần bị lỗi       | `GET /live-rooms/{pin}`, `POST /live-sessions/{id}/participants`                         |
 | `importFile`       | 10 lần / 10 phút | Tài khoản                | Xem trước và nhập sinh viên vào lớp, xem trước và nhập câu hỏi vào quiz                  |
 | `uploadPaperSheet` | 120 lần / 1 phút | Tài khoản                | Tải ảnh phiếu, tệp PDF phiếu của bài giấy; tải trang bài tự luận                         |
-| `resendEmail`      | 5 lần / 1 giờ    | Tài khoản (hay IP)       | Gửi lại email kích hoạt (một người, cả lớp, trang kích hoạt), gửi lại lời mời tổ chức    |
+| `resendEmail`      | 5 lần / 1 giờ    | IP cho route công khai   | Bảo vệ các route gửi lại email kích hoạt công khai; route lớp/tổ chức dùng thêm bộ đếm bền vững tối đa 5 lần/giờ theo từng người nhận |
 | `reportQuiz`       | 10 lần / 1 giờ   | Tài khoản                | Báo cáo quiz công khai                                                                   |
 | `exportData`       | 3 lần / 1 giờ    | Tài khoản                | Tải dữ liệu tài khoản                                                                    |
 | `joinClass`        | 20 lần / 1 phút  | IP, chỉ lần bị lỗi       | `GET /class-enrollments/{code}`, `POST /class-enrollments`                               |
