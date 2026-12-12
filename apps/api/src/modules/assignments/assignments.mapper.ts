@@ -6,6 +6,7 @@ import {
   type MyAssignmentView,
   type AnyQuestionForPlayer,
   type AnyQuestionSnapshot,
+  type AntiCheatSettings,
   correctAnswerOf,
   gradeAnswer,
   questionTypeOf,
@@ -106,6 +107,7 @@ export function toAssignmentSummary(
     openedAt: item.openedAt.toISOString(),
     closedAt: item.closedAt?.toISOString() ?? null,
     timeLimitMinutes: item.timeLimitMinutes,
+    antiCheat: item.antiCheat as unknown as AntiCheatSettings | null,
   };
 }
 
@@ -223,6 +225,7 @@ export function toMyAssignmentView(item: MyAssignmentItem): MyAssignmentView {
     correctCount: score?.correctCount ?? null,
     openedAt: item.openedAt.toISOString(),
     timeLimitMinutes: item.timeLimitMinutes,
+    antiCheat: item.antiCheat as unknown as AntiCheatSettings | null,
   };
 }
 
@@ -247,6 +250,9 @@ export function toAttemptView(
     deadlineAt: attempt.deadlineAt?.toISOString() ?? null,
     serverTime: serverTime?.toISOString(),
     closeReason: attempt.closeReason,
+    antiCheat: attempt.assignment
+      .antiCheat as unknown as AntiCheatSettings | null,
+    violationCount: attempt.violationCount,
   };
 }
 

@@ -44,6 +44,12 @@ export const cAttempt = defineMessages(
       timeWarning: 'Sắp hết giờ: còn {time}.',
       timeUp: 'Đã hết thời gian. Các câu đã lưu được chốt tự động.',
     },
+    security: {
+      title: 'Đang bật chống gian lận',
+      count: 'Vi phạm đã tính: {count}',
+      remaining: 'Còn {count} lần trước khi tự chốt',
+      enterFullscreen: 'Bật toàn màn hình',
+    },
     confirm: {
       title: 'Nộp bài?',
       review: 'Xem lại',
@@ -151,6 +157,12 @@ export const cAttempt = defineMessages(
       timeLeft: '{time} remaining',
       timeWarning: 'Time is nearly up: {time} remaining.',
       timeUp: 'Time is up. Saved answers were closed automatically.',
+    },
+    security: {
+      title: 'Anti-cheat is enabled',
+      count: 'Counted violations: {count}',
+      remaining: '{count} remaining before auto-close',
+      enterFullscreen: 'Enter fullscreen',
     },
     confirm: {
       title: 'Submit assignment?',
