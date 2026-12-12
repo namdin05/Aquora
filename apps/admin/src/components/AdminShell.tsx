@@ -333,7 +333,7 @@ export function AdminShell({
           gap: 6,
           padding: 12,
           background: 'var(--sidebar)',
-          borderRight: '1.5px solid var(--sidebar-border)',
+          borderRight: 'var(--rule-w) solid var(--sidebar-border)',
           position: 'sticky',
           top: 0,
           alignSelf: 'flex-start',

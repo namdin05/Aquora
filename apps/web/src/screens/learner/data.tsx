@@ -129,9 +129,7 @@ export function AssignmentCard({
   return (
     <Link
       to={cardTarget(r)}
-      className="card"
       style={{
-        padding: '14px 16px',
         display: 'flex',
         flexDirection: 'column',
         gap: 8,

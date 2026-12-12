@@ -806,15 +806,15 @@
     background: transparent;
     height: 44px;
     padding: 0 16px;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: 1px var(--row-line-style) var(--table-head-line);
     white-space: nowrap;
     vertical-align: middle;
   }
-  /* Dòng bảng kẻ nét đứt màu cát, rê chuột nền cát nhạt */
+  /* Dòng bảng: Sáng kẻ 1px liền #EFE8DC (§5), Tối và Sân khấu nét đứt màu viền; rê chuột nền cát nhạt */
   .table td {
     height: 52px;
     padding: 8px 16px;
-    border-bottom: 1px dashed var(--border);
+    border-bottom: 1px var(--row-line-style) var(--row-line);
     vertical-align: middle;
   }
   .table tbody tr:hover {
@@ -822,6 +822,31 @@
   }
   .table tr:last-child td {
     border-bottom: 0;
+  }
+  /*
+   * Bảng và danh sách không bọc thẻ (chế độ Sáng, chốt 09/12/2026, §5): thẻ chỉ bọc một bảng thì nằm thẳng trên nền
+   * trắng, không khung, không bóng. Thẻ có bóng cứng chỉ còn cho vật riêng (thẻ quiz, hộp thoại, trạng thái rỗng). Tối
+   * và Sân khấu giữ bảng trong thẻ như trước.
+   */
+  :root:not([data-theme='dark'])
+    .card:has(> .table):not(.theme-stage, .theme-stage *) {
+    background: transparent;
+    box-shadow: none;
+    border-radius: 0;
+  }
+  /* Danh sách dạng dòng (Bài được giao, Lịch sử, Thông báo và khung chờ tải của chúng): mỗi mục một dòng, không nền
+     thẻ, không bóng, kẻ 1px giữa các dòng và dưới dòng cuối. */
+  .alist {
+    display: flex;
+    flex-direction: column;
+  }
+  .alist > * {
+    padding-top: 14px;
+    padding-bottom: 14px;
+    border-top: 1px var(--row-line-style) var(--row-line);
+  }
+  .alist > :last-child {
+    border-bottom: 1px var(--row-line-style) var(--row-line);
   }
   .skel {
     display: block;

@@ -131,7 +131,7 @@ export function Home() {
     return shell(
       <>
         {greeting}
-        <SkelCards n={3} />
+        <SkelCards n={3} rows />
       </>,
     );
   if (q.state === 'error')
@@ -215,14 +215,18 @@ export function Home() {
             {d.rows.length === 0 ? t('home.noneAssigned') : t('home.noMatch')}
           </p>
         ) : (
-          filteredRows.map((r) => <AssignmentCard key={r.id} r={r} />)
+          <div className="alist">
+            {filteredRows.map((r) => (
+              <AssignmentCard key={r.id} r={r} />
+            ))}
+          </div>
         )}
       </section>
       <section style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
         <span className="label">{t('home.myClasses')}</span>
         {d.myClasses.length > 0 && (
-          <div className="card" style={{ overflow: 'hidden' }}>
-            {d.myClasses.map((c, i) => (
+          <div className="alist">
+            {d.myClasses.map((c) => (
               <Link
                 key={c.id}
                 to={P.myClasses}
@@ -230,12 +234,9 @@ export function Home() {
                   display: 'flex',
                   alignItems: 'center',
                   gap: 12,
-                  height: 48,
-                  padding: '0 16px',
-                  borderBottom:
-                    i < d.myClasses.length - 1
-                      ? '1px solid var(--border)'
-                      : undefined,
+                  minHeight: 48,
+                  paddingTop: 0,
+                  paddingBottom: 0,
                   textDecoration: 'none',
                   color: 'var(--ink)',
                 }}

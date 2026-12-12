@@ -44,7 +44,7 @@ export function PublicShell({
           gap: 12,
           padding: '12px 20px',
           background: 'var(--bg)',
-          borderBottom: '1.5px solid var(--border)',
+          borderBottom: 'var(--rule-w) solid var(--border)',
         }}
       >
         <Link

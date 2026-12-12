@@ -262,25 +262,37 @@ export function Skel({ w = '100%' }: { w?: number | string }) {
   return <span className="skel skel-pulse" style={{ width: w }} />;
 }
 
-export function SkelCards({ n = 3 }: { n?: number }) {
+/**
+ * Khung chờ tải dạng thẻ. `rows`: khung cho danh sách dạng dòng (`.alist`, DESIGN.md §5), các mục kẻ dòng, không thẻ.
+ */
+export function SkelCards({
+  n = 3,
+  rows = false,
+}: {
+  n?: number;
+  rows?: boolean;
+}) {
   const t = useT(aUi);
   const ws = [180, 150, 200, 170, 190, 160];
   return (
     <div
       aria-busy="true"
       aria-label={t('feedback.loading')}
-      style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+      className={rows ? 'alist' : undefined}
+      style={
+        rows ? undefined : { display: 'flex', flexDirection: 'column', gap: 12 }
+      }
     >
       {ws.slice(0, n).map((w, i) => (
         <div
           key={i}
-          className="card"
+          className={rows ? undefined : 'card'}
           style={{
-            padding: 16,
+            padding: rows ? undefined : 16,
             display: 'flex',
             flexDirection: 'column',
             gap: 10,
-            boxShadow: 'var(--shadow-xs)',
+            boxShadow: rows ? undefined : 'var(--shadow-xs)',
           }}
         >
           <Skel w={w} />

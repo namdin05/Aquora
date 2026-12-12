@@ -35,15 +35,22 @@
   --brand-logo-edge: transparent;
   --brand-word-ink: #043042;
 
-  /* Nền và chữ. Nền trang cát trắng; viền thẻ, ô nhập, bảng, header, footer màu cát (--border). */
-  --bg: #fffcf5;
+  /* Nền và chữ. Nền trang làm việc trắng (chốt 09/12/2026, artboard `Brand-Ground-0912`); thanh bên giữ cát; viền
+     thẻ, ô nhập, header, footer màu cát (--border). */
+  --bg: #ffffff;
   --surface: #ffffff;
   --muted: #efe8dc;
   --border: #e8d9bc;
   --border-strong: #d9cdb8;
-  /* Bóng cứng lệch của thẻ (5px 5px, không mờ) và nền dòng bảng khi rê chuột */
+  /* Bóng cứng lệch của thẻ (5px 5px, không mờ), chỉ cho vật riêng (thẻ quiz, hộp thoại, trạng thái rỗng) */
   --card-drop: #efe3cb;
-  --row-hover: #fbf6ea;
+  /* Bảng và danh sách dạng dòng (không bọc thẻ): kẻ 1px liền giữa các dòng, đường dưới hàng tiêu đề, nền khi rê chuột */
+  --row-line: #efe8dc;
+  --row-line-style: solid;
+  --table-head-line: #e8d9bc;
+  --row-hover: #fbf8f2;
+  /* Bề dày lằn ranh thanh bên và đường dưới đầu trang công khai */
+  --rule-w: 1px;
   /* Thanh bên: nền cát trơn (không họa tiết), viền phải, rê chuột, mục đang chọn có vạch trái */
   --side-bg: #f7efdf;
   --side-border: #e8d9bc;
@@ -186,8 +193,13 @@
   --ill-boat-hull: #ffffff;
   --ill-boat-hull-shade: #cdeff8;
 
-  /* Theme cát trắng chưa vẽ bản Tối: thanh bên, bảng giữ như trước (nền surface, viền border-strong) */
+  /* Theme cát trắng chưa vẽ bản Tối: thanh bên, bảng giữ như trước (nền surface, viền border-strong, kẻ dòng nét đứt,
+     bảng trong thẻ) */
   --row-hover: var(--muted);
+  --row-line: var(--border);
+  --row-line-style: dashed;
+  --table-head-line: var(--border);
+  --rule-w: 1.5px;
   --side-bg: var(--surface);
   --side-border: var(--border-strong);
   --side-hover: var(--muted);
@@ -248,6 +260,10 @@
   --ill-boat-hull: #ffffff;
   --ill-boat-hull-shade: #cdeff8;
   --row-hover: var(--muted);
+  --row-line: var(--border);
+  --row-line-style: dashed;
+  --table-head-line: var(--border);
+  --rule-w: 1.5px;
 
   --brand-logo-edge: #2f5970;
   --brand-word-ink: #f6f0e7;

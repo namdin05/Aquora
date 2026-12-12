@@ -49,7 +49,7 @@ export function MyClasses() {
     </LearnerShell>
   );
 
-  if (q.state === 'loading') return shell(<SkelCards n={3} />);
+  if (q.state === 'loading') return shell(<SkelCards n={3} rows />);
   if (q.state === 'error')
     return shell(
       <ErrorState
@@ -117,7 +117,11 @@ export function MyClasses() {
         {rows.length === 0 ? (
           <p className="sm muted">{t('classes.noAssignments')}</p>
         ) : (
-          rows.map((r) => <AssignmentCard key={r.id} r={r} showClass={false} />)
+          <div className="alist">
+            {rows.map((r) => (
+              <AssignmentCard key={r.id} r={r} showClass={false} />
+            ))}
+          </div>
         )}
       </section>
     );

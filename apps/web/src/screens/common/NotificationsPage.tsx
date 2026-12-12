@@ -156,19 +156,10 @@ export function NotificationsPage() {
         <ul
           aria-busy="true"
           aria-label={t('notifications.loading')}
-          style={{ display: 'flex', flexDirection: 'column', gap: 12 }}
+          className="alist"
         >
           {[200, 160, 220].map((w, i) => (
-            <li
-              key={i}
-              className="card"
-              style={{
-                padding: '14px 16px',
-                display: 'flex',
-                gap: 12,
-                boxShadow: 'var(--shadow-xs)',
-              }}
-            >
+            <li key={i} style={{ display: 'flex', gap: 12 }}>
               <span
                 className="skel skel-pulse"
                 style={{ width: 40, height: 40, flex: 'none' }}
@@ -209,20 +200,13 @@ export function NotificationsPage() {
         </Card>
       );
     return (
-      <ul style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <ul className="alist">
         {(q.data ?? []).map((n) => {
           const a = actionFor(n);
           return (
             <li
               key={n.id}
-              className="card"
-              style={{
-                padding: '14px 16px',
-                display: 'flex',
-                gap: 12,
-                alignItems: 'flex-start',
-                boxShadow: 'var(--shadow-xs)',
-              }}
+              style={{ display: 'flex', gap: 12, alignItems: 'flex-start' }}
             >
               <span
                 style={{

@@ -101,17 +101,11 @@ export function History() {
 
   if (q.state === 'loading')
     return shell(
-      <div className="card" aria-busy="true" style={{ overflow: 'hidden' }}>
+      <div className="alist" aria-busy="true">
         {[0, 1, 2, 3].map((i) => (
           <div
             key={i}
-            style={{
-              padding: '14px 16px',
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 8,
-              borderBottom: '1px solid var(--border)',
-            }}
+            style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
           >
             <Skel w={160 + i * 12} />
             <Skel w="70%" />
@@ -139,8 +133,8 @@ export function History() {
     );
 
   return shell(
-    <div className="card" style={{ overflow: 'hidden' }}>
-      {items.map((it, i) => {
+    <div className="alist">
+      {items.map((it) => {
         const inner = (
           <>
             <span
@@ -157,9 +151,6 @@ export function History() {
           alignItems: 'center',
           justifyContent: 'space-between',
           gap: 12,
-          padding: '14px 16px',
-          borderBottom:
-            i < items.length - 1 ? '1px solid var(--border)' : undefined,
           textDecoration: 'none',
           color: 'var(--ink)',
         };

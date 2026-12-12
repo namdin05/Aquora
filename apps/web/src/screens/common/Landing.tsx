@@ -282,7 +282,7 @@ export function Landing() {
           minHeight: 72,
           padding: '12px 48px',
           background: 'var(--bg)',
-          borderBottom: '1.5px solid var(--border)',
+          borderBottom: 'var(--rule-w) solid var(--border)',
         }}
       >
         <LogoMark wordmark />
