@@ -69,7 +69,7 @@ export const aAuth = defineMessages(
       orgBefore:
         'Đăng ký cho trường, đơn vị? Tạo tài khoản bằng một email riêng cho việc quản trị, rồi',
       orgLink: 'đăng ký tổ chức',
-      note: 'Một tài khoản dùng chung cho mọi lớp và tổ chức (BR-01, Q04). Không cần chọn vai trò; bạn có thể tự do soạn quiz, tổ chức live và làm bài. Vai trò (Quản trị, Giảng viên, Người học) chỉ do Quản trị viên chỉ định khi tham gia Tổ chức (RB-31).',
+      note: 'Một tài khoản dùng chung cho soạn quiz, vào lớp và làm bài; không cần chọn vai trò.',
     },
     code: {
       label: 'Mã trong email',
@@ -197,7 +197,7 @@ export const aAuth = defineMessages(
       orgBefore:
         'Signing up for a school or unit? Create an account with a separate admin email, then',
       orgLink: 'register the organization',
-      note: "One account works across all classes and organizations (BR-01, Q04). You don't pick a role; you can create quizzes, run live sessions and take quizzes freely. Roles (Admin, Teacher, Learner) are assigned only by an admin when you join an organization (RB-31).",
+      note: 'One account for creating quizzes, joining classes and taking quizzes; no role to pick.',
     },
     code: {
       label: 'Code from the email',

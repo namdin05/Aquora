@@ -75,7 +75,7 @@ jest.mock('@aquora/ui/turnstile', () => ({
   captchaPending: () => 'captcha',
 }));
 
-// Khung trang dùng PublicShell và đo màn hình; test chỉ cần nội dung bên trong.
+// Khung trang đo màn hình và dựng bố cục (Frame.test.tsx kiểm riêng); test chỉ cần nội dung bên trong.
 jest.mock('./Frame', () => ({
   Frame: ({
     children,

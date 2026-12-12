@@ -25,6 +25,7 @@ const isKnown = (rule: string, html: string) =>
 const PAGES: { path: string; who: Who | null }[] = [
   { path: '/', who: null },
   { path: '/login', who: null },
+  { path: '/register', who: null },
   { path: '/join', who: null },
   { path: '/explore', who: null },
   { path: '/quizzes', who: 'ha' },
