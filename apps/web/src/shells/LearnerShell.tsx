@@ -96,8 +96,14 @@ export function LearnerShell({
   const themeCls = `role-${role === 'invite' ? 'admin' : role}${stage ? ' theme-stage' : ''}`;
   const bell = !noBell && role === 'learner' ? <Bell_ /> : null;
   // Vai trò bằng ô tròn màu + biểu tượng; trang lời mời giữ nhãn chữ "Tổ chức" (ngữ cảnh tổ chức, không phải vai trò).
+  // Người học trên điện thoại: đầu trang chỉ có ☰, tiêu đề (logo ở Trang chính) và chuông; vai trò chỉ hiện ở huy hiệu
+  // ảnh đại diện trong drawer (chủ dự án chốt 12/12).
   const roleMark =
-    role === 'invite' ? <RoleBadge role="invite" /> : <RoleDot role={role} />;
+    role === 'invite' ? (
+      <RoleBadge role="invite" />
+    ) : mobile && role === 'learner' ? null : (
+      <RoleDot role={role} />
+    );
   const withMenu = menu && sidebar && role === 'learner';
 
   if (mobile) {
@@ -115,7 +121,7 @@ export function LearnerShell({
         }}
       >
         {withMenu ? (
-          // Đầu trang có ☰ (artboard MobileHeader): cao 52, nền surface, viền dưới; ☰, vai trò, tiêu đề, chuông.
+          // Đầu trang có ☰ (artboard MobileHeader): cao 52, nền surface, viền dưới; ☰, tiêu đề, chuông.
           <header
             className="mhead has-menu"
             style={{ position: 'sticky', top: 0, zIndex: 20 }}
