@@ -586,7 +586,7 @@ export function Attempt() {
                   closeReason: result.closeReason,
                   violationCount: result.violationCount,
                 }
-              : current,
+              : (current ?? null),
           );
         })
         .catch(() => {
@@ -612,12 +612,18 @@ export function Attempt() {
     const onFullscreen = () => {
       const active = !!document.fullscreenElement;
       setFullscreen(active);
-      if (!active && policy.requireFullscreen) reportViolation('FULLSCREEN_EXIT');
+      if (!active && policy.requireFullscreen)
+        reportViolation('FULLSCREEN_EXIT');
     };
     const onClipboard = (event: Event) => {
       if (!policy.blockCopy) return;
       event.preventDefault();
-      const type = event.type === 'copy' ? 'COPY' : event.type === 'cut' ? 'COPY' : 'PASTE';
+      const type =
+        event.type === 'copy'
+          ? 'COPY'
+          : event.type === 'cut'
+            ? 'COPY'
+            : 'PASTE';
       reportViolation(type);
     };
     const onContextMenu = (event: MouseEvent) => {
@@ -888,7 +894,10 @@ export function Attempt() {
       footer={footer}
     >
       {att.antiCheat && (
-        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        <div
+          className="card"
+          style={{ display: 'flex', flexDirection: 'column', gap: 8 }}
+        >
           <strong>{t('security.title')}</strong>
           <span className="sm muted">
             {t('security.count', { count: att.violationCount ?? 0 })}
@@ -904,7 +913,12 @@ export function Attempt() {
         </div>
       )}
       <div style={{ position: 'relative' }}>
-        <div style={{ filter: blurred ? 'blur(8px)' : undefined, transition: 'filter 120ms ease' }}>
+        <div
+          style={{
+            filter: blurred ? 'blur(8px)' : undefined,
+            transition: 'filter 120ms ease',
+          }}
+        >
           <QuestionNav
             n={n}
             current={cur}

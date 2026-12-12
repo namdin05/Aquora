@@ -244,7 +244,8 @@ export function toAttemptView(attempt: AttemptWithAssignment): AttemptView {
     version: attempt.version,
     startedAt: attempt.startedAt.toISOString(),
     submittedAt: attempt.submittedAt?.toISOString() ?? null,
-    antiCheat: attempt.assignment.antiCheat as unknown as AntiCheatSettings | null,
+    antiCheat: attempt.assignment
+      .antiCheat as unknown as AntiCheatSettings | null,
     violationCount: attempt.violationCount,
   };
 }

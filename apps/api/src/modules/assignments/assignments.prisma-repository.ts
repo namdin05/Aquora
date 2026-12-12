@@ -478,7 +478,10 @@ export class AssignmentsPrismaRepository implements AssignmentsRepository {
           closeReason: null,
         };
 
-      if (attempt.status !== 'IN_PROGRESS' || attempt.assignment.status !== 'OPEN')
+      if (
+        attempt.status !== 'IN_PROGRESS' ||
+        attempt.assignment.status !== 'OPEN'
+      )
         return {
           duplicate: false,
           counted: false,
@@ -554,7 +557,9 @@ export class AssignmentsPrismaRepository implements AssignmentsRepository {
         counted,
         violationCount,
         status: shouldClose ? ('AUTO_CLOSED' as const) : attempt.status,
-        closeReason: shouldClose ? ('VIOLATIONS' as const) : attempt.closeReason,
+        closeReason: shouldClose
+          ? ('VIOLATIONS' as const)
+          : attempt.closeReason,
       };
     });
   }

@@ -2642,7 +2642,11 @@ describe('Chống gian lận khi làm bài (RB-107, RB-108)', () => {
   it('ghi nhận cài đặt chống gian lận khi giao bài', async () => {
     const { service, repo } = await setup();
     repo.findQuizForSnapshot.mockResolvedValue({
-      id: 'quiz', ownerId: HA.id, title: 'Quiz', status: 'PUBLISHED', questions: [],
+      id: 'quiz',
+      ownerId: HA.id,
+      title: 'Quiz',
+      status: 'PUBLISHED',
+      questions: [],
     } as never);
     repo.create.mockResolvedValue({
       ...antiCheatAttempt(),
@@ -2659,16 +2663,29 @@ describe('Chống gian lận khi làm bài (RB-107, RB-108)', () => {
       classroom: null,
       questions: [],
     } as never);
-    await service.create(HA, { quizId: 'quiz', classId: null, antiCheat: policy });
-    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ antiCheat: policy }));
+    await service.create(HA, {
+      quizId: 'quiz',
+      classId: null,
+      antiCheat: policy,
+    });
+    expect(repo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ antiCheat: policy }),
+    );
   });
 
   it('bài không bật chống gian lận thì không ghi sự kiện', async () => {
     const { service, repo } = await setup();
     repo.findAttemptById.mockResolvedValue(antiCheatAttempt(null) as never);
-    await expect(service.recordViolation(MINH, 'attempt', {
-      eventId: 'event-1', type: 'LEAVE_PAGE',
-    })).resolves.toMatchObject({ counted: false, violationCount: 0, maxViolations: null });
+    await expect(
+      service.recordViolation(MINH, 'attempt', {
+        eventId: 'event-1',
+        type: 'LEAVE_PAGE',
+      }),
+    ).resolves.toMatchObject({
+      counted: false,
+      violationCount: 0,
+      maxViolations: null,
+    });
     expect(repo.recordViolation).not.toHaveBeenCalled();
   });
 
@@ -2678,13 +2695,20 @@ describe('Chống gian lận khi làm bài (RB-107, RB-108)', () => {
       const { service, repo } = await setup();
       repo.findAttemptById.mockResolvedValue(antiCheatAttempt() as never);
       repo.recordViolation.mockResolvedValue({
-        duplicate: false, counted: true, violationCount: 1,
-        status: 'IN_PROGRESS', closeReason: null,
+        duplicate: false,
+        counted: true,
+        violationCount: 1,
+        status: 'IN_PROGRESS',
+        closeReason: null,
       });
       await service.recordViolation(MINH, 'attempt', { eventId: type, type });
-      expect(repo.recordViolation).toHaveBeenCalledWith(expect.objectContaining({
-        attemptId: 'attempt', eventId: type, type,
-      }));
+      expect(repo.recordViolation).toHaveBeenCalledWith(
+        expect.objectContaining({
+          attemptId: 'attempt',
+          eventId: type,
+          type,
+        }),
+      );
     },
   );
 
@@ -2692,47 +2716,82 @@ describe('Chống gian lận khi làm bài (RB-107, RB-108)', () => {
     const { service, repo } = await setup();
     repo.findAttemptById.mockResolvedValue(antiCheatAttempt() as never);
     repo.recordViolation.mockResolvedValue({
-      duplicate: false, counted: false, violationCount: 0,
-      status: 'IN_PROGRESS', closeReason: null,
+      duplicate: false,
+      counted: false,
+      violationCount: 0,
+      status: 'IN_PROGRESS',
+      closeReason: null,
     });
     for (const type of ['COPY', 'PASTE', 'CONTEXT_MENU'] as const)
-      await expect(service.recordViolation(MINH, 'attempt', { eventId: type, type }))
-        .resolves.toMatchObject({ counted: false, violationCount: 0, remaining: 2 });
+      await expect(
+        service.recordViolation(MINH, 'attempt', { eventId: type, type }),
+      ).resolves.toMatchObject({
+        counted: false,
+        violationCount: 0,
+        remaining: 2,
+      });
   });
 
   it('vượt maxViolations thì tự chốt và ghi audit', async () => {
     const { service, repo, events } = await setup();
-    repo.findAttemptById.mockResolvedValue(antiCheatAttempt(policy, 2) as never);
+    repo.findAttemptById.mockResolvedValue(
+      antiCheatAttempt(policy, 2) as never,
+    );
     repo.recordViolation.mockResolvedValue({
-      duplicate: false, counted: true, violationCount: 3,
-      status: 'AUTO_CLOSED', closeReason: 'VIOLATIONS',
+      duplicate: false,
+      counted: true,
+      violationCount: 3,
+      status: 'AUTO_CLOSED',
+      closeReason: 'VIOLATIONS',
     });
-    await expect(service.recordViolation(MINH, 'attempt', {
-      eventId: 'event-lock', type: 'LEAVE_PAGE',
-    })).resolves.toMatchObject({
-      counted: true, violationCount: 3, remaining: 0,
-      status: 'AUTO_CLOSED', closeReason: 'VIOLATIONS',
+    await expect(
+      service.recordViolation(MINH, 'attempt', {
+        eventId: 'event-lock',
+        type: 'LEAVE_PAGE',
+      }),
+    ).resolves.toMatchObject({
+      counted: true,
+      violationCount: 3,
+      remaining: 0,
+      status: 'AUTO_CLOSED',
+      closeReason: 'VIOLATIONS',
     });
-    expect(events.emit).toHaveBeenCalledWith('audit.action', expect.objectContaining({
-      action: 'attempt.violation_lock', targetId: 'attempt',
-    }));
+    expect(events.emit).toHaveBeenCalledWith(
+      'audit.action',
+      expect.objectContaining({
+        action: 'attempt.violation_lock',
+        targetId: 'attempt',
+      }),
+    );
   });
 
   it('sự kiện của lượt đã nộp không được ghi', async () => {
     const { service, repo } = await setup();
-    repo.findAttemptById.mockResolvedValue(antiCheatAttempt(policy, 1, 'SUBMITTED') as never);
-    await expect(service.recordViolation(MINH, 'attempt', {
-      eventId: 'late', type: 'LEAVE_PAGE',
-    })).resolves.toMatchObject({ counted: false, violationCount: 1, status: 'SUBMITTED' });
+    repo.findAttemptById.mockResolvedValue(
+      antiCheatAttempt(policy, 1, 'SUBMITTED') as never,
+    );
+    await expect(
+      service.recordViolation(MINH, 'attempt', {
+        eventId: 'late',
+        type: 'LEAVE_PAGE',
+      }),
+    ).resolves.toMatchObject({
+      counted: false,
+      violationCount: 1,
+      status: 'SUBMITTED',
+    });
     expect(repo.recordViolation).not.toHaveBeenCalled();
   });
 
   it('người khác gọi với lượt không phải của mình thì NOT_OWNER', async () => {
     const { service, repo } = await setup();
     repo.findAttemptById.mockResolvedValue(antiCheatAttempt() as never);
-    await expect(service.recordViolation(HA, 'attempt', {
-      eventId: 'foreign', type: 'LEAVE_PAGE',
-    })).rejects.toMatchObject({ code: 'NOT_OWNER' });
+    await expect(
+      service.recordViolation(HA, 'attempt', {
+        eventId: 'foreign',
+        type: 'LEAVE_PAGE',
+      }),
+    ).rejects.toMatchObject({ code: 'NOT_OWNER' });
     expect(repo.recordViolation).not.toHaveBeenCalled();
   });
   it.todo(

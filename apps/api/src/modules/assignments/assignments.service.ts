@@ -711,9 +711,8 @@ export class AssignmentsService {
       throw new AppError('ATTEMPT_NOT_FOUND', 'Không tìm thấy lượt làm bài.');
     this.policy.assertAttemptOwner(user, attempt);
 
-    const antiCheat = attempt.assignment.antiCheat as unknown as
-      | AntiCheatSettings
-      | null;
+    const antiCheat = attempt.assignment
+      .antiCheat as unknown as AntiCheatSettings | null;
     const maxViolations = antiCheat?.maxViolations ?? null;
     const inactive =
       !antiCheat ||
