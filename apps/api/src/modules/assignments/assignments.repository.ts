@@ -81,7 +81,7 @@ export type MyAttemptItem = Pick<Attempt, 'id' | 'status'> & {
  */
 export type MyAssignmentItem = Pick<
   Assignment,
-  'id' | 'title' | 'classId' | 'status' | 'openedAt'
+  'id' | 'title' | 'classId' | 'status' | 'openedAt' | 'antiCheat'
 > & {
   classroom: Pick<Classroom, 'name' | 'orgId'> | null;
   questionCount: number;

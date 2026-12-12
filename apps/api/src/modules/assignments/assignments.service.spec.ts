@@ -1350,6 +1350,7 @@ describe('AssignmentsService', () => {
       // Thẻ S-01 của bài đã đóng cũng chấm từ cùng dữ liệu: không ném, correctCount 0.
       repo.listForRecipient.mockResolvedValue([
         {
+          antiCheat: null,
           id: attempt.assignmentId,
           title: attempt.assignment.title,
           classId: null,
@@ -1695,6 +1696,7 @@ describe('AssignmentsPrismaRepository: tải nhẹ danh sách và tiến độ',
         status: 'OPEN',
         openedAt: NOW,
         classroom: null,
+        antiCheat: null,
         attempts: [
           { id: 'att-open', status: 'IN_PROGRESS', _count: { answers: 2 } },
         ],
@@ -1706,6 +1708,7 @@ describe('AssignmentsPrismaRepository: tải nhẹ danh sách và tiến độ',
         status: 'CLOSED',
         openedAt: NOW,
         classroom: { name: 'CSC10004', orgId: ORG },
+        antiCheat: null,
         attempts: [
           { id: 'att-closed', status: 'SUBMITTED', _count: { answers: 1 } },
         ],
@@ -1717,6 +1720,7 @@ describe('AssignmentsPrismaRepository: tải nhẹ danh sách và tiến độ',
         status: 'CLOSED',
         openedAt: NOW,
         classroom: null,
+        antiCheat: null,
         attempts: [],
       },
     ];
@@ -1768,6 +1772,7 @@ describe('AssignmentsPrismaRepository: tải nhẹ danh sách và tiến độ',
 
     expect(items).toEqual<MyAssignmentItem[]>([
       {
+        antiCheat: null,
         id: 'open',
         title: 'Bài đang mở',
         classId: null,
@@ -1786,6 +1791,7 @@ describe('AssignmentsPrismaRepository: tải nhẹ danh sách và tiến độ',
         ],
       },
       {
+        antiCheat: null,
         id: 'closed',
         title: 'Bài đã đóng',
         classId: 'class',
@@ -1804,6 +1810,7 @@ describe('AssignmentsPrismaRepository: tải nhẹ danh sách và tiến độ',
         ],
       },
       {
+        antiCheat: null,
         id: 'closed-untouched',
         title: 'Bài đã đóng, chưa làm',
         classId: null,
@@ -1845,6 +1852,7 @@ describe('listMine với dữ liệu tải nhẹ vẫn trả đúng số (S-01, 
     };
     repo.listForRecipient.mockResolvedValue([
       {
+        antiCheat: null,
         ...base,
         id: 'open',
         status: 'OPEN',
@@ -1855,6 +1863,7 @@ describe('listMine với dữ liệu tải nhẹ vẫn trả đúng số (S-01, 
         ],
       },
       {
+        antiCheat: null,
         ...base,
         id: 'closed',
         status: 'CLOSED',
@@ -1875,6 +1884,7 @@ describe('listMine với dữ liệu tải nhẹ vẫn trả đúng số (S-01, 
         ],
       },
       {
+        antiCheat: null,
         ...base,
         id: 'closed-untouched',
         status: 'CLOSED',
