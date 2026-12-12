@@ -685,7 +685,7 @@ export function Attempt() {
 
   if (q.state === 'loading')
     return (
-      <LearnerShell title={t('attempt.title')} tabs={false} noBell fixedHeight>
+      <LearnerShell title={t('attempt.title')} menu={false} noBell fixedHeight>
         <div
           aria-busy="true"
           style={{ display: 'flex', flexDirection: 'column', gap: 16 }}
@@ -712,7 +712,7 @@ export function Attempt() {
     return (
       <LearnerShell
         title={t('attempt.title')}
-        tabs={false}
+        menu={false}
         noBell
         fixedHeight
         footer={back}
@@ -877,7 +877,7 @@ export function Attempt() {
   return (
     <LearnerShell
       title={t('attempt.questionTitle', { n: cur + 1, total: n })}
-      tabs={false}
+      menu={false}
       noBell
       fixedHeight
       right={<SaveIndicator state={save} time={savedAt ? hm(savedAt) : ''} />}
