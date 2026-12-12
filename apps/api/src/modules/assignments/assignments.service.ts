@@ -593,10 +593,7 @@ export class AssignmentsService {
       'SUBMITTED',
       'ATTEMPT_SUBMITTED',
     );
-    const submitted = await this.repo.submitIfInProgress(
-      attemptId,
-      now,
-    );
+    const submitted = await this.repo.submitIfInProgress(attemptId, now);
     if (submitted) return toAttemptView(submitted, now);
 
     const current = await this.repo.findAttemptById(attemptId);
@@ -685,9 +682,18 @@ export class AssignmentsService {
   ): void {
     if (attempt.status === 'AUTO_CLOSED' && attempt.closeReason === 'TIME_UP')
       throw new AppError('ATTEMPT_TIME_UP', 'Đã hết thời gian làm bài.');
-    if (attempt.status === 'AUTO_CLOSED' && attempt.closeReason === 'VIOLATIONS')
-      throw new AppError('ATTEMPT_LOCKED_VIOLATIONS', 'Lượt làm bài đã bị khóa do vi phạm.');
-    if (attempt.assignment.status === 'CLOSED' || attempt.status === 'AUTO_CLOSED')
+    if (
+      attempt.status === 'AUTO_CLOSED' &&
+      attempt.closeReason === 'VIOLATIONS'
+    )
+      throw new AppError(
+        'ATTEMPT_LOCKED_VIOLATIONS',
+        'Lượt làm bài đã bị khóa do vi phạm.',
+      );
+    if (
+      attempt.assignment.status === 'CLOSED' ||
+      attempt.status === 'AUTO_CLOSED'
+    )
       throw new AppError('ASSIGNMENT_CLOSED', 'Bài giao đã đóng.');
     if (attempt.status === 'SUBMITTED')
       throw new AppError('ATTEMPT_SUBMITTED', 'Lượt làm bài đã được nộp.');
@@ -705,16 +711,26 @@ export class AssignmentsService {
   ): void {
     if (attempt.status === 'AUTO_CLOSED' && attempt.closeReason === 'TIME_UP')
       throw new AppError('ATTEMPT_TIME_UP', 'Đã hết thời gian làm bài.');
-    if (attempt.status === 'AUTO_CLOSED' && attempt.closeReason === 'VIOLATIONS')
-      throw new AppError('ATTEMPT_LOCKED_VIOLATIONS', 'Lượt làm bài đã bị khóa do vi phạm.');
-    if (attempt.assignment.status === 'CLOSED' || attempt.status === 'AUTO_CLOSED')
+    if (
+      attempt.status === 'AUTO_CLOSED' &&
+      attempt.closeReason === 'VIOLATIONS'
+    )
+      throw new AppError(
+        'ATTEMPT_LOCKED_VIOLATIONS',
+        'Lượt làm bài đã bị khóa do vi phạm.',
+      );
+    if (
+      attempt.assignment.status === 'CLOSED' ||
+      attempt.status === 'AUTO_CLOSED'
+    )
       throw new AppError('ASSIGNMENT_CLOSED', 'Bài giao đã đóng.');
     if (attempt.status === 'SUBMITTED')
       throw new AppError('ATTEMPT_SUBMITTED', 'Lượt làm bài đã được nộp.');
   }
 
   private async expireIfNeeded(
-    attempt: Awaited<ReturnType<AssignmentsRepository['findAttemptById']>> & object,
+    attempt: Awaited<ReturnType<AssignmentsRepository['findAttemptById']>> &
+      object,
   ): Promise<void> {
     const now = this.clock.now();
     if (

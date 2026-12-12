@@ -836,7 +836,9 @@ export function Attempt() {
         <p
           role="timer"
           aria-live={
-            ATTEMPT_DEADLINE_REMINDERS_SECONDS.includes(remainingSeconds as 300 | 60)
+            ATTEMPT_DEADLINE_REMINDERS_SECONDS.includes(
+              remainingSeconds as 300 | 60,
+            )
               ? 'assertive'
               : 'off'
           }
@@ -848,7 +850,9 @@ export function Attempt() {
           }
         >
           {t(
-            remainingSeconds <= 300 ? 'attempt.timeWarning' : 'attempt.timeLeft',
+            remainingSeconds <= 300
+              ? 'attempt.timeWarning'
+              : 'attempt.timeLeft',
             { time: formatRemaining(remainingSeconds) },
           )}
         </p>

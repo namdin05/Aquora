@@ -2584,13 +2584,26 @@ describe('Giới hạn thời gian bài tự làm (RB-109)', () => {
   it('giao bài với timeLimitMinutes 10 thì bài lưu 10', async () => {
     const { service, repo } = await setup();
     repo.findQuizForSnapshot.mockResolvedValue({
-      id: 'quiz', ownerId: HA.id, title: 'Bài có giờ', status: 'PUBLISHED', questions: [],
+      id: 'quiz',
+      ownerId: HA.id,
+      title: 'Bài có giờ',
+      status: 'PUBLISHED',
+      questions: [],
     } as never);
     repo.create.mockResolvedValue({
-      ...timedAssignment, recipients: [], attempts: [], classroom: null,
+      ...timedAssignment,
+      recipients: [],
+      attempts: [],
+      classroom: null,
     } as never);
-    await service.create(HA, { quizId: 'quiz', classId: null, timeLimitMinutes: 10 });
-    expect(repo.create).toHaveBeenCalledWith(expect.objectContaining({ timeLimitMinutes: 10 }));
+    await service.create(HA, {
+      quizId: 'quiz',
+      classId: null,
+      timeLimitMinutes: 10,
+    });
+    expect(repo.create).toHaveBeenCalledWith(
+      expect.objectContaining({ timeLimitMinutes: 10 }),
+    );
   });
   it.todo(
     'timeLimitMinutes ngoài 1 đến 300 hay không nguyên thì VALIDATION_FAILED',
@@ -2601,28 +2614,52 @@ describe('Giới hạn thời gian bài tự làm (RB-109)', () => {
     repo.findRecipient.mockResolvedValue({} as never);
     repo.findAttemptOf.mockResolvedValue(null);
     repo.startAttempt.mockResolvedValue({
-      id: 'attempt', assignmentId: 'assignment', accountId: MINH.id,
-      status: 'IN_PROGRESS', currentIndex: 0, version: 1, startedAt: NOW,
-      deadlineAt: DEADLINE, submittedAt: null, closedAt: null, closeReason: null,
+      id: 'attempt',
+      assignmentId: 'assignment',
+      accountId: MINH.id,
+      status: 'IN_PROGRESS',
+      currentIndex: 0,
+      version: 1,
+      startedAt: NOW,
+      deadlineAt: DEADLINE,
+      submittedAt: null,
+      closedAt: null,
+      closeReason: null,
       answers: [],
     } as never);
     const view = await service.startAttempt(MINH, 'assignment');
-    expect(repo.startAttempt).toHaveBeenCalledWith(expect.objectContaining({
-      startedAt: NOW, deadlineAt: DEADLINE,
-    }));
-    expect(view).toMatchObject({ deadlineAt: DEADLINE.toISOString(), serverTime: NOW.toISOString() });
+    expect(repo.startAttempt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        startedAt: NOW,
+        deadlineAt: DEADLINE,
+      }),
+    );
+    expect(view).toMatchObject({
+      deadlineAt: DEADLINE.toISOString(),
+      serverTime: NOW.toISOString(),
+    });
   });
 
   it('AttemptView trả deadlineAt và serverTime theo giờ máy chủ', async () => {
     const { service, repo } = await setup();
     repo.findAttemptById.mockResolvedValue({
-      id: 'attempt', assignmentId: 'assignment', accountId: MINH.id,
-      status: 'IN_PROGRESS', currentIndex: 0, version: 1, startedAt: NOW,
-      deadlineAt: DEADLINE, submittedAt: null, closedAt: null, closeReason: null,
-      answers: [], assignment: timedAssignment,
+      id: 'attempt',
+      assignmentId: 'assignment',
+      accountId: MINH.id,
+      status: 'IN_PROGRESS',
+      currentIndex: 0,
+      version: 1,
+      startedAt: NOW,
+      deadlineAt: DEADLINE,
+      submittedAt: null,
+      closedAt: null,
+      closeReason: null,
+      answers: [],
+      assignment: timedAssignment,
     } as never);
     await expect(service.getAttempt(MINH, 'attempt')).resolves.toMatchObject({
-      deadlineAt: DEADLINE.toISOString(), serverTime: NOW.toISOString(),
+      deadlineAt: DEADLINE.toISOString(),
+      serverTime: NOW.toISOString(),
     });
   });
 
@@ -2633,20 +2670,38 @@ describe('Giới hạn thời gian bài tự làm (RB-109)', () => {
       status: 'OPEN' as const,
     };
     repo.findAttemptById.mockResolvedValue({
-      id: 'attempt', assignmentId: 'assignment', accountId: MINH.id,
-      status: 'IN_PROGRESS', currentIndex: 0, version: 1, startedAt: NOW,
-      deadlineAt: new Date(NOW.getTime() - 1), submittedAt: null, closedAt: null,
-      closeReason: null, answers: [], assignment: expired,
+      id: 'attempt',
+      assignmentId: 'assignment',
+      accountId: MINH.id,
+      status: 'IN_PROGRESS',
+      currentIndex: 0,
+      version: 1,
+      startedAt: NOW,
+      deadlineAt: new Date(NOW.getTime() - 1),
+      submittedAt: null,
+      closedAt: null,
+      closeReason: null,
+      answers: [],
+      assignment: expired,
     } as never);
     repo.closeAttemptIfExpired.mockResolvedValue({
-      id: 'attempt', assignmentId: 'assignment', accountId: MINH.id,
-      status: 'AUTO_CLOSED', currentIndex: 0, version: 2, startedAt: NOW,
-      deadlineAt: new Date(NOW.getTime() - 1), submittedAt: null,
-      closedAt: new Date(NOW.getTime() - 1), closeReason: 'TIME_UP', answers: [],
+      id: 'attempt',
+      assignmentId: 'assignment',
+      accountId: MINH.id,
+      status: 'AUTO_CLOSED',
+      currentIndex: 0,
+      version: 2,
+      startedAt: NOW,
+      deadlineAt: new Date(NOW.getTime() - 1),
+      submittedAt: null,
+      closedAt: new Date(NOW.getTime() - 1),
+      closeReason: 'TIME_UP',
+      answers: [],
       assignment: { ...expired, status: 'OPEN' },
     } as never);
-    await expect(service.saveAnswer(MINH, 'attempt', 0, { choice: 0, version: 1 }))
-      .rejects.toMatchObject({ code: 'ATTEMPT_TIME_UP' });
+    await expect(
+      service.saveAnswer(MINH, 'attempt', 0, { choice: 0, version: 1 }),
+    ).rejects.toMatchObject({ code: 'ATTEMPT_TIME_UP' });
     expect(repo.closeAttemptIfExpired).toHaveBeenCalledWith('attempt', NOW);
     expect(repo.saveAnswerIfVersion).not.toHaveBeenCalled();
   });
