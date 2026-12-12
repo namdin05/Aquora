@@ -236,6 +236,7 @@ export class AssignmentsPrismaRepository implements AssignmentsRepository {
         classId: true,
         status: true,
         openedAt: true,
+        timeLimitMinutes: true,
         classroom: { select: { name: true, orgId: true } },
         attempts: {
           where: { accountId },
@@ -293,6 +294,7 @@ export class AssignmentsPrismaRepository implements AssignmentsRepository {
         status: item.status,
         openedAt: item.openedAt,
         classroom: item.classroom,
+        timeLimitMinutes: item.timeLimitMinutes,
         questionCount: questionCountOf.get(item.id) ?? 0,
         questions: graded?.questions ?? null,
         attempts: item.attempts.map((attempt) => ({
